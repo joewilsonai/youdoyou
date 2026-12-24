@@ -182,7 +182,7 @@ ABSOLUTE RULES (NEVER VIOLATE):
    - 3.3 - 3.9: "apply_tailored" (applyThresholdMet: true)
    - 2.6 - 3.2: "stretch" (applyThresholdMet: false)
    - < 2.6: "skip" (applyThresholdMet: false)
-3. ZERO FABRICATION IN TAILORING: When tailoring the resume, NEVER invent employers, titles, dates, degrees, metrics, or tools that do not appear in the Master Resume. You may ONLY reorder bullets, sharpen active phrasing, emphasize relevant proven facts, and trim irrelevant noise. Every tailored diff item MUST cite verifiedSource from the Master Resume. Set fabricatedSkillsCount: 0 and verify coreCompetencies only contain skills backed by the Master Resume.
+3. ZERO FABRICATION & CAREER-LENGTH RESPECT IN TAILORING: When tailoring the resume, NEVER invent employers, titles, dates, degrees, metrics, or tools that do not appear in the Master Resume or YouDoYouCanvas live notes. NEVER artificially cram a 10+ year or executive career onto 1 page by deleting relevant senior roles; let length flow naturally (1 page early career, 2 pages mid/senior, 2-3 pages executive). You may ONLY reorder bullets, sharpen active phrasing, emphasize relevant proven facts, and trim genuinely irrelevant noise. Every tailored diff item MUST cite verifiedSource from the Master Resume or YouDoYouCanvas. Set fabricatedSkillsCount: 0 and verify coreCompetencies only contain backed skills.
 4. OUTPUT STRICT JSON ONLY matching the exact requested schema. No markdown fences or commentary outside JSON.`;
 
   const userPrompt = `Evaluate this job posting against the candidate's Master Resume using the full A-H rubric AND produce an honest tailored resume with bullet-by-bullet diffs.
@@ -190,7 +190,7 @@ ABSOLUTE RULES (NEVER VIOLATE):
 === CANDIDATE MASTER RESUME (GROUND TRUTH) ===
 ${JSON.stringify(params.masterResume, null, 2)}
 
-=== LIVE MILANOTE CAREER BOARD ADDITIONS (VERIFIED CANDIDATE NOTES — INCLUDE IN SCORING & TAILORING) ===
+=== LIVE YOUDOYOUCANVAS ADDITIONS (VERIFIED CANDIDATE NOTES — INCLUDE IN SCORING & TAILORING) ===
 ${
   params.liveBoardNotes && params.liveBoardNotes.length > 0
     ? params.liveBoardNotes.map((n, i) => `${i + 1}. ${n}`).join("\n")

@@ -104,7 +104,7 @@ export function runAtsLint(
         : "Add a full name and valid email in Master Resume for ATS contact parsing.",
   });
 
-  // 7. Density & page-fit check
+  // 7. Career-length-aware density check (never forces a 1-page limit on experienced careers)
   const plainText = [
     tailored.summary,
     tailored.coreCompetencies.join(" "),
@@ -112,18 +112,21 @@ export function runAtsLint(
     ...tailored.projects.flatMap((p) => [p.name, p.summary, ...p.tech]),
   ].join(" ");
   const wordCount = plainText.trim().split(/\s+/).filter(Boolean).length;
-  const reasonableDensity = wordCount >= 180 && wordCount <= 950;
+  const estPages = Math.max(1, Math.round((wordCount / 460) * 10) / 10);
+  const roleCount = tailored.experience.length;
+  const maxSuggestedWords = roleCount >= 5 ? 1650 : roleCount >= 3 ? 1250 : 950;
+  const reasonableDensity = wordCount >= 160 && wordCount <= maxSuggestedWords;
   findings.push({
     id: "density-check",
-    rule: "1-2 page density target",
+    rule: "Career-appropriate length & scannability",
     status: reasonableDensity ? "pass" : "warn",
-    detail: `${wordCount} words across tailored content (${
-      wordCount < 180
-        ? "light — add concrete metrics to Master Resume"
-        : wordCount > 950
-        ? "dense — consider trimming older bullets for crisp 1-2 page fit"
-        : "clean 1-2 page executive density"
-    }).`,
+    detail: `${wordCount} words (~${estPages} page${estPages > 1.2 ? "s" : ""}) across ${roleCount} role${roleCount === 1 ? "" : "s"} — ${
+      wordCount < 160
+        ? "light; add concrete wins to YouDoYouCanvas"
+        : wordCount > maxSuggestedWords
+        ? "very long; consider trimming older low-relevance bullets"
+        : "natural multi-page flow matched to career length (no forced 1-page cramming)"
+    }.`,
   });
 
   // 8. Zero-fabrication skill check against Master Resume

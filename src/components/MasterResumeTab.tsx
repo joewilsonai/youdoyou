@@ -14,23 +14,29 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import type { BrainDumpCard } from "@/lib/board-sync";
+import {
+  layoutNonOverlappingBoard,
+  type BrainDumpCard,
+} from "@/lib/board-sync";
 import {
   masterResumeToMarkdown,
   profileYamlFromMaster,
 } from "@/lib/cv-renderer";
+import type { StoredAiSettings } from "@/lib/storage";
 import type { MasterResume } from "@/lib/types";
 import { BrainDumpCanvas } from "./BrainDumpCanvas";
 
 interface MasterResumeTabProps {
   master: MasterResume;
   boardCards: BrainDumpCard[];
+  aiSettings: StoredAiSettings;
   onChangeMaster: (next: MasterResume) => void;
   onChangeBoardCards: (next: BrainDumpCard[]) => void;
   onSyncBoardToMaster: () => Promise<boolean>;
   isBuilding: boolean;
   onOpenUploader: () => void;
   onLaunchVoice: () => void;
+  onNotify?: (kind: "ok" | "error", text: string) => void;
 }
 
 function downloadTextFile(filename: string, content: string, mime = "text/plain") {
@@ -46,12 +52,14 @@ function downloadTextFile(filename: string, content: string, mime = "text/plain"
 export function MasterResumeTab({
   master,
   boardCards,
+  aiSettings,
   onChangeMaster,
   onChangeBoardCards,
   onSyncBoardToMaster,
   isBuilding,
   onOpenUploader,
   onLaunchVoice,
+  onNotify,
 }: MasterResumeTabProps) {
   const [view, setView] = useState<"board" | "cv" | "markdown">("board");
   const [newSkill, setNewSkill] = useState("");
@@ -61,24 +69,7 @@ export function MasterResumeTab({
   const liveUserNotes = boardCards.filter((c) => c.source !== "master_sync").length;
 
   const tidyBoard = () => {
-    const roles = boardCards.filter((c) => c.tag === "role");
-    const metrics = boardCards.filter((c) => c.tag === "metric");
-    const rest = boardCards.filter((c) => c.tag !== "role" && c.tag !== "metric");
-    onChangeBoardCards([
-      ...roles.map((c, i) => ({ ...c, x: 28, y: 52 + i * 244, z: i + 1 })),
-      ...metrics.map((c, i) => ({
-        ...c,
-        x: 344,
-        y: 52 + i * 214,
-        z: roles.length + i + 1,
-      })),
-      ...rest.map((c, i) => ({
-        ...c,
-        x: 660,
-        y: 52 + i * 222,
-        z: roles.length + metrics.length + i + 1,
-      })),
-    ]);
+    onChangeBoardCards(layoutNonOverlappingBoard(boardCards));
   };
 
   const updateBullet = (expIdx: number, bulletIdx: number, value: string) => {
@@ -106,6 +97,23 @@ export function MasterResumeTab({
     onChangeMaster({ ...master, experience: nextExp });
   };
 
+  const addRole = () => {
+    onChangeMaster({
+      ...master,
+      experience: [
+        {
+          id: `exp-${Date.now()}`,
+          company: "",
+          role: "",
+          location: "",
+          dates: "",
+          bullets: [""],
+        },
+        ...master.experience,
+      ],
+    });
+  };
+
   const addCompetency = () => {
     const clean = newSkill.trim();
     if (!clean) return;
@@ -126,7 +134,7 @@ export function MasterResumeTab({
 
   return (
     <div className="space-y-4">
-      {/* SINGLE Clean Unified Toolbar (zero stacked button clutter!) */}
+      {/* SINGLE Clean Unified Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
@@ -140,7 +148,7 @@ export function MasterResumeTab({
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
-              Milanote Board ({boardCards.length})
+              YouDoYouCanvas ({boardCards.length})
             </button>
             <button
               type="button"
@@ -168,8 +176,9 @@ export function MasterResumeTab({
           </div>
 
           <span className="hidden rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] lg:inline">
-            {master.fullName} · {liveUserNotes} live board note
-            {liveUserNotes === 1 ? "" : "s"} auto-included in every job score
+            {master.fullName || "Your Career Vault"} · {liveUserNotes} live
+            canvas note{liveUserNotes === 1 ? "" : "s"} auto-included in every
+            job score
           </span>
         </div>
 
@@ -183,7 +192,7 @@ export function MasterResumeTab({
             Upload Resume
           </button>
 
-          {view === "board" && (
+          {view === "board" && boardCards.length > 0 && (
             <button
               type="button"
               onClick={tidyBoard}
@@ -196,9 +205,9 @@ export function MasterResumeTab({
 
           <button
             type="button"
-            disabled={isBuilding}
+            disabled={isBuilding || boardCards.length === 0}
             onClick={() => void onSyncBoardToMaster()}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-45 ${
               liveUserNotes > 0
                 ? "bg-[#1D4ED8] text-white hover:bg-blue-700"
                 : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -229,8 +238,10 @@ export function MasterResumeTab({
       {view === "board" && (
         <BrainDumpCanvas
           cards={boardCards}
+          aiSettings={aiSettings}
           onChangeCards={onChangeBoardCards}
           onLaunchVoice={onLaunchVoice}
+          onNotify={onNotify}
         />
       )}
 
@@ -286,7 +297,7 @@ export function MasterResumeTab({
           <div className="space-y-5 lg:col-span-8">
             <section className="studio-card rounded-2xl p-5">
               <h3 className="text-sm font-bold text-slate-900">
-                Identity & Master Summary
+                Identity &amp; Master Summary
               </h3>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div>
@@ -298,6 +309,7 @@ export function MasterResumeTab({
                     onChange={(e) =>
                       onChangeMaster({ ...master, fullName: e.target.value })
                     }
+                    placeholder="Your full name"
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
                   />
                 </div>
@@ -310,6 +322,7 @@ export function MasterResumeTab({
                     onChange={(e) =>
                       onChangeMaster({ ...master, headline: e.target.value })
                     }
+                    placeholder="e.g. Enterprise AI Architect"
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
                   />
                 </div>
@@ -322,18 +335,20 @@ export function MasterResumeTab({
                     onChange={(e) =>
                       onChangeMaster({ ...master, email: e.target.value })
                     }
+                    placeholder="you@domain.com"
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="text-xs font-medium text-slate-600">
-                    Location & Work Preference
+                    Location &amp; Work Preference
                   </label>
                   <input
                     value={master.location}
                     onChange={(e) =>
                       onChangeMaster({ ...master, location: e.target.value })
                     }
+                    placeholder="e.g. St. Louis, MO (Remote US)"
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
                   />
                 </div>
@@ -349,74 +364,100 @@ export function MasterResumeTab({
                   onChange={(e) =>
                     onChangeMaster({ ...master, summary: e.target.value })
                   }
+                  placeholder="Your verified career narrative (no forced 1-page cutoffs)..."
                   className="mt-1 w-full rounded-lg border border-slate-200 p-3 text-sm leading-relaxed text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
                 />
               </div>
             </section>
 
             <section className="space-y-4">
-              {master.experience.map((exp, expIdx) => (
-                <div key={exp.id} className="studio-card rounded-2xl p-5">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <input
-                      value={exp.role}
-                      onChange={(e) => {
-                        const next = [...master.experience];
-                        next[expIdx] = { ...exp, role: e.target.value };
-                        onChangeMaster({ ...master, experience: next });
-                      }}
-                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
-                    />
-                    <input
-                      value={exp.company}
-                      onChange={(e) => {
-                        const next = [...master.experience];
-                        next[expIdx] = { ...exp, company: e.target.value };
-                        onChangeMaster({ ...master, experience: next });
-                      }}
-                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-[#1D4ED8] focus:outline-none"
-                    />
-                    <input
-                      value={exp.dates}
-                      onChange={(e) => {
-                        const next = [...master.experience];
-                        next[expIdx] = { ...exp, dates: e.target.value };
-                        onChangeMaster({ ...master, experience: next });
-                      }}
-                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 focus:border-[#1D4ED8] focus:outline-none"
-                    />
-                  </div>
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Verified Work Experience
+                </h3>
+                <button
+                  type="button"
+                  onClick={addRole}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Role
+                </button>
+              </div>
 
-                  <div className="mt-4 space-y-2.5">
-                    {exp.bullets.map((b, bi) => (
-                      <div key={bi} className="flex items-start gap-2">
-                        <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
-                        <textarea
-                          rows={2}
-                          value={b}
-                          onChange={(e) => updateBullet(expIdx, bi, e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-relaxed text-slate-800 focus:border-[#1D4ED8] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeBullet(expIdx, bi)}
-                          className="mt-2 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => addBullet(expIdx)}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add bullet
-                    </button>
-                  </div>
+              {master.experience.length === 0 ? (
+                <div className="studio-card rounded-2xl p-6 text-center text-xs text-slate-500">
+                  No roles yet. Upload your resume above, click Add Role, or talk through your experience with Voice Nebula.
                 </div>
-              ))}
+              ) : (
+                master.experience.map((exp, expIdx) => (
+                  <div key={exp.id} className="studio-card rounded-2xl p-5">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <input
+                        value={exp.role}
+                        onChange={(e) => {
+                          const next = [...master.experience];
+                          next[expIdx] = { ...exp, role: e.target.value };
+                          onChangeMaster({ ...master, experience: next });
+                        }}
+                        placeholder="Role title"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                      />
+                      <input
+                        value={exp.company}
+                        onChange={(e) => {
+                          const next = [...master.experience];
+                          next[expIdx] = { ...exp, company: e.target.value };
+                          onChangeMaster({ ...master, experience: next });
+                        }}
+                        placeholder="Company"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-[#1D4ED8] focus:outline-none"
+                      />
+                      <input
+                        value={exp.dates}
+                        onChange={(e) => {
+                          const next = [...master.experience];
+                          next[expIdx] = { ...exp, dates: e.target.value };
+                          onChangeMaster({ ...master, experience: next });
+                        }}
+                        placeholder="2021 - Present"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 focus:border-[#1D4ED8] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="mt-4 space-y-2.5">
+                      {exp.bullets.map((b, bi) => (
+                        <div key={bi} className="flex items-start gap-2">
+                          <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
+                          <textarea
+                            rows={2}
+                            value={b}
+                            onChange={(e) =>
+                              updateBullet(expIdx, bi, e.target.value)
+                            }
+                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-relaxed text-slate-800 focus:border-[#1D4ED8] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeBullet(expIdx, bi)}
+                            className="mt-2 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => addBullet(expIdx)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add bullet
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </section>
           </div>
 
@@ -476,9 +517,7 @@ export function MasterResumeTab({
               <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
                 <div className="flex items-center gap-2 text-amber-900">
                   <Lightbulb className="h-4 w-4 text-[#B45309]" />
-                  <h3 className="text-sm font-bold">
-                    Impact Prompts
-                  </h3>
+                  <h3 className="text-sm font-bold">Impact Prompts</h3>
                 </div>
                 <div className="mt-3 space-y-3">
                   {master.weakBulletTips.map((tip, idx) => (

@@ -174,7 +174,7 @@ export function AccountPrivacyModal({
                       Exploring Interactive Demo
                     </div>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      Sign in with Google to save your Master CV & Milanote Board privately across devices.
+                      Sign in with Google to save your Master CV &amp; YouDoYouCanvas privately across devices.
                     </p>
                   </div>
                   <button
@@ -221,7 +221,7 @@ export function AccountPrivacyModal({
                       Export All My Data
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      Download your Master Resume, Milanote Board, and entire Pipeline as portable JSON.
+                      Download your Master Resume, YouDoYouCanvas, and entire Pipeline as portable JSON.
                     </div>
                   </div>
                   <button
@@ -242,7 +242,7 @@ export function AccountPrivacyModal({
                         Wipe All Career Data
                       </div>
                       <div className="text-[11px] text-slate-600">
-                        Permanently erases your Master CV, Milanote Board, and job pipeline from Supabase and this browser.
+                        Permanently erases your Master CV, YouDoYouCanvas, and job pipeline so you can start from a clean blank slate.
                       </div>
                     </div>
                     {!confirmWipe ? (

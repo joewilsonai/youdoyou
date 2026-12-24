@@ -30,7 +30,8 @@ interface OnboardingWizardProps {
   }) => Promise<MasterResume | null>;
   onLaunchVoiceInstead: () => void;
   onComplete: () => void;
-  onSkipWithDemo: () => void;
+  onSearchJobsNow: () => void;
+  onStartBlank: () => void;
   isBuilding: boolean;
 }
 
@@ -40,7 +41,8 @@ export function OnboardingWizard({
   onBuildFromUpload,
   onLaunchVoiceInstead,
   onComplete,
-  onSkipWithDemo,
+  onSearchJobsNow,
+  onStartBlank,
   isBuilding,
 }: OnboardingWizardProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -147,10 +149,10 @@ export function OnboardingWizard({
 
           <button
             type="button"
-            onClick={onSkipWithDemo}
+            onClick={onStartBlank}
             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/8 hover:text-white"
           >
-            Skip for now
+            Start blank
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -174,11 +176,11 @@ export function OnboardingWizard({
                     <Layers className="h-4 w-4" />
                   </div>
                   <h3 className="mt-3 font-display text-sm font-bold text-white">
-                    1. Career Board
+                    1. YouDoYouCanvas
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                    Drop your resume once. We convert it into a living Milanote board AND keep your{" "}
-                    <code className="text-slate-200">cv.md</code> synced. Pin new wins or talk to the Voice Nebula anytime.
+                    Drop your resume once. We convert it into a collision-free YouDoYouCanvas AND keep your{" "}
+                    <code className="text-slate-200">cv.md</code> synced. Pin links or pull up Voice Nebula anytime.
                   </p>
                 </div>
 
@@ -210,10 +212,10 @@ export function OnboardingWizard({
               <div className="flex items-center justify-between pt-2">
                 <button
                   type="button"
-                  onClick={onSkipWithDemo}
+                  onClick={onStartBlank}
                   className="text-xs font-medium text-slate-400 hover:text-white"
                 >
-                  Explore with sample Maya Chen data first
+                  Skip and start from a blank canvas
                 </button>
                 <button
                   type="button"
@@ -234,7 +236,7 @@ export function OnboardingWizard({
                   Drop your existing resume(s) here
                 </h2>
                 <p className="mt-1 text-sm text-slate-300">
-                  Upload 1 or more PDF, DOCX, TXT, or Markdown resumes—we parse them in memory (never stored as raw files) and build both your Master CV and your draggable Milanote Career Board.
+                  Upload 1 or more PDF, DOCX, TXT, or Markdown resumes—we parse them in memory (never stored as raw files) and build both your Master CV and your YouDoYouCanvas.
                 </p>
               </div>
 
@@ -380,12 +382,12 @@ export function OnboardingWizard({
                   {isBuilding ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Building Master CV & Milanote Board...
+                      Building Master CV &amp; YouDoYouCanvas...
                     </>
                   ) : (
                     <>
                       <Sparkles className="h-4 w-4" />
-                      Build Master CV + Milanote Board
+                      Build Master CV + YouDoYouCanvas
                     </>
                   )}
                 </button>
@@ -408,7 +410,7 @@ export function OnboardingWizard({
                   <code className="rounded bg-white/10 px-1.5 py-0.5 text-cyan-200">
                     cv.md
                   </code>{" "}
-                  and your interactive Milanote Career Board. From here on out, just pin wins onto your board or talk to Voice Nebula—you never have to touch a Word resume again.
+                  and your interactive YouDoYouCanvas. Pin wins, paste GitHub/project links, or pull up Voice Nebula anytime—no fake sample jobs in your queue.
                 </p>
               </div>
 
@@ -441,14 +443,21 @@ export function OnboardingWizard({
                 </div>
               )}
 
-              <div className="pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={onSearchJobsNow}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-3 text-sm font-bold text-white shadow-[0_0_24px_rgba(37,99,235,0.45)] hover:bg-blue-500"
+                >
+                  Search Live Open Jobs
+                  <ArrowRight className="h-4 w-4" />
+                </button>
                 <button
                   type="button"
                   onClick={onComplete}
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-slate-950 hover:bg-slate-100"
                 >
-                  Open My Career Board
-                  <ArrowRight className="h-4 w-4" />
+                  Open YouDoYouCanvas
                 </button>
               </div>
             </div>

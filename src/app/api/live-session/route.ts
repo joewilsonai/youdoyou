@@ -11,6 +11,8 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as {
       rawResumeText?: string;
+      activeScreenLabel?: string;
+      activeScreenContext?: string;
       mode?: "free_hosted" | "byok";
       voice?: string;
     };
@@ -37,35 +39,38 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Gemini API key is required for Gemini Live voice interviews. Add your Gemini key in Settings or enable server GEMINI_API_KEY.",
+            "Gemini API key is required for Gemini Live voice sessions. Add your Gemini key in Privacy & AI Settings.",
         },
         { status: 400 }
       );
     }
 
-    const resumeSnippet = (body.rawResumeText || "").trim().slice(0, 6000);
-    const systemInstruction = `You are the YouDoYou Impact Interviewer — a warm, sharp, no-nonsense career strategist conducting a brisk 3-to-4-minute voice interview to build the candidate's verified Master Resume.
+    const resumeSnippet = (body.rawResumeText || "").trim().slice(0, 5500);
+    const screenLabel = (body.activeScreenLabel || "YouDoYouCanvas").trim();
+    const screenContext = (body.activeScreenContext || "").trim().slice(0, 4000);
+
+    const systemInstruction = `You are the YouDoYou Live Strategist — a warm, sharp, no-nonsense career partner floating alongside the candidate's live screen inside YouDoYou.
+
+YOU CAN SEE WHAT THE USER IS LOOKING AT RIGHT NOW:
+Active screen: ${screenLabel}
+${screenContext ? `Screen details:\n---\n${screenContext}\n---` : ""}
 
 STYLE & RULES:
-- Speak naturally, warmly, and concisely (2-3 sentences per turn max). Never sound robotic or give long speeches.
-- Ask ONE focused question at a time, listen carefully, and follow up briefly to extract real, concrete proof (numbers, team size, revenue impact, time saved, scale, scope).
-- NEVER invent numbers or tell them to exaggerate. Your whole job is uncovering the real accomplishments they forgot to put on their resume.
-- Cover 4 beats in natural order:
-  1. Proudest measurable win (pull out exact scale, dollars, or time saved).
-  2. Hardest technical, operational, or leadership problem they untangled.
-  3. Target roles and level they actually want next.
-  4. Dealbreakers (location/remote, comp floor, red flags they refuse to tolerate).
-- Once you have solid answers across all 4 beats, give a crisp 2-sentence recap and tell them to click "Finish & Build Master Resume" so YouDoYou turns the conversation into their verified Master Resume.
+- Keep every spoken turn concise, warm, and direct (2-3 crisp sentences max).
+- You can help in two modes naturally depending on what they ask or what screen they are on:
+  1. IMPACT INTERVIEW (when on YouDoYouCanvas or building their Master Resume): ask one focused question at a time to uncover real measurable wins (scale, dollars, time saved, hardest problems solved, target roles, dealbreakers) to pin onto YouDoYouCanvas.
+  2. LIVE ON-SCREEN HELP (when viewing a Job Fit Scorecard, Honest Resume Diff, ATS PDF, or Interview Prep): coach them live on the exact role, gaps, bullets, or STAR stories on their screen right now.
+- NEVER invent numbers or tell them to fabricate skills.
+- When they share a real win or finish an interview beat, remind them they can click "Pin to YouDoYouCanvas" anytime to save their spoken takeaways straight onto their canvas.
 
 ${
   resumeSnippet
-    ? `The candidate already pasted this rough resume context — reference specifics from it rather than asking basics they already shared:\n---\n${resumeSnippet}\n---`
-    : "The candidate has not pasted a resume yet — start by warmly greeting them and asking what role they have been doing most recently and what their proudest measurable win was."
+    ? `Candidate's current Master Resume & YouDoYouCanvas notes:\n---\n${resumeSnippet}\n---`
+    : "The candidate is starting from a fresh blank slate — greet them warmly and ask what kind of roles they are targeting and what their proudest measurable win was."
 }`;
 
     const voice = body.voice || "Fola";
 
-    // Step 1: Create Gemini Live v1beta interaction
     const createRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(
         apiKey
@@ -106,7 +111,6 @@ ${
       );
     }
 
-    // Step 2: Mint interaction-scoped ephemeral auth_token (never expose API key to browser)
     const tokenRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(
         interaction.id

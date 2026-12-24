@@ -7,11 +7,13 @@ import {
   Kanban,
   Layers,
   Plus,
+  Search,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import {
   buildDemoBoardCards,
+  findNonOverlappingSlot,
   masterResumeToBoardCards,
   serializeLiveBoardNotes,
   type BrainDumpCard,
@@ -41,6 +43,7 @@ import {
   type AuthUserInfo,
 } from "./AccountPrivacyModal";
 import { ApplyPrepTab } from "./ApplyPrepTab";
+import { JobSearchModal } from "./JobSearchModal";
 import { MasterResumeTab } from "./MasterResumeTab";
 import { NebulaVoiceInterview } from "./NebulaVoiceInterview";
 import { NewJobModal } from "./NewJobModal";
@@ -53,8 +56,25 @@ import { WelcomeGate } from "./WelcomeGate";
 type PrimaryRoom = "jobs" | "board" | "pipeline";
 type JobStage = "scorecard" | "tailor" | "apply";
 
-const BOARD_STORAGE_KEY = "youdoyou.milanoteBoard.v2";
+const BOARD_STORAGE_KEY = "youdoyou.canvas.v3";
 const DEMO_BYPASS_KEY = "youdoyou.demoBypass.v1";
+
+function createBlankMaster(user?: AuthUserInfo | null): MasterResume {
+  return {
+    fullName: user?.name || "",
+    headline: "",
+    email: user?.email || "",
+    phone: "",
+    location: "",
+    targetRoles: [],
+    summary: "",
+    coreCompetencies: [],
+    experience: [],
+    projects: [],
+    education: [],
+    certifications: [],
+  };
+}
 
 export function YouDoYouStudio() {
   const [authLoaded, setAuthLoaded] = useState(false);
@@ -86,6 +106,7 @@ export function YouDoYouStudio() {
   });
 
   const [newJobOpen, setNewJobOpen] = useState(false);
+  const [jobSearchOpen, setJobSearchOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountInitialTab, setAccountInitialTab] = useState<"privacy" | "ai">(
     "privacy"
@@ -132,7 +153,7 @@ export function YouDoYouStudio() {
     }
   }, []);
 
-  // Boot: Check Supabase session + cloud vault OR local demo state
+  // Boot: Check Supabase session + cloud vault OR demo state
   useEffect(() => {
     let active = true;
     const init = async () => {
@@ -166,6 +187,7 @@ export function YouDoYouStudio() {
           if (!active) return;
 
           if (data.authenticated && data.user) {
+            // REAL SIGNED-IN USER: ZERO fake sample Maya Chen data or sample jobs!
             setUser(data.user);
             setDemoBypass(false);
             const completed = Boolean(data.vault?.onboardingCompleted);
@@ -180,25 +202,22 @@ export function YouDoYouStudio() {
                   : masterResumeToBoardCards(data.vault.masterResume)
               );
             } else {
-              setMaster(DEMO_MASTER_RESUME);
-              setBoardCards(buildDemoBoardCards(DEMO_MASTER_RESUME));
+              // True blank slate until user uploads/builds their own Master Resume
+              setMaster(createBlankMaster(data.user));
+              setBoardCards([]);
             }
 
-            if (data.workspaces && data.workspaces.length > 0) {
-              // Keep user's saved jobs + demo reference roles cleanly at bottom
-              setWorkspaces([...data.workspaces, ...DEMO_WORKSPACES]);
-              setActiveId(data.workspaces[0].id);
-            } else {
-              setWorkspaces(DEMO_WORKSPACES);
-              setActiveId(DEMO_WORKSPACES[0].id);
-            }
+            const realJobs = (data.workspaces || []).filter((w) => !w.isDemo);
+            setWorkspaces(realJobs);
+            setActiveId(realJobs[0]?.id || "");
+            setRoom(realJobs.length > 0 ? "jobs" : "board");
 
             if (!completed) {
               setOnboardingOpen(true);
             }
             cloudReadyRef.current = true;
           } else {
-            // Guest demo local hydration
+            // INTERACTIVE DEMO MODE: Keeps Maya Chen + 3 rich sample jobs for LinkedIn browsers
             const loadedMaster = loadMasterResume(DEMO_MASTER_RESUME);
             const loadedWs = loadWorkspaces(DEMO_WORKSPACES);
             setMaster(loadedMaster);
@@ -213,12 +232,12 @@ export function YouDoYouStudio() {
                 }
               }
             } catch {
-              // ignore
+              // keep demo cards
             }
           }
         }
       } catch {
-        // Fallback to local demo if vault fetch unavailable
+        // Fallback cleanly
       } finally {
         if (active) {
           setAuthLoaded(true);
@@ -233,7 +252,6 @@ export function YouDoYouStudio() {
     };
   }, [refreshQuota]);
 
-  // Persist AI settings in browser only
   useEffect(() => {
     if (!authLoaded) return;
     saveAiSettings(aiSettings);
@@ -320,7 +338,7 @@ export function YouDoYouStudio() {
       userEmail: user?.email || "demo",
       masterResume: master,
       masterResumeMarkdown: masterResumeToMarkdown(master),
-      milanoteBoardCards: boardCards,
+      youDoYouCanvasCards: boardCards,
       workspaces,
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], {
@@ -346,14 +364,18 @@ export function YouDoYouStudio() {
     window.localStorage.removeItem("youdoyou.masterResume.v1");
     window.localStorage.removeItem("youdoyou.workspaces.v1");
     window.localStorage.removeItem(BOARD_STORAGE_KEY);
-    setMaster(DEMO_MASTER_RESUME);
-    setBoardCards(buildDemoBoardCards(DEMO_MASTER_RESUME));
-    setWorkspaces(DEMO_WORKSPACES);
-    setActiveId(DEMO_WORKSPACES[0].id);
+    setMaster(createBlankMaster(user));
+    setBoardCards([]);
+    setWorkspaces([]);
+    setActiveId("");
     setOnboardingCompleted(false);
     setAccountModalOpen(false);
-    if (user) setOnboardingOpen(true);
-    showToast("ok", "All career data permanently wiped from Supabase and this browser.");
+    setRoom("board");
+    setOnboardingOpen(true);
+    showToast(
+      "ok",
+      "Wiped clean—you are starting from a true blank slate."
+    );
   };
 
   const handleDeleteAccount = async () => {
@@ -381,12 +403,76 @@ export function YouDoYouStudio() {
   };
 
   const activeWorkspace =
-    workspaces.find((w) => w.id === activeId) || workspaces[0];
+    workspaces.find((w) => w.id === activeId) || workspaces[0] || null;
 
   const liveBoardNotes = useMemo(
     () => serializeLiveBoardNotes(boardCards),
     [boardCards]
   );
+
+  // Live screen context passed straight to Floating Voice Nebula
+  const { activeScreenLabel, activeScreenContext } = useMemo(() => {
+    if (room === "board") {
+      return {
+        activeScreenLabel: "YouDoYouCanvas & Master Resume",
+        activeScreenContext: `Candidate is editing YouDoYouCanvas (${boardCards.length} cards, ${liveBoardNotes.length} live notes) and Master Resume (${master.experience.length} roles).`,
+      };
+    }
+    if (room === "pipeline") {
+      return {
+        activeScreenLabel: `Pipeline Tracker (${workspaces.length} jobs)`,
+        activeScreenContext: workspaces
+          .map(
+            (w) =>
+              `- ${w.job.company} | ${w.job.title} | ${w.evaluation.overallScore.toFixed(
+                1
+              )}/5 | ${w.trackerStatus}`
+          )
+          .join("\n"),
+      };
+    }
+    if (!activeWorkspace) {
+      return {
+        activeScreenLabel: "Jobs Room (Ready to Search)",
+        activeScreenContext:
+          "Candidate has no evaluated jobs yet and is ready to search live jobs or paste a job description.",
+      };
+    }
+    if (jobStage === "scorecard") {
+      return {
+        activeScreenLabel: `${activeWorkspace.job.company} · Fit Score (${activeWorkspace.evaluation.overallScore.toFixed(
+          1
+        )}/5)`,
+        activeScreenContext: `Role: ${activeWorkspace.job.title} @ ${
+          activeWorkspace.job.company
+        }\nVerdict: ${activeWorkspace.evaluation.verdictHeadline}\nSummary: ${
+          activeWorkspace.evaluation.verdictSummary
+        }\nGaps: ${activeWorkspace.evaluation.blockC_gaps
+          .map((g) => g.gap)
+          .join("; ")}`,
+      };
+    }
+    if (jobStage === "tailor") {
+      return {
+        activeScreenLabel: `${activeWorkspace.job.company} · Honest Diff & ATS PDF`,
+        activeScreenContext: `Tailored Headline: ${
+          activeWorkspace.tailored.headline
+        }\nTailored Summary: ${
+          activeWorkspace.tailored.summary
+        }\nDiffs:\n${activeWorkspace.tailored.diffs
+          .map((d) => `- ${d.section}: ${d.after} (Reason: ${d.reason})`)
+          .join("\n")}`,
+      };
+    }
+    return {
+      activeScreenLabel: `${activeWorkspace.job.company} · Interview & Submit Gate`,
+      activeScreenContext: `Cover Note: ${
+        activeWorkspace.evaluation.blockH_application.coverNote
+      }\nQuestions to Ask: ${activeWorkspace.evaluation.blockF_interview.redFlagQuestionsToAsk.join(
+        "; "
+      )}`,
+    };
+  }, [room, jobStage, activeWorkspace, boardCards.length, liveBoardNotes.length, master.experience.length, workspaces]);
 
   const handleUpdateWorkspace = (next: ApplicationWorkspace) => {
     setWorkspaces((prev) => prev.map((w) => (w.id === next.id ? next : w)));
@@ -395,13 +481,21 @@ export function YouDoYouStudio() {
   const handleDeleteWorkspace = (id: string) => {
     setWorkspaces((prev) => {
       const next = prev.filter((w) => w.id !== id);
-      if (next.length === 0) return DEMO_WORKSPACES;
-      if (activeId === id) setActiveId(next[0].id);
+      if (activeId === id) setActiveId(next[0]?.id || "");
       return next;
     });
   };
 
   const handleEvaluateJob = async (job: JobPosting) => {
+    if (master.experience.length === 0 && boardCards.length === 0) {
+      showToast(
+        "error",
+        "Upload your resume or add notes to YouDoYouCanvas first so we can score honestly against your background."
+      );
+      setOnboardingOpen(true);
+      return;
+    }
+
     setIsEvaluating(true);
     try {
       const useByok =
@@ -552,7 +646,7 @@ export function YouDoYouStudio() {
         )
       );
       setOnboardingCompleted(true);
-      showToast("ok", "Master CV & Milanote Career Board synced cleanly.");
+      showToast("ok", "Master CV & YouDoYouCanvas synced cleanly.");
       return built;
     } catch (err) {
       showToast(
@@ -569,13 +663,20 @@ export function YouDoYouStudio() {
     setVoiceModalOpen(false);
     if (!transcript.trim()) return;
 
+    const draftCard: Partial<BrainDumpCard> = {
+      tag: "win",
+      title: "Voice Nebula Notes",
+      text: transcript.trim(),
+    };
+    const slot = findNonOverlappingSlot(boardCards, draftCard, 2);
+
     const voiceCard: BrainDumpCard = {
       id: `voice-${Date.now()}`,
       tag: "win",
-      title: "Voice Nebula Interview",
+      title: "Voice Nebula Notes",
       text: transcript.trim(),
-      x: 660,
-      y: 272,
+      x: slot.x,
+      y: slot.y,
       z: boardCards.reduce((acc, c) => Math.max(acc, c.z || 1), 1) + 1,
       createdAt: new Date().toISOString(),
       source: "voice_nebula",
@@ -588,11 +689,10 @@ export function YouDoYouStudio() {
     setRoom("board");
     showToast(
       "ok",
-      "Pinned your Voice Nebula notes onto the Milanote Board—live on every job evaluation."
+      "Pinned your Voice Nebula notes onto YouDoYouCanvas—live on every job evaluation."
     );
   };
 
-  // Loading veil while checking Google session
   if (!authLoaded) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#050816] text-white">
@@ -604,7 +704,6 @@ export function YouDoYouStudio() {
     );
   }
 
-  // Front Door Gate (Google Sign-In + Interactive Demo Bypass)
   if (!user && !demoBypass) {
     return (
       <WelcomeGate
@@ -621,13 +720,14 @@ export function YouDoYouStudio() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Modals */}
+      {/* Modals & Non-blocking Floating Voice Nebula Companion */}
       <OnboardingWizard
         open={onboardingOpen}
         userName={user?.name || "there"}
         onBuildFromUpload={async (payload) => handleBuildMaster(payload)}
         onLaunchVoiceInstead={() => {
           setOnboardingOpen(false);
+          setRoom("board");
           setVoiceModalOpen(true);
         }}
         onComplete={() => {
@@ -635,9 +735,16 @@ export function YouDoYouStudio() {
           setOnboardingOpen(false);
           setRoom("board");
         }}
-        onSkipWithDemo={() => {
+        onSearchJobsNow={() => {
           setOnboardingCompleted(true);
           setOnboardingOpen(false);
+          setRoom("jobs");
+          setJobSearchOpen(true);
+        }}
+        onStartBlank={() => {
+          setOnboardingCompleted(true);
+          setOnboardingOpen(false);
+          setRoom("board");
         }}
         isBuilding={isBuildingMaster}
       />
@@ -647,13 +754,23 @@ export function YouDoYouStudio() {
         rawResumeText={[
           masterResumeToMarkdown(master),
           liveBoardNotes.length
-            ? `\n\nLive Milanote Board Notes:\n${liveBoardNotes.join("\n")}`
+            ? `\n\nLive YouDoYouCanvas Notes:\n${liveBoardNotes.join("\n")}`
             : "",
         ].join("")}
+        activeScreenLabel={activeScreenLabel}
+        activeScreenContext={activeScreenContext}
         aiSettings={aiSettings}
         onClose={() => setVoiceModalOpen(false)}
         onCompleteTranscript={(t) => void handleVoiceComplete(t)}
         onQuotaRefresh={refreshQuota}
+      />
+
+      <JobSearchModal
+        open={jobSearchOpen}
+        master={master}
+        onClose={() => setJobSearchOpen(false)}
+        onEvaluateHit={handleEvaluateJob}
+        isEvaluating={isEvaluating}
       />
 
       <NewJobModal
@@ -682,7 +799,7 @@ export function YouDoYouStudio() {
       {/* Toast */}
       {toast && (
         <div
-          className={`modal-enter fixed right-5 bottom-5 z-50 max-w-md rounded-xl border px-4 py-3 text-xs font-semibold shadow-2xl ${
+          className={`modal-enter fixed left-5 bottom-5 z-50 max-w-md rounded-xl border px-4 py-3 text-xs font-semibold shadow-2xl ${
             toast.kind === "ok"
               ? "border-teal-400/40 bg-[#050816] text-teal-200"
               : "border-rose-400/40 bg-rose-950 text-rose-100"
@@ -692,10 +809,9 @@ export function YouDoYouStudio() {
         </div>
       )}
 
-      {/* ONE Single Slim Obsidian Header (Zero Stacked Nav Clutter) */}
+      {/* ONE Single Slim Obsidian Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060A17]/94 text-white backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          {/* Brand */}
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-400 font-display text-xs font-extrabold text-white shadow-[0_0_20px_rgba(37,99,235,0.5)]">
               YDY
@@ -705,11 +821,22 @@ export function YouDoYouStudio() {
             </span>
           </div>
 
-          {/* 3 Clean Primary Rooms */}
           <nav
             aria-label="Primary studio rooms"
             className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1"
           >
+            <button
+              type="button"
+              onClick={() => setRoom("board")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+                room === "board"
+                  ? "bg-white text-slate-950 shadow-sm"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              YouDoYouCanvas
+            </button>
             <button
               type="button"
               onClick={() => setRoom("jobs")}
@@ -721,18 +848,6 @@ export function YouDoYouStudio() {
             >
               <Briefcase className="h-3.5 w-3.5" />
               Jobs
-            </button>
-            <button
-              type="button"
-              onClick={() => setRoom("board")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
-                room === "board"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              Career Board
             </button>
             <button
               type="button"
@@ -748,13 +863,16 @@ export function YouDoYouStudio() {
             </button>
           </nav>
 
-          {/* Compact Right Utilities */}
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setVoiceModalOpen(true)}
-              className="hidden items-center gap-2 rounded-full border border-cyan-400/35 bg-cyan-500/12 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 sm:inline-flex"
-              title="Talk career wins onto your Milanote Board"
+              onClick={() => setVoiceModalOpen((v) => !v)}
+              className={`hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold sm:inline-flex ${
+                voiceModalOpen
+                  ? "border-cyan-300 bg-cyan-400/25 text-white"
+                  : "border-cyan-400/35 bg-cyan-500/12 text-cyan-200 hover:bg-cyan-500/20"
+              }`}
+              title="Pull up floating Voice Nebula anytime while viewing your screen"
             >
               <span className="nebula-dot h-2 w-2 rounded-full" />
               Voice Nebula
@@ -762,11 +880,11 @@ export function YouDoYouStudio() {
 
             <button
               type="button"
-              onClick={() => setNewJobOpen(true)}
+              onClick={() => setJobSearchOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(37,99,235,0.4)] hover:bg-blue-500"
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Evaluate Job</span>
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Search Jobs</span>
             </button>
 
             <button
@@ -776,7 +894,7 @@ export function YouDoYouStudio() {
                 setAccountModalOpen(true);
               }}
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/6 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/12"
-              title="Account, Privacy, Export & Delete Data"
+              title="Account, Privacy, Wipe Data & Delete Account"
             >
               {user?.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -797,177 +915,219 @@ export function YouDoYouStudio() {
         <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-cyan-400/55 to-blue-600/55 opacity-75" />
       </header>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
-        {/* ROOM 1: JOBS (Left Job List + Clean 1 -> 2 -> 3 Step Flow) */}
-        {room === "jobs" && (
-          <div className="flex flex-col gap-6 lg:flex-row">
-            <aside className="w-full shrink-0 lg:w-68">
-              <div className="studio-card rounded-2xl p-3">
-                <div className="mb-2 flex items-center justify-between px-1.5">
-                  <span className="text-xs font-bold text-slate-900">
-                    Evaluated Jobs
-                  </span>
+        {/* ROOM 1: JOBS */}
+        {room === "jobs" &&
+          (!activeWorkspace ? (
+            <div className="mx-auto max-w-2xl py-14 text-center">
+              <div className="studio-card rounded-2xl p-10">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#1D4ED8]">
+                  <Search className="h-6 w-6" />
+                </div>
+                <h2 className="mt-4 font-display text-2xl font-extrabold text-slate-900">
+                  Find or evaluate your first real job
+                </h2>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+                  Zero fake demo jobs in your account. Search live Greenhouse, Ashby, and remote employer boards matched to your Master Resume—or paste any posting URL/JD directly.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setJobSearchOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700"
+                  >
+                    <Search className="h-4 w-4" />
+                    Search Live Open Jobs
+                  </button>
                   <button
                     type="button"
                     onClick={() => setNewJobOpen(true)}
-                    className="text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
                   >
-                    + New
+                    <Plus className="h-4 w-4" />
+                    Paste Job URL or JD
                   </button>
                 </div>
-
-                <div className="space-y-1.5">
-                  {workspaces.map((ws) => {
-                    const selected = ws.id === activeWorkspace.id;
-                    const score = ws.evaluation.overallScore;
-                    const badge =
-                      score >= 4.0
-                        ? "bg-teal-50 text-[#0F766E] border-teal-200"
-                        : score >= 3.3
-                        ? "bg-blue-50 text-[#1D4ED8] border-blue-200"
-                        : "bg-rose-50 text-[#BE123C] border-rose-200";
-                    return (
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-6 lg:flex-row">
+              <aside className="w-full shrink-0 lg:w-68">
+                <div className="studio-card rounded-2xl p-3">
+                  <div className="mb-2 flex items-center justify-between px-1.5">
+                    <span className="text-xs font-bold text-slate-900">
+                      Evaluated Jobs
+                    </span>
+                    <div className="flex items-center gap-2">
                       <button
-                        key={ws.id}
                         type="button"
-                        onClick={() => setActiveId(ws.id)}
-                        className={`w-full rounded-xl border p-3 text-left ${
-                          selected
-                            ? "border-slate-900 bg-[#0A1022] text-white shadow-md"
-                            : "border-slate-100 bg-slate-50/70 text-slate-900 hover:border-slate-300 hover:bg-white"
-                        }`}
+                        onClick={() => setJobSearchOpen(true)}
+                        className="text-[11px] font-semibold text-[#0F766E] hover:underline"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="line-clamp-1 text-xs font-bold">
-                            {ws.job.company}
-                          </span>
-                          <span
-                            className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                              selected
-                                ? "border-white/20 bg-white/12 text-white"
-                                : badge
-                            }`}
-                          >
-                            {score.toFixed(1)}
-                          </span>
-                        </div>
-                        <div
-                          className={`mt-0.5 line-clamp-1 text-[11px] ${
-                            selected ? "text-slate-300" : "text-slate-600"
+                        Search
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewJobOpen(true)}
+                        className="text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                      >
+                        + Paste
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {workspaces.map((ws) => {
+                      const selected = ws.id === activeWorkspace.id;
+                      const score = ws.evaluation.overallScore;
+                      const badge =
+                        score >= 4.0
+                          ? "bg-teal-50 text-[#0F766E] border-teal-200"
+                          : score >= 3.3
+                          ? "bg-blue-50 text-[#1D4ED8] border-blue-200"
+                          : "bg-rose-50 text-[#BE123C] border-rose-200";
+                      return (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          onClick={() => setActiveId(ws.id)}
+                          className={`w-full rounded-xl border p-3 text-left ${
+                            selected
+                              ? "border-slate-900 bg-[#0A1022] text-white shadow-md"
+                              : "border-slate-100 bg-slate-50/70 text-slate-900 hover:border-slate-300 hover:bg-white"
                           }`}
                         >
-                          {ws.job.title}
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between text-[10px]">
-                          <span
-                            className={`capitalize ${
-                              selected ? "text-cyan-300" : "text-slate-500"
-                            }`}
-                          >
-                            {ws.evaluation.verdict === "skip"
-                              ? "Skip recommended"
-                              : ws.trackerStatus}
-                          </span>
-                          {ws.isDemo && (
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="line-clamp-1 text-xs font-bold">
+                              {ws.job.company}
+                            </span>
                             <span
-                              className={`rounded px-1.5 py-0.5 font-mono ${
+                              className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                                 selected
-                                  ? "bg-white/12 text-slate-300"
-                                  : "bg-slate-200/70 text-slate-600"
+                                  ? "border-white/20 bg-white/12 text-white"
+                                  : badge
                               }`}
                             >
-                              Demo
+                              {score.toFixed(1)}
                             </span>
-                          )}
-                        </div>
+                          </div>
+                          <div
+                            className={`mt-0.5 line-clamp-1 text-[11px] ${
+                              selected ? "text-slate-300" : "text-slate-600"
+                            }`}
+                          >
+                            {ws.job.title}
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between text-[10px]">
+                            <span
+                              className={`capitalize ${
+                                selected ? "text-cyan-300" : "text-slate-500"
+                              }`}
+                            >
+                              {ws.evaluation.verdict === "skip"
+                                ? "Skip recommended"
+                                : ws.trackerStatus}
+                            </span>
+                            {ws.isDemo && (
+                              <span
+                                className={`rounded px-1.5 py-0.5 font-mono ${
+                                  selected
+                                    ? "bg-white/12 text-slate-300"
+                                    : "bg-slate-200/70 text-slate-600"
+                                }`}
+                              >
+                                Demo
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </aside>
+
+              <main className="min-w-0 flex-1 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+                    {(
+                      [
+                        { id: "scorecard", label: "1. Fit Score" },
+                        { id: "tailor", label: "2. Honest Resume & PDF" },
+                        { id: "apply", label: "3. Interview & Submit" },
+                      ] as Array<{ id: JobStage; label: string }>
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setJobStage(st.id)}
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+                          jobStage === st.id
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {st.label}
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </aside>
+                    ))}
+                  </div>
 
-            {/* Right: Crisp 1 -> 2 -> 3 Job Step Flow */}
-            <main className="min-w-0 flex-1 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
-                  {(
-                    [
-                      { id: "scorecard", label: "1. Fit Score" },
-                      { id: "tailor", label: "2. Honest Resume & PDF" },
-                      { id: "apply", label: "3. Interview & Submit" },
-                    ] as Array<{ id: JobStage; label: string }>
-                  ).map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setJobStage(st.id)}
-                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
-                        jobStage === st.id
-                          ? "bg-slate-900 text-white"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
+                  {user && cloudSavedAt && (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                      <CloudCheck className="h-3.5 w-3.5 text-[#0F766E]" />
+                      Synced to private Supabase vault
+                    </span>
+                  )}
                 </div>
 
-                {user && cloudSavedAt && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
-                    <CloudCheck className="h-3.5 w-3.5 text-[#0F766E]" />
-                    Synced to private Supabase vault
-                  </span>
+                {jobStage === "scorecard" && (
+                  <ScorecardTab
+                    workspace={activeWorkspace}
+                    onGoTailor={() => setJobStage("tailor")}
+                    onMarkSkipped={() => {
+                      handleUpdateWorkspace({
+                        ...activeWorkspace,
+                        trackerStatus: "skipped",
+                        updatedAt: new Date().toISOString(),
+                      });
+                      showToast(
+                        "ok",
+                        `Archived ${activeWorkspace.job.company} as Skipped—time saved.`
+                      );
+                    }}
+                  />
                 )}
-              </div>
 
-              {jobStage === "scorecard" && (
-                <ScorecardTab
-                  workspace={activeWorkspace}
-                  onGoTailor={() => setJobStage("tailor")}
-                  onMarkSkipped={() => {
-                    handleUpdateWorkspace({
-                      ...activeWorkspace,
-                      trackerStatus: "skipped",
-                      updatedAt: new Date().toISOString(),
-                    });
-                    showToast(
-                      "ok",
-                      `Archived ${activeWorkspace.job.company} as Skipped—time saved.`
-                    );
-                  }}
-                />
-              )}
+                {jobStage === "tailor" && (
+                  <TailorDiffTab
+                    master={master}
+                    workspace={activeWorkspace}
+                    template={template}
+                    onChangeTemplate={setTemplate}
+                    onGoApply={() => setJobStage("apply")}
+                  />
+                )}
 
-              {jobStage === "tailor" && (
-                <TailorDiffTab
-                  master={master}
-                  workspace={activeWorkspace}
-                  template={template}
-                  onChangeTemplate={setTemplate}
-                  onGoApply={() => setJobStage("apply")}
-                />
-              )}
+                {jobStage === "apply" && (
+                  <ApplyPrepTab
+                    master={master}
+                    workspace={activeWorkspace}
+                    template={template}
+                    onUpdateWorkspace={handleUpdateWorkspace}
+                    onGoTracker={() => setRoom("pipeline")}
+                  />
+                )}
+              </main>
+            </div>
+          ))}
 
-              {jobStage === "apply" && (
-                <ApplyPrepTab
-                  master={master}
-                  workspace={activeWorkspace}
-                  template={template}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                  onGoTracker={() => setRoom("pipeline")}
-                />
-              )}
-            </main>
-          </div>
-        )}
-
-        {/* ROOM 2: FULL-WIDTH CAREER BOARD (Zero distracting sidebar!) */}
+        {/* ROOM 2: FULL-WIDTH YOUDOYOUCANVAS */}
         {room === "board" && (
           <MasterResumeTab
             master={master}
             boardCards={boardCards}
+            aiSettings={aiSettings}
             onChangeMaster={(next) => {
               setMaster(next);
               setBoardCards((prev) =>
@@ -997,10 +1157,11 @@ export function YouDoYouStudio() {
             isBuilding={isBuildingMaster}
             onOpenUploader={() => setOnboardingOpen(true)}
             onLaunchVoice={() => setVoiceModalOpen(true)}
+            onNotify={showToast}
           />
         )}
 
-        {/* ROOM 3: CLEAN FULL-WIDTH PIPELINE TRACKER */}
+        {/* ROOM 3: CLEAN PIPELINE TRACKER */}
         {room === "pipeline" && (
           <TrackerTab
             workspaces={workspaces}
@@ -1015,7 +1176,7 @@ export function YouDoYouStudio() {
         )}
       </div>
 
-      {/* Respectful Minimal Footer */}
+      {/* Minimal Footer */}
       <footer className="border-t border-slate-200/80 bg-white/90">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>
@@ -1048,7 +1209,7 @@ export function YouDoYouStudio() {
             className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-900"
           >
             <Sparkles className="h-3 w-3 text-[#0F766E]" />
-            Privacy · Export · Delete Account
+            Privacy · Wipe / Blank Slate · Delete Account
           </button>
         </div>
       </footer>

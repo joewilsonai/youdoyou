@@ -67,7 +67,7 @@ export function WelcomeGate({
         </h1>
 
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300">
-          Drop your existing resume once. YouDoYou turns your career into a living Milanote board, interviews you out loud with a Gemini Live voice nebula, scores jobs 1–5 so you skip bad fits, and builds zero-fabrication ATS resumes.
+          Drop your existing resume once. YouDoYou turns your career into a living YouDoYouCanvas, lets you pull up a floating Gemini Live voice nebula on any screen, searches live jobs and scores them 1–5 so you skip bad fits, and builds zero-fabrication ATS resumes.
         </p>
 
         {authError && (
@@ -120,7 +120,7 @@ export function WelcomeGate({
           <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-sm">
             <Layers className="h-5 w-5 text-cyan-300" />
             <h2 className="mt-3 font-display text-sm font-bold text-white">
-              Milanote Board + Voice Nebula
+              YouDoYouCanvas + Voice Nebula
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
               Upload your old resume once. Pin wins or talk them out loud anytime—every new note feeds future applications without editing a Word doc.

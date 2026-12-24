@@ -150,7 +150,7 @@ export async function PUT(request: Request) {
 }
 
 /**
- * 1-click hard wipe of ALL user career data in Supabase (Master CV, Milanote Board, Pipeline, Usage)
+ * 1-click hard wipe of ALL user career data in Supabase (Master CV, YouDoYouCanvas, Pipeline, Usage)
  * while leaving their Google sign-in active if they want a fresh start.
  */
 export async function DELETE() {

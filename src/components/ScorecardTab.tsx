@@ -250,7 +250,7 @@ export function ScorecardTab({
             Block B · Requirement-to-Evidence Proof Matrix
           </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            Every green match cites an exact verified fact from your Master Resume or Milanote Career Board.
+            Every green match cites an exact verified fact from your Master Resume or YouDoYouCanvas.
           </p>
         </div>
 
