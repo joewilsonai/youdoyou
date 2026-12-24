@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import type { ApplicationWorkspace, CvTemplateId, MasterResume } from "./types";
 import {
+  buildResumeFilename,
   masterResumeToMarkdown,
   profileYamlFromMaster,
   renderAtsCvHtml,
@@ -118,7 +119,7 @@ export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
   return `| ${date} | ${ws.job.company} | ${ws.job.title} | ${ws.evaluation.overallScore.toFixed(
     1
   )}/5 | ${ws.trackerStatus} | ${ws.job.salaryRange} | reports/${slug}-evaluation.md | ${
-    ws.job.url || "manual"
+    ws.job.directApplyUrl || ws.job.url || "manual"
   } |`;
 }
 
@@ -138,6 +139,10 @@ export async function exportCareerOpsKitZip(
 ): Promise<Blob> {
   const zip = new JSZip();
   const slug = slugify(`${ws.job.company}-${ws.job.title}`);
+  const resumeFilename = buildResumeFilename(master.fullName, {
+    title: ws.job.title,
+    company: ws.job.company,
+  });
 
   zip.file("cv.md", masterResumeToMarkdown(master));
   zip.file("config/profile.yml", profileYamlFromMaster(master));
@@ -146,8 +151,11 @@ export async function exportCareerOpsKitZip(
     buildEvaluationReportMarkdown(ws)
   );
   zip.file(
-    `output/${slug}-tailored-cv.html`,
-    renderAtsCvHtml(master, ws.tailored, template)
+    `output/${resumeFilename}.html`,
+    renderAtsCvHtml(master, ws.tailored, template, {
+      title: ws.job.title,
+      company: ws.job.company,
+    })
   );
   zip.file(
     `output/${slug}-cover-letter.md`,

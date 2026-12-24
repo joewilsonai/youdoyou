@@ -13,6 +13,70 @@ function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function cleanFilenameSegment(
+  text: string,
+  maxLen = 28,
+  opts?: { isPersonName?: boolean; stripLegalSuffix?: boolean }
+): string {
+  let primary = text
+    .split(/\s+[|/•–—-]\s+|\s*[|•–—]\s*/)[0]
+    .trim();
+
+  if (opts?.stripLegalSuffix) {
+    primary = primary
+      .replace(/,?\s+\b(inc|llc|ltd|corp|corporation|co|lp|llp|plc)\.?$/i, "")
+      .trim();
+  }
+
+  const isAllCaps = /[A-Z]/.test(primary) && primary === primary.toUpperCase();
+  const words = primary
+    .replace(/[^a-zA-Z0-9\s-]/g, " ")
+    .trim()
+    .split(/[\s-]+/)
+    .filter(Boolean);
+
+  let out = "";
+  for (const w of words) {
+    let formatted: string;
+    if (isAllCaps) {
+      formatted =
+        !opts?.isPersonName && w.length <= 3
+          ? w
+          : w[0].toUpperCase() + w.slice(1).toLowerCase();
+    } else if (w === w.toUpperCase() && w.length <= 5) {
+      formatted = w;
+    } else if (w === w.toLowerCase()) {
+      formatted = w[0].toUpperCase() + w.slice(1);
+    } else {
+      formatted = w;
+    }
+
+    const next = out ? `${out}_${formatted}` : formatted;
+    if (next.length > maxLen && out.length > 0) break;
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * Builds a clean, recruiter-friendly filename stem (no extension), e.g.:
+ * "Joe_Wilson_AI_Engineer_Beacon_Hill_Resume"
+ */
+export function buildResumeFilename(
+  fullName?: string,
+  job?: { title?: string; company?: string }
+): string {
+  const nameSeg = cleanFilenameSegment(fullName || "", 28, {
+    isPersonName: true,
+  });
+  const roleSeg = cleanFilenameSegment(job?.title || "", 36);
+  const companySeg = cleanFilenameSegment(job?.company || "", 24, {
+    stripLegalSuffix: true,
+  });
+  const parts = [nameSeg, roleSeg, companySeg, "Resume"].filter(Boolean);
+  return parts.length > 1 ? parts.join("_") : "Tailored_Resume";
+}
+
 /**
  * Generates an ATS-safe single-column HTML document faithfully matching
  * career-ops's PDF discipline (static fonts, ligatures disabled, standard headers,
@@ -21,8 +85,10 @@ function escapeHtml(text: string): string {
 export function renderAtsCvHtml(
   master: MasterResume,
   tailored: TailoredResumeResult,
-  template: CvTemplateId = "modern"
+  template: CvTemplateId = "modern",
+  job?: { title?: string; company?: string }
 ): string {
+  const documentTitle = buildResumeFilename(master.fullName, job);
   const accent =
     template === "modern"
       ? "#1D4ED8"
@@ -126,7 +192,7 @@ export function renderAtsCvHtml(
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>${escapeHtml(master.fullName)} - Resume</title>
+<title>${escapeHtml(documentTitle)}</title>
 <style>
   :root {
     --accent: ${accent};

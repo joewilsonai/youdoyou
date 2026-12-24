@@ -37,6 +37,7 @@ const AGGREGATOR_HOST_PATTERNS = [
   /(^|\.)flexjobs\.com$/i,
   /(^|\.)snagajob\.com$/i,
   /(^|\.)adzuna\.com$/i,
+  /(^|\.)vaia\.com$/i,
   /(^|\.)appcast\.io$/i,
   /(^|\.)clickcast\.io$/i,
   /(^|\.)google\.com$/i,

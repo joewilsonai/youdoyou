@@ -12,7 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { runAtsLint } from "@/lib/ats-lint";
-import { renderAtsCvHtml } from "@/lib/cv-renderer";
+import { buildResumeFilename, renderAtsCvHtml } from "@/lib/cv-renderer";
 import type {
   ApplicationWorkspace,
   CvTemplateId,
@@ -36,9 +36,22 @@ export function TailorDiffTab({
 }: TailorDiffTabProps) {
   const [showLintDetails, setShowLintDetails] = useState(false);
 
+  const resumeFilename = useMemo(
+    () =>
+      buildResumeFilename(master.fullName, {
+        title: workspace.job.title,
+        company: workspace.job.company,
+      }),
+    [master.fullName, workspace.job.title, workspace.job.company]
+  );
+
   const renderedHtml = useMemo(
-    () => renderAtsCvHtml(master, workspace.tailored, template),
-    [master, workspace.tailored, template]
+    () =>
+      renderAtsCvHtml(master, workspace.tailored, template, {
+        title: workspace.job.title,
+        company: workspace.job.company,
+      }),
+    [master, workspace.tailored, workspace.job.title, workspace.job.company, template]
   );
 
   const lint = useMemo(
@@ -48,26 +61,61 @@ export function TailorDiffTab({
 
   const handlePrintPdf = () => {
     const win = window.open("", "_blank", "width=920,height=1100");
-    if (!win) return;
-    win.document.open();
-    win.document.write(renderedHtml);
-    win.document.close();
-    win.focus();
-    setTimeout(() => {
-      win.print();
-    }, 300);
+    if (win) {
+      win.document.open();
+      win.document.write(renderedHtml);
+      win.document.close();
+      win.document.title = resumeFilename;
+      win.focus();
+      setTimeout(() => {
+        win.print();
+      }, 300);
+      return;
+    }
+
+    // Fallback if browser blocks popups: print via hidden iframe and temporarily set parent document.title so Save as PDF gets the right filename.
+    const prevTitle = document.title;
+    document.title = resumeFilename;
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+    const frameDoc = iframe.contentDocument;
+    const frameWin = iframe.contentWindow;
+    if (frameDoc && frameWin) {
+      frameDoc.open();
+      frameDoc.write(renderedHtml);
+      frameDoc.close();
+      frameDoc.title = resumeFilename;
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        document.title = prevTitle;
+        iframe.remove();
+      };
+      frameWin.addEventListener("afterprint", cleanup, { once: true });
+      setTimeout(() => {
+        frameWin.focus();
+        frameWin.print();
+        setTimeout(cleanup, 60_000);
+      }, 300);
+    } else {
+      document.title = prevTitle;
+      iframe.remove();
+    }
   };
 
   const handleDownloadHtml = () => {
-    const slug = `${workspace.job.company}-${workspace.job.title}`
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .slice(0, 50);
     const blob = new Blob([renderedHtml], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${slug}-ats-resume.html`;
+    a.download = `${resumeFilename}.html`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -128,6 +176,7 @@ export function TailorDiffTab({
             <button
               type="button"
               onClick={handlePrintPdf}
+              title={`Saves as ${resumeFilename}.pdf`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
             >
               <Printer className="h-3.5 w-3.5" />
@@ -137,6 +186,7 @@ export function TailorDiffTab({
             <button
               type="button"
               onClick={handleDownloadHtml}
+              title={`Downloads ${resumeFilename}.html`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <Download className="h-3.5 w-3.5" />
@@ -145,9 +195,12 @@ export function TailorDiffTab({
           </div>
         </div>
 
-        <p className="mt-3 text-xs text-slate-600">
-          {workspace.tailored.integrityAudit.auditNote}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <p>{workspace.tailored.integrityAudit.auditNote}</p>
+          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
+            Saves as: {resumeFilename}.pdf
+          </span>
+        </div>
 
         {showLintDetails && (
           <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 sm:grid-cols-2">

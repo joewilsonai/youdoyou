@@ -137,11 +137,11 @@ function extractDomainHintsFromJd(rawText: string): {
   const directLinks: string[] = [];
   const domains = new Set<string>();
 
-  const urlRegex = /(?:https?:\/\/|www\.)[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s<>)"',;]*?)?(?=[\s<>)"',;]|$)/gi;
+  const urlRegex = /(?:https?:\/\/|www\.)[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s<>)"',;]*)?/gi;
   const matches = rawText.match(urlRegex) || [];
 
   for (const raw of matches) {
-    const normalized = raw.replace(/[.)\],;]+$/, "");
+    const normalized = raw.replace(/[.)\],;:!?]+$/, "");
     const withProto = normalized.startsWith("http")
       ? normalized
       : `https://${normalized}`;
@@ -166,7 +166,7 @@ function extractDomainHintsFromJd(rawText: string): {
 
     const looksLikeJobPath =
       isDirectAtsHost(parsed.hostname) ||
-      /\/(jobs?|careers?|apply|positions?|openings?|requisitions?|opportunities)\//i.test(
+      /\/(jobs?|careers?|apply|positions?|openings?|requisitions?|opportunities)\/[^/]+/i.test(
         path
       );
     if (looksLikeJobPath) {
@@ -424,6 +424,7 @@ RULES:
     store: false,
     input: prompt,
     tools: [{ type: "google_search" }],
+    generation_config: { thinking_level: "minimal" },
   });
 
   const hits: RawSearchHit[] = [];
@@ -673,16 +674,19 @@ async function resolveAndVerifyCandidate(
   const path = finalParsed.pathname || "/";
   const isAts = isDirectAtsHost(finalParsed.hostname);
 
-  const companyTokens = tokenize(company);
-  const titleTokens = tokenize(title);
-  const combinedPageText = `${pageTitle} ${finalUrl} ${pageText.slice(0, 2500)}`.toLowerCase();
+  const companyTokens = Array.from(new Set(tokenize(company)));
+  const titleTokens = Array.from(new Set(tokenize(title)));
+  const titleAndUrlText = `${pageTitle} ${finalUrl}`.toLowerCase();
+  const combinedPageText = `${titleAndUrlText} ${pageText}`.toLowerCase();
 
   const matchesDomainHint = domainHints.some(
     (h) => domain === h || domain.endsWith(`.${h}`)
   );
   const matchesCompany =
     matchesDomainHint ||
-    companyTokens.some((tok) => domain.includes(tok) || combinedPageText.includes(tok));
+    companyTokens.some(
+      (tok) => domain.includes(tok) || combinedPageText.includes(tok)
+    );
 
   const titleOverlapCount = titleTokens.filter((tok) =>
     combinedPageText.includes(tok)
@@ -690,17 +694,33 @@ async function resolveAndVerifyCandidate(
   const titleMatchRatio =
     titleTokens.length > 0 ? titleOverlapCount / titleTokens.length : 0;
 
-  const isSpecificJobPath =
-    isAts ||
-    /\/(job|jobs|position|positions|posting|postings|opening|openings|requisition|role|vacancy|apply)\/[^/]+/i.test(
+  const titleInHeadlineOrUrl =
+    titleTokens.length > 0 &&
+    titleTokens.filter((tok) => titleAndUrlText.includes(tok)).length /
+      titleTokens.length >=
+      0.5;
+
+  const isSearchOrListingPath =
+    /\/(job-search|search|all-jobs|open-roles|openings|careers|opportunities|browse|listings|locations|departments|teams)\/?$/i.test(
       path
-    ) ||
-    /[?&](job|jobid|jid|gh_jid|req|requisition|id)=/i.test(finalParsed.search);
+    );
+
+  const isSpecificJobPath =
+    !isSearchOrListingPath &&
+    (isAts ||
+      /\/(job|jobs|position|positions|posting|postings|opening|openings|requisition|role|vacancy|apply)\/[^/]+/i.test(
+        path
+      ) ||
+      /[?&](job|jobid|jid|gh_jid|req|requisition|id)=/i.test(
+        finalParsed.search
+      ));
 
   const isCareersPortal =
+    isSearchOrListingPath ||
     /\/(jobs?|careers?|job-search|open-roles|opportunities|search)(\/|$)/i.test(
       path
-    ) || /^jobs\.|^careers\./i.test(domain);
+    ) ||
+    /^jobs\.|^careers\./i.test(domain);
 
   let kind: DirectApplyCandidate["kind"] = "careers_page";
   if (isAts) {
@@ -713,10 +733,27 @@ async function resolveAndVerifyCandidate(
     return null;
   }
 
+  // Drop clearly unrelated job pages (e.g. wrong role on a third-party listing site)
+  if (
+    kind === "direct_posting" &&
+    titleTokens.length > 0 &&
+    !titleInHeadlineOrUrl &&
+    titleMatchRatio < 0.34
+  ) {
+    return null;
+  }
+
   let confidence: DirectApplyCandidate["confidence"] = "low";
-  if ((isAts || isSpecificJobPath) && matchesCompany && (titleMatchRatio >= 0.5 || !pageText)) {
+  if (
+    (isAts || isSpecificJobPath) &&
+    matchesCompany &&
+    (titleInHeadlineOrUrl || titleMatchRatio >= 0.5 || !pageText)
+  ) {
     confidence = "high";
-  } else if ((isSpecificJobPath || isCareersPortal) && matchesCompany) {
+  } else if (
+    (isSpecificJobPath && titleInHeadlineOrUrl) ||
+    ((isSpecificJobPath || isCareersPortal) && matchesCompany)
+  ) {
     confidence = "medium";
   }
 
