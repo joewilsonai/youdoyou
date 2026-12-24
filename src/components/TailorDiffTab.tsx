@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Mic,
   Printer,
   ShieldCheck,
 } from "lucide-react";
@@ -25,6 +26,7 @@ interface TailorDiffTabProps {
   template: CvTemplateId;
   onChangeTemplate: (t: CvTemplateId) => void;
   onGoApply: () => void;
+  onReviewWithLiz?: () => void;
 }
 
 export function TailorDiffTab({
@@ -33,6 +35,7 @@ export function TailorDiffTab({
   template,
   onChangeTemplate,
   onGoApply,
+  onReviewWithLiz,
 }: TailorDiffTabProps) {
   const [showLintDetails, setShowLintDetails] = useState(false);
 
@@ -172,6 +175,18 @@ export function TailorDiffTab({
                 </button>
               ))}
             </div>
+
+            {onReviewWithLiz && (
+              <button
+                type="button"
+                onClick={onReviewWithLiz}
+                title={`Open Real-Talk Liz with this tailored resume and the ${workspace.job.company} Job Description already loaded`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300 bg-[#0A1022] px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-slate-900"
+              >
+                <Mic className="h-3.5 w-3.5 text-cyan-300" />
+                Review + JD with Liz
+              </button>
+            )}
 
             <button
               type="button"

@@ -57,7 +57,10 @@ import { ApplyPrepTab } from "./ApplyPrepTab";
 import { JobSearchModal } from "./JobSearchModal";
 import { LinkedInImportModal } from "./LinkedInImportModal";
 import { MasterResumeTab } from "./MasterResumeTab";
-import { NebulaVoiceInterview } from "./NebulaVoiceInterview";
+import {
+  NebulaVoiceInterview,
+  type LizAvailableJob,
+} from "./NebulaVoiceInterview";
 import { NewJobModal } from "./NewJobModal";
 import { OnboardingWizard } from "./OnboardingWizard";
 import { ScorecardTab } from "./ScorecardTab";
@@ -769,6 +772,53 @@ export function YouDoYouStudio() {
       workspaces,
     ]);
 
+  const activeJobLabel =
+    room === "jobs" && activeWorkspace
+      ? `${activeWorkspace.job.company} · ${activeWorkspace.job.title}`
+      : "";
+
+  const availableJobsForLiz = useMemo<LizAvailableJob[]>(() => {
+    const items: LizAvailableJob[] = [];
+    for (const ws of workspaces) {
+      const jdText = [
+        `${ws.job.title} @ ${ws.job.company}`,
+        `Location: ${ws.job.location} | Salary: ${ws.job.salaryRange}`,
+        ws.job.directApplyUrl ? `Direct Apply URL: ${ws.job.directApplyUrl}` : "",
+        ws.job.url ? `Original URL: ${ws.job.url}` : "",
+        "",
+        ws.job.rawText || "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      items.push({
+        id: `ws:${ws.id}`,
+        company: ws.job.company,
+        title: ws.job.title,
+        jdText,
+      });
+    }
+    for (const li of linkedInQueue) {
+      if (li.evaluatedWorkspaceId) continue;
+      if (!li.rawText?.trim()) continue;
+      const jdText = [
+        `${li.title} @ ${li.company}`,
+        `Location: ${li.location} | Salary: ${li.salaryRange}`,
+        li.url ? `Original URL: ${li.url}` : "",
+        "",
+        li.rawText,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      items.push({
+        id: `li:${li.id}`,
+        company: li.company,
+        title: `${li.title} (LinkedIn Queue)`,
+        jdText,
+      });
+    }
+    return items;
+  }, [workspaces, linkedInQueue]);
+
   const handleUpdateWorkspace = (next: ApplicationWorkspace) => {
     setWorkspaces((prev) => prev.map((w) => (w.id === next.id ? next : w)));
   };
@@ -1228,6 +1278,8 @@ export function YouDoYouStudio() {
         activeScreenLabel={activeScreenLabel}
         activeScreenContext={activeScreenContext}
         activeJobDescription={activeJobDescription}
+        activeJobLabel={activeJobLabel}
+        availableJobs={availableJobsForLiz}
         aiSettings={aiSettings}
         onClose={() => setVoiceModalOpen(false)}
         onCompleteTranscript={(t) => void handleVoiceComplete(t)}
@@ -1759,6 +1811,7 @@ export function YouDoYouStudio() {
                     template={template}
                     onChangeTemplate={setTemplate}
                     onGoApply={() => setJobStage("apply")}
+                    onReviewWithLiz={() => setVoiceModalOpen(true)}
                   />
                 )}
 

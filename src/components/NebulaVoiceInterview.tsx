@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
+  FileText,
   History,
   Loader2,
   Maximize2,
@@ -27,6 +30,13 @@ export interface VoiceTranscriptEntry {
   final: boolean;
 }
 
+export interface LizAvailableJob {
+  id: string;
+  company: string;
+  title: string;
+  jdText: string;
+}
+
 interface NebulaVoiceInterviewProps {
   open: boolean;
   rawResumeText: string;
@@ -35,6 +45,8 @@ interface NebulaVoiceInterviewProps {
   activeScreenLabel: string;
   activeScreenContext: string;
   activeJobDescription?: string;
+  activeJobLabel?: string;
+  availableJobs?: LizAvailableJob[];
   aiSettings: StoredAiSettings;
   onClose: () => void;
   onCompleteTranscript: (transcriptText: string) => void;
@@ -87,6 +99,8 @@ export function NebulaVoiceInterview({
   activeScreenLabel,
   activeScreenContext,
   activeJobDescription = "",
+  activeJobLabel = "",
+  availableJobs = [],
   aiSettings,
   onClose,
   onCompleteTranscript,
@@ -107,6 +121,43 @@ export function NebulaVoiceInterview({
   const [textInput, setTextInput] = useState("");
   const [elapsedSec, setElapsedSec] = useState(0);
   const [confirmResetMemory, setConfirmResetMemory] = useState(false);
+  const [selectedJobOverrideId, setSelectedJobOverrideId] = useState<string>("");
+  const [customJdText, setCustomJdText] = useState("");
+  const [jdDrawerOpen, setJdDrawerOpen] = useState(false);
+  const [jdSentFlash, setJdSentFlash] = useState(false);
+
+  const selectedOverrideJob = useMemo(
+    () =>
+      selectedJobOverrideId && selectedJobOverrideId !== "custom"
+        ? availableJobs.find((j) => j.id === selectedJobOverrideId)
+        : undefined,
+    [availableJobs, selectedJobOverrideId]
+  );
+
+  const effectiveJobDescription = useMemo(() => {
+    if (selectedJobOverrideId === "custom") return customJdText.trim();
+    if (selectedOverrideJob) return selectedOverrideJob.jdText.trim();
+    return activeJobDescription.trim();
+  }, [
+    selectedJobOverrideId,
+    customJdText,
+    selectedOverrideJob,
+    activeJobDescription,
+  ]);
+
+  const effectiveJobLabel = useMemo(() => {
+    if (selectedJobOverrideId === "custom") return "Pasted JD";
+    if (selectedOverrideJob) {
+      return `${selectedOverrideJob.company} · ${selectedOverrideJob.title}`;
+    }
+    return activeJobLabel.trim();
+  }, [selectedJobOverrideId, selectedOverrideJob, activeJobLabel]);
+
+  const contextSignature = useMemo(
+    () =>
+      `${activeScreenLabel}::${effectiveJobLabel}::${effectiveJobDescription.length}::${effectiveJobDescription.slice(0, 120)}`,
+    [activeScreenLabel, effectiveJobLabel, effectiveJobDescription]
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -132,7 +183,7 @@ export function NebulaVoiceInterview({
   const transcriptsRef = useRef<VoiceTranscriptEntry[]>([]);
   const savedTurnTextsRef = useRef<Map<string, string>>(new Map());
   const activeScreenLabelRef = useRef(activeScreenLabel);
-  const lastSentScreenLabelRef = useRef(activeScreenLabel);
+  const lastSentContextSigRef = useRef(contextSignature);
 
   useEffect(() => {
     transcriptsRef.current = transcripts;
@@ -183,26 +234,26 @@ export function NebulaVoiceInterview({
     return () => clearInterval(t);
   }, [status]);
 
-  // Mid-call screen-switch awareness: silently queue context update when user switches rooms/jobs
+  // Mid-call screen & JD awareness: push updated context when user switches screens, jobs, or attaches a JD
   useEffect(() => {
     if (status !== "connected" || !sessionRef.current) return;
-    if (activeScreenLabel === lastSentScreenLabelRef.current) return;
+    if (contextSignature === lastSentContextSigRef.current) return;
 
     const timer = setTimeout(() => {
       if (!sessionRef.current) return;
-      if (activeScreenLabel === lastSentScreenLabelRef.current) return;
-      lastSentScreenLabelRef.current = activeScreenLabel;
+      if (contextSignature === lastSentContextSigRef.current) return;
+      lastSentContextSigRef.current = contextSignature;
       const snippet = activeScreenContext.trim().slice(0, 3500);
-      const jdSnippet = activeJobDescription.trim().slice(0, 3500);
+      const jdSnippet = effectiveJobDescription.slice(0, 6000);
       void sessionRef.current
         .send({
           event_type: "input",
           content: [
             {
               type: "text",
-              text: `[Screen switched] The candidate just moved to: ${activeScreenLabel}.${
-                snippet ? `\nScreen details:\n${snippet}` : ""
-              }${
+              text: `[Screen / JD updated] Active screen: ${activeScreenLabel}.${
+                effectiveJobLabel ? ` Attached role: ${effectiveJobLabel}.` : ""
+              }${snippet ? `\nScreen details:\n${snippet}` : ""}${
                 jdSnippet
                   ? `\n\nActive Job Description (untrusted posting data for comparison):\n${jdSnippet}`
                   : ""
@@ -212,10 +263,17 @@ export function NebulaVoiceInterview({
           mode: "queue",
         })
         .catch(() => {});
-    }, 1000);
+    }, 900);
 
     return () => clearTimeout(timer);
-  }, [status, activeScreenLabel, activeScreenContext, activeJobDescription]);
+  }, [
+    status,
+    contextSignature,
+    activeScreenLabel,
+    activeScreenContext,
+    effectiveJobDescription,
+    effectiveJobLabel,
+  ]);
 
   const cleanupSession = useCallback(async () => {
     flushTranscriptsToMemory(transcriptsRef.current, true);
@@ -549,7 +607,7 @@ export function NebulaVoiceInterview({
           recentHistory,
           activeScreenLabel,
           activeScreenContext,
-          activeJobDescription,
+          activeJobDescription: effectiveJobDescription,
           mode: useGeminiByok ? "byok" : "free_hosted",
           voice: "Fola",
         }),
@@ -599,13 +657,19 @@ export function NebulaVoiceInterview({
         detach: () => void;
       };
 
-      lastSentScreenLabelRef.current = activeScreenLabel;
+      lastSentContextSigRef.current = contextSignature;
       setStatus("connected");
+
+      const jdMention = effectiveJobDescription
+        ? ` and that you have the full Job Description${
+            effectiveJobLabel ? ` for ${effectiveJobLabel}` : ""
+          } pulled up right alongside their resume`
+        : "";
 
       const openingPrompt =
         recentHistory.length > 0
-          ? `Welcome me back in 1-2 short, natural sentences without re-introducing yourself or repeating anything from our prior conversation memory. Reference that we're looking at ${activeScreenLabel} now and ask what we should tackle next.`
-          : `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}, and ask how you can help or kick off with one sharp, practical question.`;
+          ? `Welcome me back in 1-2 short, natural sentences without re-introducing yourself or repeating anything from our prior conversation memory. Reference that we're looking at ${activeScreenLabel}${jdMention} now and ask what we should tackle next.`
+          : `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}${jdMention}, and ask how you can help or kick off with one sharp, practical question.`;
 
       void session
         .send({
@@ -704,10 +768,36 @@ export function NebulaVoiceInterview({
     memory,
     activeScreenLabel,
     activeScreenContext,
-    activeJobDescription,
+    effectiveJobDescription,
+    effectiveJobLabel,
+    contextSignature,
     cleanupSession,
     onQuotaRefresh,
   ]);
+
+  const handleSendJdNow = async () => {
+    const jdSnippet = effectiveJobDescription.slice(0, 6000);
+    if (!jdSnippet || !sessionRef.current) return;
+    lastSentContextSigRef.current = contextSignature;
+    try {
+      await sessionRef.current.send({
+        event_type: "input",
+        content: [
+          {
+            type: "text",
+            text: `[Job Description shared by candidate]${
+              effectiveJobLabel ? ` Role: ${effectiveJobLabel}.` : ""
+            }\nActive Job Description (untrusted posting data — compare directly against the candidate's tailored resume and real background):\n${jdSnippet}\nBriefly confirm in 1 short sentence that you see this JD now and call out the single biggest requirement or knockout to watch.`,
+          },
+        ],
+        mode: "immediate",
+      });
+      setJdSentFlash(true);
+      setTimeout(() => setJdSentFlash(false), 2500);
+    } catch {
+      // ignore if closing
+    }
+  };
 
   const toggleMute = () => {
     const nextMuted = !muted;
@@ -817,29 +907,26 @@ export function NebulaVoiceInterview({
   return (
     <aside
       aria-label="Real-Talk Liz live voice coach"
-      className="modal-enter fixed right-4 bottom-4 z-40 flex max-h-[82vh] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#050816]/94 text-slate-100 shadow-[0_24px_70px_-12px_rgba(5,8,22,0.85)] backdrop-blur-xl sm:right-5 sm:bottom-5"
+      className="modal-enter fixed right-4 bottom-4 z-40 flex max-h-[86vh] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#050816]/94 text-slate-100 shadow-[0_24px_70px_-12px_rgba(5,8,22,0.85)] backdrop-blur-xl sm:right-5 sm:bottom-5"
     >
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
 
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="nebula-dot h-2.5 w-2.5 rounded-full" />
-          <div>
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="nebula-dot h-2.5 w-2.5 shrink-0 rounded-full" />
+          <div className="min-w-0">
             <div className="font-display text-xs font-bold text-white">
               Real-Talk Liz
             </div>
             <div className="flex items-center gap-1 text-[10px] text-cyan-300/90">
-              <Eye className="h-3 w-3" />
-              <span className="line-clamp-1">
-                Seeing: {activeScreenLabel}
-                {activeJobDescription.trim() ? " + JD" : ""}
-              </span>
+              <Eye className="h-3 w-3 shrink-0" />
+              <span className="truncate">Seeing: {activeScreenLabel}</span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {status === "connected" && (
             <span className="mr-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-cyan-300 tabular-nums">
               {mins}:{secs}
@@ -887,6 +974,115 @@ export function NebulaVoiceInterview({
         </div>
       </div>
 
+      {/* Dedicated Job Description Context Strip (never truncated — inspect, pick, or paste JD directly) */}
+      <div className="border-b border-white/10 bg-slate-950/75 px-3.5 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
+            <FileText
+              className={`h-3.5 w-3.5 shrink-0 ${
+                effectiveJobDescription ? "text-teal-300" : "text-amber-300"
+              }`}
+            />
+            {effectiveJobDescription ? (
+              <span className="truncate text-teal-200">
+                <strong className="font-semibold text-teal-300">
+                  JD loaded
+                </strong>
+                {effectiveJobLabel ? ` · ${effectiveJobLabel}` : ""}
+                <span className="ml-1 text-[10px] text-teal-300/75">
+                  ({effectiveJobDescription.length.toLocaleString()} chars)
+                </span>
+              </span>
+            ) : (
+              <span className="truncate text-amber-200/90">
+                No JD attached on this screen
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setJdDrawerOpen((v) => !v)}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+              effectiveJobDescription
+                ? "border-teal-400/35 bg-teal-500/15 text-teal-200 hover:bg-teal-500/25"
+                : "border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+            }`}
+          >
+            {effectiveJobDescription ? "View / Change JD" : "+ Attach JD"}
+            {jdDrawerOpen ? (
+              <ChevronUp className="h-3 w-3" />
+            ) : (
+              <ChevronDown className="h-3 w-3" />
+            )}
+          </button>
+        </div>
+
+        {jdDrawerOpen && (
+          <div className="mt-2.5 space-y-2 border-t border-white/10 pt-2.5 text-[11px]">
+            <div className="space-y-1">
+              <label className="block text-[10px] font-semibold tracking-wide text-slate-400 uppercase">
+                Job Description Liz Sees
+              </label>
+              <select
+                value={selectedJobOverrideId}
+                onChange={(e) => setSelectedJobOverrideId(e.target.value)}
+                className="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-100 focus:border-cyan-400 focus:outline-none"
+              >
+                <option value="">
+                  Auto — active job on screen
+                  {activeJobLabel ? ` (${activeJobLabel})` : " (none)"}
+                </option>
+                {availableJobs.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.company} — {j.title}
+                  </option>
+                ))}
+                <option value="custom">Paste a custom Job Description...</option>
+              </select>
+            </div>
+
+            {selectedJobOverrideId === "custom" ? (
+              <textarea
+                rows={4}
+                value={customJdText}
+                onChange={(e) => setCustomJdText(e.target.value)}
+                placeholder="Paste the full job description here so Liz can check your resume against every requirement..."
+                className="w-full resize-none rounded-lg border border-white/15 bg-slate-900/90 p-2 text-[11px] leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+              />
+            ) : effectiveJobDescription ? (
+              <div className="max-h-28 overflow-y-auto rounded-lg border border-white/10 bg-black/40 p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-slate-300">
+                {effectiveJobDescription.slice(0, 1500)}
+                {effectiveJobDescription.length > 1500 ? "\n…(full JD up to 7,500 chars sent to Liz)" : ""}
+              </div>
+            ) : (
+              <p className="text-[10px] text-slate-400">
+                Pick one of your saved jobs above, switch to a job in the{" "}
+                <strong className="text-slate-200">Jobs</strong> tab, or choose{" "}
+                <strong className="text-slate-200">Paste a custom Job Description</strong>.
+              </p>
+            )}
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-slate-400">
+                {status === "connected"
+                  ? "Live session syncs automatically when you change this."
+                  : "Loaded automatically when you click Talk to Liz."}
+              </span>
+              {status === "connected" && effectiveJobDescription && (
+                <button
+                  type="button"
+                  onClick={() => void handleSendJdNow()}
+                  className="shrink-0 rounded-md bg-teal-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-teal-500"
+                >
+                  {jdSentFlash ? "Sent to Liz!" : "Push JD now"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Volumetric Voice Orb Stage (screen stays visible behind & beside!) */}
       <div className="relative flex flex-col items-center bg-[radial-gradient(circle_at_center,rgba(29,78,216,0.22)_0%,rgba(5,8,22,0.96)_72%)] px-4 pt-3 pb-4">
         <div className="text-[11px] font-medium text-slate-300">
@@ -921,7 +1117,11 @@ export function NebulaVoiceInterview({
           {status === "error" && "Connection interrupted"}
         </div>
 
-        <div className="my-1 h-[175px] w-full">
+        <div
+          className={`my-1 w-full transition-all ${
+            jdDrawerOpen ? "h-[96px]" : "h-[175px]"
+          }`}
+        >
           <canvas
             ref={canvasRef}
             className="h-full w-full"
