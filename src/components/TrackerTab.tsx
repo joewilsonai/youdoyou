@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Clock,
   Download,
   ExternalLink,
   MessageSquareText,
@@ -12,6 +13,9 @@ import {
 } from "lucide-react";
 import { buildTrackerMarkdownTable } from "@/lib/career-ops-export";
 import {
+  formatTimestampFull,
+  formatTimestampShort,
+  getEffectiveStatusHistory,
   hasWarmRelationship,
   WARMTH_META,
 } from "@/lib/workspace-utils";
@@ -81,7 +85,9 @@ export function TrackerTab({
 
   const exportCsv = () => {
     const headers = [
-      "Date",
+      "Evaluated At",
+      "Applied At",
+      "Last Updated",
       "Company",
       "Role",
       "Score",
@@ -90,6 +96,7 @@ export function TrackerTab({
       "Inside Contacts",
       "Activity Count",
       "Latest Activity",
+      "Step History",
       "Status",
       "Salary",
       "URL",
@@ -102,10 +109,16 @@ export function TrackerTab({
         .join("; ");
       const log = w.activityLog || [];
       const latestActivity = log[0]
-        ? `${log[0].date.slice(0, 10)} [${log[0].channel}]: ${log[0].summary}`
+        ? `${formatTimestampFull(log[0].date)} [${log[0].channel}]: ${log[0].summary}`
         : "";
+      const historySummary = getEffectiveStatusHistory(w)
+        .slice(0, 8)
+        .map((h) => `${formatTimestampShort(h.timestamp)} - ${h.label}`)
+        .join(" | ");
       return [
-        w.updatedAt.slice(0, 10),
+        w.createdAt || w.job.fetchedAt || w.updatedAt,
+        w.appliedAt || "",
+        w.updatedAt,
         w.job.company,
         w.job.title,
         w.evaluation.overallScore.toFixed(1),
@@ -114,6 +127,7 @@ export function TrackerTab({
         contacts,
         String(log.length),
         latestActivity,
+        historySummary,
         w.trackerStatus,
         w.job.salaryRange,
         w.job.directApplyUrl || w.job.url || "",
@@ -231,6 +245,7 @@ export function TrackerTab({
                 <th className="px-4 py-3 font-semibold">Role &amp; Company</th>
                 <th className="px-4 py-3 font-semibold">Comp / Location</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Step Timeline</th>
                 <th className="px-4 py-3 font-semibold">Notes</th>
                 <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
@@ -247,6 +262,8 @@ export function TrackerTab({
                 const warmthMeta = WARMTH_META[warmthKey];
                 const contactsCount = ws.relationship?.contacts?.length || 0;
                 const logCount = ws.activityLog?.length || 0;
+                const history = getEffectiveStatusHistory(ws);
+                const latestStep = history[0];
                 const isExpanded = expandedId === ws.id;
                 const applyHref = ws.job.directApplyUrl || ws.job.url;
 
@@ -323,6 +340,36 @@ export function TrackerTab({
                           ))}
                         </select>
                       </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedId(isExpanded ? null : ws.id)
+                          }
+                          className="group flex flex-col items-start gap-0.5 text-left"
+                          title={`Click to view full timestamped step history (${history.length} events)`}
+                        >
+                          {ws.appliedAt && (
+                            <span className="inline-flex items-center gap-1 rounded bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E] tabular-nums">
+                              Applied {formatTimestampShort(ws.appliedAt)}
+                            </span>
+                          )}
+                          {latestStep && (
+                            <span className="line-clamp-1 max-w-[200px] text-[11px] font-medium text-slate-700 group-hover:text-[#1D4ED8]">
+                              {latestStep.label}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 tabular-nums group-hover:text-slate-600">
+                            <Clock className="h-3 w-3" />
+                            {formatTimestampShort(
+                              latestStep?.timestamp || ws.updatedAt
+                            )}
+                            {history.length > 1
+                              ? ` · ${history.length} steps`
+                              : ""}
+                          </span>
+                        </button>
+                      </td>
                       <td className="px-4 py-3">
                         <input
                           value={ws.notes}
@@ -334,7 +381,7 @@ export function TrackerTab({
                             })
                           }
                           placeholder="Add quick note..."
-                          className="w-full min-w-[180px] rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-slate-700 hover:border-slate-200 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                          className="w-full min-w-[160px] rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-slate-700 hover:border-slate-200 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
                         />
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -367,7 +414,7 @@ export function TrackerTab({
                     </tr>
                     {isExpanded && (
                       <tr className="bg-slate-50/90">
-                        <td colSpan={7} className="p-4">
+                        <td colSpan={8} className="p-4">
                           <JobRelationshipJournal
                             workspace={ws}
                             onUpdateWorkspace={onUpdateWorkspace}

@@ -254,6 +254,25 @@ export interface JobActivityEntry {
   rawContent?: string;
 }
 
+export type StatusHistoryEventType =
+  | "evaluated"
+  | "status_change"
+  | "rescored"
+  | "resume_rewritten"
+  | "resume_edited"
+  | "direct_link_found"
+  | "warmth_change"
+  | "contact_added"
+  | "comms_logged";
+
+export interface StatusHistoryEntry {
+  id: string;
+  type: StatusHistoryEventType;
+  label: string;
+  timestamp: string; // Full ISO timestamp
+  detail?: string;
+}
+
 export interface ApplicationWorkspace {
   id: string;
   isDemo?: boolean;
@@ -263,12 +282,15 @@ export interface ApplicationWorkspace {
   trackerStatus: TrackerStatus;
   checklist: SubmitChecklist;
   notes: string;
+  createdAt?: string;
+  appliedAt?: string;
   updatedAt: string;
   evaluatedMasterHash?: string;
   previousOverallScore?: number;
   lastRefreshedAt?: string;
   relationship?: JobRelationship;
   activityLog?: JobActivityEntry[];
+  statusHistory?: StatusHistoryEntry[];
   aiMeta?: {
     provider: string;
     model: string;

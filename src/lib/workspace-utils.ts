@@ -3,6 +3,9 @@ import type {
   ApplicationWorkspace,
   MasterResume,
   RelationshipWarmth,
+  StatusHistoryEntry,
+  StatusHistoryEventType,
+  TrackerStatus,
 } from "./types";
 
 /**
@@ -150,7 +153,7 @@ export function formatRelationshipAndJournalForLiz(
   const log = ws.activityLog || [];
   if (log.length > 0) {
     const recent = log.slice(0, 5).map((entry) => {
-      const dateStr = entry.date.slice(0, 10);
+      const dateStr = entry.date.slice(0, 16).replace("T", " ");
       const rawSnippet = entry.rawContent?.trim()
         ? `\n    Pasted content: ${entry.rawContent.trim().slice(0, 900)}`
         : "";
@@ -161,5 +164,279 @@ export function formatRelationshipAndJournalForLiz(
     parts.push(`Communication & Activity Journal (${log.length} entries):\n${recent.join("\n")}`);
   }
 
+  const history = getEffectiveStatusHistory(ws);
+  if (history.length > 0) {
+    const recentSteps = history
+      .slice(0, 6)
+      .map((h) => `  - ${h.timestamp.slice(0, 16).replace("T", " ")} UTC: ${h.label}`);
+    parts.push(`Step Timeline:\n${recentSteps.join("\n")}`);
+  }
+
   return parts.join("\n\n");
+}
+
+export const TRACKER_STATUS_LABELS: Record<TrackerStatus, string> = {
+  evaluated: "Evaluated",
+  shortlisted: "Shortlisted",
+  applied: "Applied",
+  interviewing: "Interviewing",
+  offer: "Offer",
+  skipped: "Skipped",
+};
+
+const MAX_HISTORY_ENTRIES = 60;
+
+export function appendStatusHistory(
+  existing: StatusHistoryEntry[] | undefined,
+  entry: {
+    type: StatusHistoryEventType;
+    label: string;
+    detail?: string;
+    timestamp?: string;
+  },
+  coalesceWindowMs = 0
+): StatusHistoryEntry[] {
+  const list = Array.isArray(existing) ? [...existing] : [];
+  const ts = entry.timestamp || new Date().toISOString();
+
+  // Optional coalescing (e.g. live resume edits within 5 minutes update the latest timestamp cleanly instead of spamming)
+  if (coalesceWindowMs > 0 && list.length > 0 && list[0].type === entry.type) {
+    const prevMs = Date.parse(list[0].timestamp);
+    const nextMs = Date.parse(ts);
+    if (
+      Number.isFinite(prevMs) &&
+      Number.isFinite(nextMs) &&
+      Math.abs(nextMs - prevMs) <= coalesceWindowMs
+    ) {
+      list[0] = {
+        ...list[0],
+        label: entry.label,
+        detail: entry.detail ?? list[0].detail,
+        timestamp: ts,
+      };
+      return list;
+    }
+  }
+
+  const nextEntry: StatusHistoryEntry = {
+    id: `hist-${Date.now()}-${list.length}`,
+    type: entry.type,
+    label: entry.label,
+    timestamp: ts,
+    detail: entry.detail,
+  };
+  return [nextEntry, ...list].slice(0, MAX_HISTORY_ENTRIES);
+}
+
+/**
+ * Automatically diffs previous vs next ApplicationWorkspace on any update and records
+ * timestamped milestones (status changes, appliedAt, warmth changes, contacts, comms,
+ * direct apply link found, live resume edits) without requiring manual logging.
+ */
+export function recordWorkspaceChange(
+  prev: ApplicationWorkspace | undefined,
+  next: ApplicationWorkspace
+): ApplicationWorkspace {
+  const now = next.updatedAt || new Date().toISOString();
+  if (!prev) {
+    return {
+      ...next,
+      createdAt: next.createdAt || next.job.fetchedAt || now,
+      appliedAt:
+        next.appliedAt || (next.trackerStatus === "applied" ? now : undefined),
+    };
+  }
+
+  let history = Array.isArray(next.statusHistory)
+    ? [...next.statusHistory]
+    : Array.isArray(prev.statusHistory)
+    ? [...prev.statusHistory]
+    : [];
+
+  // Seed an initial evaluated milestone for legacy workspaces that predate statusHistory
+  if (history.length === 0) {
+    history = [
+      {
+        id: `hist-seed-${prev.id}`,
+        type: "evaluated",
+        label: `Evaluated ${prev.evaluation.overallScore.toFixed(1)}/5`,
+        timestamp: prev.createdAt || prev.job.fetchedAt || prev.updatedAt || now,
+      },
+    ];
+  }
+
+  let appliedAt = next.appliedAt || prev.appliedAt;
+
+  // 1. Pipeline status transition
+  if (prev.trackerStatus !== next.trackerStatus) {
+    const fromLabel = TRACKER_STATUS_LABELS[prev.trackerStatus] || prev.trackerStatus;
+    const toLabel = TRACKER_STATUS_LABELS[next.trackerStatus] || next.trackerStatus;
+    history = appendStatusHistory(history, {
+      type: "status_change",
+      label: `Status: ${fromLabel} → ${toLabel}`,
+      timestamp: now,
+    });
+    if (next.trackerStatus === "applied") {
+      appliedAt = now;
+    }
+  }
+
+  // 2. Direct apply link discovered/updated
+  if (
+    next.job.directApplyUrl &&
+    next.job.directApplyUrl !== prev.job.directApplyUrl
+  ) {
+    let host = next.job.directApplyUrl;
+    try {
+      host = new URL(next.job.directApplyUrl).hostname.replace(/^www\./i, "");
+    } catch {
+      // keep raw
+    }
+    history = appendStatusHistory(history, {
+      type: "direct_link_found",
+      label: `Direct apply link saved (${host})`,
+      timestamp: now,
+    });
+  }
+
+  // 3. Relationship warmth transition
+  const prevWarmth = prev.relationship?.warmth || "cold";
+  const nextWarmth = next.relationship?.warmth || "cold";
+  if (prevWarmth !== nextWarmth) {
+    history = appendStatusHistory(history, {
+      type: "warmth_change",
+      label: `Warmth: ${WARMTH_META[prevWarmth].shortLabel} → ${WARMTH_META[nextWarmth].shortLabel}`,
+      timestamp: now,
+    });
+  }
+
+  // 4. New inside contact added
+  const prevContacts = prev.relationship?.contacts || [];
+  const nextContacts = next.relationship?.contacts || [];
+  if (nextContacts.length > prevContacts.length) {
+    const prevIds = new Set(prevContacts.map((c) => c.id));
+    const added = nextContacts.filter((c) => !prevIds.has(c.id));
+    for (const c of added) {
+      history = appendStatusHistory(history, {
+        type: "contact_added",
+        label: `Added contact: ${c.name}${c.role ? ` (${c.role})` : ""}`,
+        timestamp: now,
+      });
+    }
+  }
+
+  // 5. New communication journal entry logged
+  const prevLog = prev.activityLog || [];
+  const nextLog = next.activityLog || [];
+  if (nextLog.length > prevLog.length) {
+    const prevIds = new Set(prevLog.map((e) => e.id));
+    const added = nextLog.filter((e) => !prevIds.has(e.id));
+    for (const entry of added) {
+      history = appendStatusHistory(history, {
+        type: "comms_logged",
+        label: `Logged ${ACTIVITY_CHANNEL_LABELS[entry.channel]}: ${entry.summary.slice(0, 70)}`,
+        timestamp: entry.date || now,
+      });
+    }
+  }
+
+  // 6. Live tailored resume edit (coalesced within 5 minutes so typing stays crisp)
+  if (
+    prev.tailored !== next.tailored &&
+    prev.lastRefreshedAt === next.lastRefreshedAt
+  ) {
+    const prevJson = JSON.stringify({
+      headline: prev.tailored.headline,
+      summary: prev.tailored.summary,
+      coreCompetencies: prev.tailored.coreCompetencies,
+      experience: prev.tailored.experience,
+      projects: prev.tailored.projects,
+    });
+    const nextJson = JSON.stringify({
+      headline: next.tailored.headline,
+      summary: next.tailored.summary,
+      coreCompetencies: next.tailored.coreCompetencies,
+      experience: next.tailored.experience,
+      projects: next.tailored.projects,
+    });
+    if (prevJson !== nextJson) {
+      history = appendStatusHistory(
+        history,
+        {
+          type: "resume_edited",
+          label: "Edited tailored resume live",
+          timestamp: now,
+        },
+        5 * 60 * 1000
+      );
+    }
+  }
+
+  return {
+    ...next,
+    createdAt: next.createdAt || prev.createdAt || prev.job.fetchedAt || now,
+    appliedAt,
+    statusHistory: history,
+  };
+}
+
+/**
+ * Returns the job's chronological milestone list (newest first), gracefully synthesizing
+ * baseline milestones for older workspaces saved before statusHistory existed.
+ */
+export function getEffectiveStatusHistory(
+  ws: ApplicationWorkspace
+): StatusHistoryEntry[] {
+  if (Array.isArray(ws.statusHistory) && ws.statusHistory.length > 0) {
+    return ws.statusHistory;
+  }
+  const fallback: StatusHistoryEntry[] = [];
+  if (ws.appliedAt) {
+    fallback.push({
+      id: `fallback-applied-${ws.id}`,
+      type: "status_change",
+      label: "Marked Applied",
+      timestamp: ws.appliedAt,
+    });
+  }
+  if (ws.lastRefreshedAt) {
+    fallback.push({
+      id: `fallback-refreshed-${ws.id}`,
+      type: "rescored",
+      label: `Refreshed (${ws.evaluation.overallScore.toFixed(1)}/5)`,
+      timestamp: ws.lastRefreshedAt,
+    });
+  }
+  fallback.push({
+    id: `fallback-eval-${ws.id}`,
+    type: "evaluated",
+    label: `Evaluated ${ws.evaluation.overallScore.toFixed(1)}/5 (${ws.evaluation.verdict.replaceAll("_", " ")})`,
+    timestamp: ws.createdAt || ws.job.fetchedAt || ws.updatedAt,
+  });
+  return fallback.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+export function formatTimestampShort(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export function formatTimestampFull(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }

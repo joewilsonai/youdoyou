@@ -39,8 +39,10 @@ import {
 } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
+  appendStatusHistory,
   computeMasterFingerprint,
   formatRelationshipAndJournalForLiz,
+  recordWorkspaceChange,
   WARMTH_META,
 } from "@/lib/workspace-utils";
 import type {
@@ -852,7 +854,9 @@ export function YouDoYouStudio() {
   }, [workspaces, linkedInQueue]);
 
   const handleUpdateWorkspace = (next: ApplicationWorkspace) => {
-    setWorkspaces((prev) => prev.map((w) => (w.id === next.id ? next : w)));
+    setWorkspaces((prev) =>
+      prev.map((w) => (w.id === next.id ? recordWorkspaceChange(w, next) : w))
+    );
   };
 
   const handleFindDirectLink = async (
@@ -1009,6 +1013,7 @@ export function YouDoYouStudio() {
         salaryRange: json.jobParsed?.salaryRange || job.salaryRange,
       };
 
+      const evaluatedAt = new Date().toISOString();
       const newWs: ApplicationWorkspace = {
         id: `ws-${Date.now()}`,
         isDemo: false,
@@ -1025,8 +1030,14 @@ export function YouDoYouStudio() {
           readyToPressSubmitMyself: false,
         },
         notes: "",
-        updatedAt: new Date().toISOString(),
+        createdAt: evaluatedAt,
+        updatedAt: evaluatedAt,
         evaluatedMasterHash: currentMasterHash,
+        statusHistory: appendStatusHistory([], {
+          type: "evaluated",
+          label: `Evaluated ${json.evaluation.overallScore.toFixed(1)}/5 (${json.evaluation.verdict.replaceAll("_", " ")})`,
+          timestamp: evaluatedAt,
+        }),
         aiMeta: {
           provider: json.providerUsed || "openrouter",
           model: json.modelUsed || "google/gemini-4-neon",
@@ -1128,6 +1139,17 @@ export function YouDoYouStudio() {
       const prevScore = ws.evaluation.overallScore;
       const nextScore = json.evaluation.overallScore;
       const nowIso = new Date().toISOString();
+      const refreshDelta = Math.round((nextScore - prevScore) * 10) / 10;
+      const refreshLabel =
+        scope === "delta_rescore"
+          ? refreshDelta === 0
+            ? `Delta rescored (${nextScore.toFixed(1)}/5) & rewrote resume`
+            : `Delta rescored ${prevScore.toFixed(1)} → ${nextScore.toFixed(1)}/5 (${
+                refreshDelta > 0
+                  ? `+${refreshDelta.toFixed(1)}`
+                  : refreshDelta.toFixed(1)
+              })`
+          : "Rewrote tailored resume from updated Master Resume";
 
       const updatedWs: ApplicationWorkspace = {
         ...ws,
@@ -1138,6 +1160,12 @@ export function YouDoYouStudio() {
         evaluatedMasterHash: hashAfter,
         lastRefreshedAt: nowIso,
         updatedAt: nowIso,
+        statusHistory: appendStatusHistory(ws.statusHistory, {
+          type: scope === "delta_rescore" ? "rescored" : "resume_rewritten",
+          label: refreshLabel,
+          detail: json.changeSummary,
+          timestamp: nowIso,
+        }),
         aiMeta: {
           provider: json.providerUsed || ws.aiMeta?.provider || "openrouter",
           model: json.modelUsed || ws.aiMeta?.model || "google/gemini-4-neon",

@@ -114,7 +114,7 @@ ${evaluation.blockH_application.outreachMessage}
 }
 
 export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
-  const date = ws.updatedAt.slice(0, 10);
+  const date = (ws.appliedAt || ws.updatedAt).slice(0, 16).replace("T", " ");
   const slug = slugify(`${ws.job.company}-${ws.job.title}`);
   const warmth = ws.relationship?.warmth
     ? ws.relationship.warmth.replaceAll("_", " ")
@@ -132,7 +132,7 @@ export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
 export function buildTrackerMarkdownTable(
   workspaces: ApplicationWorkspace[]
 ): string {
-  const header = `| Date | Company | Role | Score | Warmth / Contacts | Status | Compensation | Report | URL |
+  const header = `| Timestamp (UTC) | Company | Role | Score | Warmth / Contacts | Status | Compensation | Report | URL |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |`;
   const rows = workspaces.map(buildCareerOpsTrackerRow).join("\n");
   return `# YouDoYou Application Pipeline (career-ops compatible)\n\n${header}\n${rows}\n`;
@@ -198,7 +198,7 @@ export async function exportCareerOpsKitZip(
       ? ws.activityLog
           .map(
             (entry) =>
-              `### ${entry.date.slice(0, 10)} · ${entry.channel}${
+              `### ${entry.date.slice(0, 16).replace("T", " ")} · ${entry.channel}${
                 entry.contactName ? ` (${entry.contactName})` : ""
               }\n${entry.summary}${
                 entry.rawContent?.trim() ? `\n\n> ${entry.rawContent.trim().replaceAll("\n", "\n> ")}` : ""
@@ -206,15 +206,28 @@ export async function exportCareerOpsKitZip(
           )
           .join("\n\n")
       : "No communication entries logged yet.";
+  const historyMd =
+    ws.statusHistory?.length
+      ? ws.statusHistory
+          .map(
+            (h) =>
+              `- **${h.timestamp.slice(0, 16).replace("T", " ")} UTC** — ${h.label}${
+                h.detail ? ` (${h.detail})` : ""
+              }`
+          )
+          .join("\n")
+      : `- **${ws.updatedAt.slice(0, 16).replace("T", " ")} UTC** — Last updated (${ws.trackerStatus})`;
   zip.file(
     `output/${slug}-contacts-and-journal.md`,
-    `# Contacts & Communication Log - ${ws.job.title} @ ${ws.job.company}\n\n- **Warmth:** ${
+    `# Contacts, Timeline & Communication Log - ${ws.job.title} @ ${ws.job.company}\n\n- **Warmth:** ${
       ws.relationship?.warmth || "cold"
-    }\n${ws.relationship?.routingNote ? `- **Routing Note:** ${ws.relationship.routingNote}\n` : ""}\n## Inside Contacts\n${contactsMd}\n\n## Activity Journal\n${activityMd}\n`
+    }\n${ws.relationship?.routingNote ? `- **Routing Note:** ${ws.relationship.routingNote}\n` : ""}${
+      ws.appliedAt ? `- **Applied At:** ${ws.appliedAt}\n` : ""
+    }\n## Step & Change Timeline\n${historyMd}\n\n## Inside Contacts\n${contactsMd}\n\n## Activity Journal\n${activityMd}\n`
   );
   zip.file(
     "data/applications-row.md",
-    `| Date | Company | Role | Score | Warmth / Contacts | Status | Compensation | Report | URL |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${buildCareerOpsTrackerRow(
+    `| Timestamp (UTC) | Company | Role | Score | Warmth / Contacts | Status | Compensation | Report | URL |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${buildCareerOpsTrackerRow(
       ws
     )}\n`
   );

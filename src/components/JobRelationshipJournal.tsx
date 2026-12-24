@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Clock,
   ExternalLink,
   Mail,
   MessageSquareText,
@@ -14,6 +15,9 @@ import {
 } from "lucide-react";
 import {
   ACTIVITY_CHANNEL_LABELS,
+  formatTimestampFull,
+  formatTimestampShort,
+  getEffectiveStatusHistory,
   WARMTH_META,
 } from "@/lib/workspace-utils";
 import type {
@@ -473,8 +477,11 @@ export function JobRelationshipJournal({
                             {entry.contactName}
                           </span>
                         )}
-                        <span className="text-[10px] text-slate-400 tabular-nums">
-                          {entry.date.slice(0, 10)}
+                        <span
+                          className="text-[10px] text-slate-400 tabular-nums"
+                          title={formatTimestampFull(entry.date)}
+                        >
+                          {formatTimestampShort(entry.date)}
                         </span>
                       </div>
                       <p className="mt-1 font-medium text-slate-900">
@@ -524,6 +531,67 @@ export function JobRelationshipJournal({
           )}
         </div>
       </div>
+
+      {/* Bottom full-width: Automatic Timestamped Step & Change History */}
+      {(() => {
+        const timeline = getEffectiveStatusHistory(workspace);
+        return (
+          <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-slate-600" />
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  Step &amp; Change Timeline ({timeline.length})
+                </h3>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 tabular-nums">
+                <span>
+                  Evaluated:{" "}
+                  <strong className="text-slate-700">
+                    {formatTimestampShort(
+                      workspace.createdAt ||
+                        workspace.job.fetchedAt ||
+                        workspace.updatedAt
+                    )}
+                  </strong>
+                </span>
+                {workspace.appliedAt && (
+                  <span className="rounded bg-teal-50 px-2 py-0.5 font-semibold text-[#0F766E]">
+                    Applied: {formatTimestampShort(workspace.appliedAt)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <ol className="mt-3 max-h-48 space-y-1.5 overflow-y-auto pr-1 text-xs">
+              {timeline.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-1.5"
+                >
+                  <div className="flex min-w-0 items-baseline gap-2">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#1D4ED8]" />
+                    <span className="font-semibold text-slate-800">
+                      {item.label}
+                    </span>
+                    {item.detail && (
+                      <span className="truncate text-[11px] text-slate-500">
+                        — {item.detail}
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    className="shrink-0 font-mono text-[10px] text-slate-500 tabular-nums"
+                    title={formatTimestampFull(item.timestamp)}
+                  >
+                    {formatTimestampFull(item.timestamp)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        );
+      })()}
     </div>
   );
 }
