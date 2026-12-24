@@ -20,6 +20,10 @@ import {
   type BrainDumpCard,
 } from "@/lib/board-sync";
 import { masterResumeToMarkdown } from "@/lib/cv-renderer";
+import {
+  analyzeMasterResumeHealth,
+  buildMasterResumeCoachSummaryForLiz,
+} from "@/lib/master-coach";
 import type { DirectApplySearchResult } from "@/lib/direct-apply-utils";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "@/lib/demo-data";
 import {
@@ -183,6 +187,7 @@ export function YouDoYouStudio() {
     "privacy"
   );
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [lizFocusPrompt, setLizFocusPrompt] = useState<string>("");
   const [lizMemory, setLizMemory] = useState<LizMemoryEntry[]>([]);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isRefreshingWorkspace, setIsRefreshingWorkspace] = useState(false);
@@ -655,13 +660,30 @@ export function YouDoYouStudio() {
     [master, liveBoardNotes]
   );
 
+  const masterHealth = useMemo(
+    () => analyzeMasterResumeHealth(master, boardCards),
+    [master, boardCards]
+  );
+
+  const openLizWithFocus = useCallback((focusPrompt?: string) => {
+    setLizFocusPrompt(focusPrompt?.trim() || "");
+    setVoiceModalOpen(true);
+  }, []);
+
   // Live screen context + active Job Description passed straight to Real-Talk Liz
   const { activeScreenLabel, activeScreenContext, activeJobDescription } =
     useMemo(() => {
       if (room === "board") {
+        const coachBrief = buildMasterResumeCoachSummaryForLiz(
+          master,
+          masterHealth
+        );
+        const focusLine = lizFocusPrompt
+          ? `\n\nIMMEDIATE USER COACHING REQUEST:\n${lizFocusPrompt}`
+          : "";
         return {
-          activeScreenLabel: "YouDoYouCanvas & Master Resume",
-          activeScreenContext: `Candidate is editing YouDoYouCanvas (${boardCards.length} cards, ${liveBoardNotes.length} live notes) and Master Resume (${master.experience.length} roles).`,
+          activeScreenLabel: "Career Vault (YouDoYouCanvas & Master Resume)",
+          activeScreenContext: `Candidate is working in Career Vault: YouDoYouCanvas (${boardCards.length} cards, ${liveBoardNotes.length} live notes) & Master Resume (${master.experience.length} roles).\n\n${coachBrief}${focusLine}`,
           activeJobDescription: "",
         };
       }
@@ -802,7 +824,9 @@ export function YouDoYouStudio() {
       activeWorkspace,
       boardCards.length,
       liveBoardNotes.length,
-      master.experience.length,
+      master,
+      masterHealth,
+      lizFocusPrompt,
       workspaces,
     ]);
 
@@ -1770,7 +1794,10 @@ export function YouDoYouStudio() {
         activeJobLabel={activeJobLabel}
         availableJobs={availableJobsForLiz}
         aiSettings={aiSettings}
-        onClose={() => setVoiceModalOpen(false)}
+        onClose={() => {
+          setVoiceModalOpen(false);
+          setLizFocusPrompt("");
+        }}
         onCompleteTranscript={(t) => void handleVoiceComplete(t)}
         onAppendMemory={handleAppendLizMemory}
         onClearMemory={handleClearLizMemory}
@@ -1886,7 +1913,7 @@ export function YouDoYouStudio() {
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
-              YouDoYouCanvas
+              Career Vault
             </button>
             <button
               type="button"
@@ -2394,7 +2421,7 @@ export function YouDoYouStudio() {
             }}
             isBuilding={isBuildingMaster}
             onOpenUploader={() => setOnboardingOpen(true)}
-            onLaunchVoice={() => setVoiceModalOpen(true)}
+            onLaunchVoice={(focusPrompt) => openLizWithFocus(focusPrompt)}
             onNotify={showToast}
           />
         )}
