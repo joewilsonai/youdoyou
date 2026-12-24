@@ -14,6 +14,7 @@ interface LlmCallOptions {
   systemPrompt: string;
   userPrompt: string;
   maxTokens?: number;
+  reasoningEffort?: "minimal" | "low" | "medium" | "high";
 }
 
 function stripMarkdownFences(raw: string): string {
@@ -87,7 +88,14 @@ function extractOpenAiStyleContent(
 export async function callStructuredJson<T>(
   opts: LlmCallOptions
 ): Promise<{ data: T; modelUsed: string; providerUsed: ByokProvider }> {
-  const { provider, apiKey, systemPrompt, userPrompt, maxTokens = 12000 } = opts;
+  const {
+    provider,
+    apiKey,
+    systemPrompt,
+    userPrompt,
+    maxTokens = 16384,
+    reasoningEffort,
+  } = opts;
 
   if (!apiKey.trim()) {
     throw new Error(
@@ -99,12 +107,11 @@ export async function callStructuredJson<T>(
     const model =
       opts.model?.trim() ||
       process.env.OPENROUTER_MODEL?.trim() ||
-      "openai/gpt-4.1-mini";
+      "google/gemini-4-neon";
 
-    const sendRequest = async (useJsonMode: boolean) => {
+    const sendRequest = async (useJsonMode: boolean, useReasoning: boolean) => {
       const payload: Record<string, unknown> = {
         model,
-        temperature: 0.25,
         max_tokens: maxTokens,
         messages: [
           { role: "system", content: systemPrompt },
@@ -113,6 +120,9 @@ export async function callStructuredJson<T>(
       };
       if (useJsonMode) {
         payload.response_format = { type: "json_object" };
+      }
+      if (useReasoning && reasoningEffort) {
+        payload.reasoning = { effort: reasoningEffort };
       }
       return fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
@@ -126,12 +136,20 @@ export async function callStructuredJson<T>(
       });
     };
 
-    let res = await sendRequest(true);
-    // Some OpenRouter upstream models reject response_format json_object with HTTP 400 — retry cleanly without it
+    let res = await sendRequest(true, Boolean(reasoningEffort));
+    // Some OpenRouter upstream models reject response_format or reasoning params with HTTP 400 — retry cleanly
     if (res.status === 400) {
       const errPreview = await res.text();
-      if (/response_format|json_object|json mode|unsupported/i.test(errPreview)) {
-        res = await sendRequest(false);
+      if (/response_format|json_object|json mode|reasoning|effort|unsupported/i.test(errPreview)) {
+        const dropReasoning = /reasoning|effort/i.test(errPreview);
+        const dropJsonMode = /response_format|json_object|json mode/i.test(errPreview);
+        res = await sendRequest(
+          !dropJsonMode,
+          Boolean(reasoningEffort) && !dropReasoning
+        );
+        if (res.status === 400) {
+          res = await sendRequest(false, false);
+        }
       } else {
         throw new Error(
           `OpenRouter error (400): ${extractApiErrorMessage(errPreview)}`
@@ -173,7 +191,7 @@ export async function callStructuredJson<T>(
         };
       } catch {
         throw new Error(
-          `OpenRouter response hit the token limit for ${model} and truncated the output. Try a model with a larger output window (e.g. openai/gpt-4.1-mini or anthropic/claude-sonnet-4).`
+          `OpenRouter response hit the token limit for ${model} and truncated the output. Try a model with a larger output window (e.g. google/gemini-4-neon or google/gemini-helium).`
         );
       }
     }
@@ -678,7 +696,8 @@ Return a single JSON object with this EXACT shape:
     model: params.model,
     systemPrompt,
     userPrompt,
-    maxTokens: 12000,
+    maxTokens: 32768,
+    reasoningEffort: "high",
   });
 
   const normalized = normalizeEvaluationPayload(
@@ -793,7 +812,8 @@ Return strict JSON:
     model: params.model,
     systemPrompt,
     userPrompt,
-    maxTokens: 8192,
+    maxTokens: 24576,
+    reasoningEffort: "high",
   });
 
   return {

@@ -470,7 +470,7 @@ export function AccountPrivacyModal({
                       }
                       placeholder={
                         settings.provider === "openrouter"
-                          ? "Default: openai/gpt-4.1-mini"
+                          ? "Default: google/gemini-4-neon"
                           : settings.provider === "anthropic"
                           ? "Default: claude-sonnet-4-20250514"
                           : settings.provider === "openai"
@@ -482,14 +482,14 @@ export function AccountPrivacyModal({
                     {settings.provider === "openrouter" && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {[
-                          { id: "openai/gpt-4.1-mini", label: "GPT-4.1 Mini" },
+                          { id: "google/gemini-4-neon", label: "Gemini 4 Neon" },
+                          { id: "google/gemini-helium", label: "Gemini Helium" },
                           { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
-                          { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-                          { id: "deepseek/deepseek-chat-v3-0324", label: "DeepSeek V3" },
+                          { id: "openai/gpt-4.1-mini", label: "GPT-4.1 Mini" },
                           { id: "openrouter/auto", label: "Auto" },
                         ].map((preset) => {
                           const active =
-                            (settings.model || "openai/gpt-4.1-mini") === preset.id;
+                            (settings.model || "google/gemini-4-neon") === preset.id;
                           return (
                             <button
                               key={preset.id}

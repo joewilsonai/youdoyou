@@ -12,7 +12,10 @@ const MAX_FREE_PER_IP_PER_DAY = Number(process.env.FREE_RUNS_PER_IP_DAY || 3);
 const MAX_GLOBAL_PER_DAY = Number(process.env.FREE_RUNS_GLOBAL_DAY || 180);
 
 export const DEFAULT_OPENROUTER_MODEL =
-  process.env.OPENROUTER_MODEL?.trim() || "openai/gpt-4.1-mini";
+  process.env.OPENROUTER_MODEL?.trim() || "google/gemini-4-neon";
+
+export const DEFAULT_OPENROUTER_FAST_MODEL =
+  process.env.OPENROUTER_FAST_MODEL?.trim() || "google/gemini-helium";
 
 export function resolveHostedAiConfig(): {
   provider: ByokProvider;

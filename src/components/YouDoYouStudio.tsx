@@ -765,7 +765,7 @@ export function YouDoYouStudio() {
         updatedAt: new Date().toISOString(),
         aiMeta: {
           provider: json.providerUsed || "openrouter",
-          model: json.modelUsed || "openai/gpt-4.1-mini",
+          model: json.modelUsed || "google/gemini-4-neon",
           mode: useByok ? "byok" : "free_hosted",
         },
       };
