@@ -2,6 +2,7 @@ import type {
   AiMode,
   ApplicationWorkspace,
   ByokProvider,
+  LizMemoryEntry,
   MasterResume,
   SavedLinkedInJob,
 } from "./types";
@@ -10,6 +11,8 @@ const MASTER_KEY = "youdoyou.masterResume.v1";
 const WORKSPACES_KEY = "youdoyou.workspaces.v1";
 const SETTINGS_KEY = "youdoyou.aiSettings.v1";
 const LINKEDIN_QUEUE_KEY = "youdoyou.linkedinQueue.v1";
+const LIZ_MEMORY_PREFIX = "youdoyou.lizMemory.v1";
+export const MAX_LIZ_MEMORY_ENTRIES = 40;
 
 export interface StoredAiSettings {
   mode: AiMode;
@@ -105,5 +108,63 @@ export function saveLinkedInQueue(items: SavedLinkedInJob[]): void {
     window.localStorage.setItem(LINKEDIN_QUEUE_KEY, JSON.stringify(items));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+function lizMemoryKey(userId?: string | null): string {
+  return `${LIZ_MEMORY_PREFIX}.${userId ? userId : "demo"}`;
+}
+
+export function sanitizeLizMemory(
+  entries: LizMemoryEntry[]
+): LizMemoryEntry[] {
+  const seen = new Map<string, LizMemoryEntry>();
+  for (const raw of entries) {
+    if (!raw || typeof raw.text !== "string") continue;
+    const text = raw.text.trim();
+    if (!text) continue;
+    const id = raw.id || `${raw.source}-${raw.timestamp || text.slice(0, 24)}`;
+    seen.set(id, {
+      id,
+      source: raw.source === "user" ? "user" : "model",
+      text: text.slice(0, 1200),
+      screen: raw.screen ? String(raw.screen).slice(0, 140) : undefined,
+      timestamp: raw.timestamp || new Date().toISOString(),
+    });
+  }
+  return Array.from(seen.values()).slice(-MAX_LIZ_MEMORY_ENTRIES);
+}
+
+export function loadLizMemory(userId?: string | null): LizMemoryEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(lizMemoryKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as LizMemoryEntry[];
+    return Array.isArray(parsed) ? sanitizeLizMemory(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLizMemory(
+  entries: LizMemoryEntry[],
+  userId?: string | null
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = sanitizeLizMemory(entries);
+    window.localStorage.setItem(lizMemoryKey(userId), JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearLizMemory(userId?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(lizMemoryKey(userId));
+  } catch {
+    // Ignore
   }
 }

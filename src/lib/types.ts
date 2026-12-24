@@ -93,6 +93,14 @@ export interface SavedLinkedInJob {
   evaluatedWorkspaceId?: string;
 }
 
+export interface LizMemoryEntry {
+  id: string;
+  source: "user" | "model";
+  text: string;
+  screen?: string;
+  timestamp: string;
+}
+
 export interface FitAxis {
   label: string;
   score: number; // 1.0 - 5.0

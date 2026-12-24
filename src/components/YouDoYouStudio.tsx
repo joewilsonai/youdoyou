@@ -22,12 +22,16 @@ import {
 import { masterResumeToMarkdown } from "@/lib/cv-renderer";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "@/lib/demo-data";
 import {
+  clearLizMemory,
   loadAiSettings,
   loadLinkedInQueue,
+  loadLizMemory,
   loadMasterResume,
   loadWorkspaces,
+  sanitizeLizMemory,
   saveAiSettings,
   saveLinkedInQueue,
+  saveLizMemory,
   saveMasterResume,
   saveWorkspaces,
   type StoredAiSettings,
@@ -39,6 +43,7 @@ import type {
   CvTemplateId,
   EvaluationReport,
   JobPosting,
+  LizMemoryEntry,
   MasterResume,
   SavedLinkedInJob,
   TailoredResumeResult,
@@ -162,6 +167,7 @@ export function YouDoYouStudio() {
     "privacy"
   );
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [lizMemory, setLizMemory] = useState<LizMemoryEntry[]>([]);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isBuildingMaster, setIsBuildingMaster] = useState(false);
   const [toast, setToast] = useState<{
@@ -367,6 +373,7 @@ export function YouDoYouStudio() {
               updatedAt: string | null;
             };
             workspaces?: ApplicationWorkspace[];
+            lizMemory?: LizMemoryEntry[];
           };
 
           if (!active) return;
@@ -397,6 +404,12 @@ export function YouDoYouStudio() {
             setActiveId(realJobs[0]?.id || "");
             setRoom(realJobs.length > 0 ? "jobs" : "board");
 
+            const cloudMemory = Array.isArray(data.lizMemory)
+              ? sanitizeLizMemory(data.lizMemory)
+              : [];
+            const localMemory = loadLizMemory(data.user.id);
+            setLizMemory(cloudMemory.length > 0 ? cloudMemory : localMemory);
+
             if (!completed) {
               setOnboardingOpen(true);
             }
@@ -409,6 +422,7 @@ export function YouDoYouStudio() {
             setMaster(loadedMaster);
             setWorkspaces(loadedWs);
             setActiveId(loadedWs[0]?.id || DEMO_WORKSPACES[0].id);
+            setLizMemory(loadLizMemory(null));
             try {
               const savedBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
               if (savedBoard) {
@@ -450,6 +464,8 @@ export function YouDoYouStudio() {
   useEffect(() => {
     if (!authLoaded) return;
 
+    saveLizMemory(lizMemory, user?.id || null);
+
     if (!user) {
       saveMasterResume(master);
       saveWorkspaces(workspaces);
@@ -476,6 +492,7 @@ export function YouDoYouStudio() {
           masterResume: master,
           boardCards,
           workspaces,
+          lizMemory,
         }),
       })
         .then((r) => (r.ok ? r.json() : null))
@@ -488,7 +505,15 @@ export function YouDoYouStudio() {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [authLoaded, user, onboardingCompleted, master, boardCards, workspaces]);
+  }, [
+    authLoaded,
+    user,
+    onboardingCompleted,
+    master,
+    boardCards,
+    workspaces,
+    lizMemory,
+  ]);
 
   const handleSignInGoogle = async () => {
     const supabase = getSupabaseBrowserClient();
@@ -515,6 +540,7 @@ export function YouDoYouStudio() {
     if (supabase) await supabase.auth.signOut();
     setUser(null);
     setDemoBypass(false);
+    setLizMemory([]);
     window.sessionStorage.removeItem(DEMO_BYPASS_KEY);
     setAccountModalOpen(false);
     showToast("ok", "Signed out cleanly.");
@@ -529,6 +555,7 @@ export function YouDoYouStudio() {
       masterResumeMarkdown: masterResumeToMarkdown(master),
       youDoYouCanvasCards: boardCards,
       workspaces,
+      realTalkLizMemory: lizMemory,
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], {
       type: "application/json",
@@ -554,10 +581,13 @@ export function YouDoYouStudio() {
     window.localStorage.removeItem("youdoyou.workspaces.v1");
     window.localStorage.removeItem("youdoyou.linkedinQueue.v1");
     window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    clearLizMemory(user?.id || null);
+    clearLizMemory(null);
     setMaster(createBlankMaster(user));
     setBoardCards([]);
     setWorkspaces([]);
     setLinkedInQueue([]);
+    setLizMemory([]);
     setActiveId("");
     setOnboardingCompleted(false);
     setAccountModalOpen(false);
@@ -938,6 +968,17 @@ export function YouDoYouStudio() {
     }
   };
 
+  const handleAppendLizMemory = useCallback((incoming: LizMemoryEntry[]) => {
+    if (incoming.length === 0) return;
+    setLizMemory((prev) => sanitizeLizMemory([...prev, ...incoming]));
+  }, []);
+
+  const handleClearLizMemory = useCallback(() => {
+    clearLizMemory(user?.id || null);
+    setLizMemory([]);
+    showToast("ok", "Cleared Real-Talk Liz's chat memory.");
+  }, [user, showToast]);
+
   const handleVoiceComplete = async (transcript: string) => {
     setVoiceModalOpen(false);
     if (!transcript.trim()) return;
@@ -1000,7 +1041,7 @@ export function YouDoYouStudio() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Modals & Non-blocking Floating Voice Nebula Companion */}
+      {/* Modals & Non-blocking Floating Real-Talk Liz Voice Coach */}
       <OnboardingWizard
         open={onboardingOpen}
         userName={user?.name || "there"}
@@ -1031,17 +1072,16 @@ export function YouDoYouStudio() {
 
       <NebulaVoiceInterview
         open={voiceModalOpen}
-        rawResumeText={[
-          masterResumeToMarkdown(master),
-          liveBoardNotes.length
-            ? `\n\nLive YouDoYouCanvas Notes:\n${liveBoardNotes.join("\n")}`
-            : "",
-        ].join("")}
+        rawResumeText={masterResumeToMarkdown(master)}
+        boardNotesText={liveBoardNotes.join("\n")}
+        memory={lizMemory}
         activeScreenLabel={activeScreenLabel}
         activeScreenContext={activeScreenContext}
         aiSettings={aiSettings}
         onClose={() => setVoiceModalOpen(false)}
         onCompleteTranscript={(t) => void handleVoiceComplete(t)}
+        onAppendMemory={handleAppendLizMemory}
+        onClearMemory={handleClearLizMemory}
         onQuotaRefresh={refreshQuota}
       />
 

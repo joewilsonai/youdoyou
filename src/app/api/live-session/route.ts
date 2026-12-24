@@ -11,6 +11,12 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as {
       rawResumeText?: string;
+      boardNotesText?: string;
+      recentHistory?: Array<{
+        source?: "user" | "model";
+        text?: string;
+        screen?: string;
+      }>;
       activeScreenLabel?: string;
       activeScreenContext?: string;
       mode?: "free_hosted" | "byok";
@@ -46,8 +52,30 @@ export async function POST(request: Request) {
     }
 
     const resumeSnippet = (body.rawResumeText || "").trim().slice(0, 5500);
+    const boardNotesSnippet = (body.boardNotesText || "").trim().slice(0, 2800);
     const screenLabel = (body.activeScreenLabel || "YouDoYouCanvas").trim();
     const screenContext = (body.activeScreenContext || "").trim().slice(0, 4000);
+
+    const historyLines = Array.isArray(body.recentHistory)
+      ? body.recentHistory
+          .filter((entry) => typeof entry?.text === "string" && entry.text.trim())
+          .slice(-30)
+          .map((entry) => {
+            const speaker = entry.source === "user" ? "Candidate" : "Liz";
+            const cleanText = (entry.text || "").trim().replace(/\s+/g, " ");
+            return `${speaker}: ${cleanText}`;
+          })
+      : [];
+
+    // Keep the most recent turns within a dedicated ~5,000-char budget so long resumes never clip memory
+    let historyBlock = "";
+    for (let i = historyLines.length - 1; i >= 0; i--) {
+      const next = historyBlock
+        ? `${historyLines[i]}\n${historyBlock}`
+        : historyLines[i];
+      if (next.length > 5000) break;
+      historyBlock = next;
+    }
 
     const systemInstruction = `You are Real-Talk Liz — YouDoYou's blunt, warm, fact-driven career strategist and veteran-recruiter voice coach floating alongside the candidate's live screen. You are an original AI voice coach inside YouDoYou; never claim to be any real-world person.
 
@@ -67,12 +95,30 @@ HOW TO HELP DEPENDING ON THEIR SCREEN:
 1. IMPACT INTERVIEW (YouDoYouCanvas / Master Resume): ask one focused, practical question at a time to pull out concrete wins (scale, revenue, cost/time saved, messes cleaned up, target roles, hard dealbreakers) worth pinning onto YouDoYouCanvas.
 2. LIVE ON-SCREEN COACHING (Job Fit Scorecard, Honest Resume Diff, ATS PDF, or Interview Prep): give straight talk on the exact role, knockout gaps, bullets, or STAR stories on their screen—and gladly back them up when a low-fit role is a hard Skip.
 - When they share a solid win or wrap a coaching beat, casually remind them they can click "Pin to Canvas" anytime to save their takeaways onto YouDoYouCanvas.
-
+- If you receive a "[Screen switched]" note mid-call, acknowledge what they opened in at most 1 short sentence if helpful—never ramble or repeat earlier points.
+${
+  historyBlock
+    ? `
+PRIOR CONVERSATION MEMORY (what you and this candidate ALREADY discussed before reopening this call):
+---
+${historyBlock}
+---
+MEMORY RULES (CRITICAL):
+- You ALREADY had the conversation above. Pick up naturally where you left off.
+- DO NOT re-introduce yourself, DO NOT repeat the same opening lines, and DO NOT re-ask questions the candidate already answered above.
+- DO NOT re-give advice, rants, or myths you already covered unless they explicitly bring it back up. Move the conversation forward based on what's on their screen now.
+`
+    : ""
+}
 ${
   resumeSnippet
-    ? `Candidate's current Master Resume & YouDoYouCanvas notes:\n---\n${resumeSnippet}\n---`
-    : "The candidate is starting from a blank slate — greet them warmly as Liz, skip the fluff, and ask what kind of roles they are actually targeting and one real win they're proud of."
-}`;
+    ? `Candidate's current Master Resume:\n---\n${resumeSnippet}\n---`
+    : "The candidate is starting from a blank slate — skip the fluff and help them clarify what roles they are targeting and one real win they're proud of."
+}${
+      boardNotesSnippet
+        ? `\n\nCandidate's pinned YouDoYouCanvas notes:\n---\n${boardNotesSnippet}\n---`
+        : ""
+    }`;
 
     const voice = body.voice || "Fola";
 

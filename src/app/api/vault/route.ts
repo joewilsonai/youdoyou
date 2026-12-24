@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import type { BrainDumpCard } from "@/lib/board-sync";
+import { sanitizeLizMemory } from "@/lib/storage";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { ApplicationWorkspace, MasterResume } from "@/lib/types";
+import type {
+  ApplicationWorkspace,
+  LizMemoryEntry,
+  MasterResume,
+} from "@/lib/types";
+
+const LIZ_MEMORY_ROW_ID = "__liz_memory__";
 
 export async function GET() {
   try {
@@ -28,6 +35,17 @@ export async function GET() {
         .order("updated_at", { ascending: false }),
     ]);
 
+    const allRows = wsRows || [];
+    const lizRow = allRows.find((r) => r.id === LIZ_MEMORY_ROW_ID);
+    const lizPayload = lizRow?.payload as { entries?: LizMemoryEntry[] } | undefined;
+    const lizMemory = Array.isArray(lizPayload?.entries)
+      ? sanitizeLizMemory(lizPayload.entries)
+      : [];
+
+    const workspaces = allRows
+      .filter((r) => r.id !== LIZ_MEMORY_ROW_ID)
+      .map((r) => r.payload as ApplicationWorkspace);
+
     return NextResponse.json({
       authenticated: true,
       user: {
@@ -53,7 +71,8 @@ export async function GET() {
             boardCards: [],
             updatedAt: null,
           },
-      workspaces: (wsRows || []).map((r) => r.payload as ApplicationWorkspace),
+      workspaces,
+      lizMemory,
     });
   } catch (err) {
     const message =
@@ -79,6 +98,7 @@ export async function PUT(request: Request) {
       masterResume?: MasterResume | null;
       boardCards?: BrainDumpCard[];
       workspaces?: ApplicationWorkspace[];
+      lizMemory?: LizMemoryEntry[];
     };
 
     const now = new Date().toISOString();
@@ -106,10 +126,12 @@ export async function PUT(request: Request) {
     }
 
     if (Array.isArray(body.workspaces)) {
-      const nonDemo = body.workspaces.filter((w) => !w.isDemo);
+      const nonDemo = body.workspaces.filter(
+        (w) => !w.isDemo && w.id !== LIZ_MEMORY_ROW_ID
+      );
       const keepIds = nonDemo.map((w) => w.id);
 
-      // Remove deleted workspaces cleanly
+      // Remove deleted workspaces cleanly (never touch reserved Liz memory row)
       const { data: existingRows } = await supabase
         .from("youdoyou_workspaces")
         .select("id")
@@ -117,7 +139,7 @@ export async function PUT(request: Request) {
 
       const toDelete = (existingRows || [])
         .map((r) => r.id as string)
-        .filter((id) => !keepIds.includes(id));
+        .filter((id) => id !== LIZ_MEMORY_ROW_ID && !keepIds.includes(id));
 
       if (toDelete.length > 0) {
         await supabase
@@ -138,6 +160,30 @@ export async function PUT(request: Request) {
           .from("youdoyou_workspaces")
           .upsert(upserts, { onConflict: "user_id,id" });
         if (wsErr) throw new Error(wsErr.message);
+      }
+    }
+
+    if (Array.isArray(body.lizMemory)) {
+      const cleanMemory = sanitizeLizMemory(body.lizMemory);
+      if (cleanMemory.length === 0) {
+        await supabase
+          .from("youdoyou_workspaces")
+          .delete()
+          .eq("user_id", user.id)
+          .eq("id", LIZ_MEMORY_ROW_ID);
+      } else {
+        const { error: memErr } = await supabase
+          .from("youdoyou_workspaces")
+          .upsert(
+            {
+              id: LIZ_MEMORY_ROW_ID,
+              user_id: user.id,
+              payload: { entries: cleanMemory },
+              updated_at: now,
+            },
+            { onConflict: "user_id,id" }
+          );
+        if (memErr) throw new Error(memErr.message);
       }
     }
 

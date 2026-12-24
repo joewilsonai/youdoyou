@@ -4,18 +4,21 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Eye,
+  History,
   Loader2,
   Maximize2,
   Mic,
   MicOff,
   Minimize2,
   PhoneOff,
+  RotateCcw,
   Send,
   Sparkles,
   Volume2,
   X,
 } from "lucide-react";
 import type { StoredAiSettings } from "@/lib/storage";
+import type { LizMemoryEntry } from "@/lib/types";
 
 export interface VoiceTranscriptEntry {
   id: string;
@@ -27,11 +30,15 @@ export interface VoiceTranscriptEntry {
 interface NebulaVoiceInterviewProps {
   open: boolean;
   rawResumeText: string;
+  boardNotesText?: string;
+  memory: LizMemoryEntry[];
   activeScreenLabel: string;
   activeScreenContext: string;
   aiSettings: StoredAiSettings;
   onClose: () => void;
   onCompleteTranscript: (transcriptText: string) => void;
+  onAppendMemory: (entries: LizMemoryEntry[]) => void;
+  onClearMemory: () => void;
   onQuotaRefresh?: () => void;
 }
 
@@ -67,18 +74,22 @@ function createParticles(count: number): Particle[] {
 }
 
 /**
- * Non-blocking floating Voice Nebula companion panel.
+ * Non-blocking floating Real-Talk Liz voice companion panel.
  * Stays docked over the bottom-right corner so the user can view and edit their
  * YouDoYouCanvas, Master Resume, Fit Scorecard, or Diff live while talking!
  */
 export function NebulaVoiceInterview({
   open,
   rawResumeText,
+  boardNotesText = "",
+  memory,
   activeScreenLabel,
   activeScreenContext,
   aiSettings,
   onClose,
   onCompleteTranscript,
+  onAppendMemory,
+  onClearMemory,
   onQuotaRefresh,
 }: NebulaVoiceInterviewProps) {
   const [status, setStatus] = useState<
@@ -93,6 +104,7 @@ export function NebulaVoiceInterview({
   const [transcripts, setTranscripts] = useState<VoiceTranscriptEntry[]>([]);
   const [textInput, setTextInput] = useState("");
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [confirmResetMemory, setConfirmResetMemory] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -114,10 +126,54 @@ export function NebulaVoiceInterview({
   const remoteBoundRef = useRef(false);
   const energyRef = useRef({ mic: 0, ai: 0 });
   const particlesRef = useRef<Particle[]>(createParticles(130));
+  const sessionPrefixRef = useRef<string>("");
+  const transcriptsRef = useRef<VoiceTranscriptEntry[]>([]);
+  const savedTurnTextsRef = useRef<Map<string, string>>(new Map());
+  const activeScreenLabelRef = useRef(activeScreenLabel);
+  const lastSentScreenLabelRef = useRef(activeScreenLabel);
+
+  useEffect(() => {
+    transcriptsRef.current = transcripts;
+  }, [transcripts]);
+
+  useEffect(() => {
+    activeScreenLabelRef.current = activeScreenLabel;
+  }, [activeScreenLabel]);
+
+  const flushTranscriptsToMemory = useCallback(
+    (entries: VoiceTranscriptEntry[], includeNonFinal: boolean) => {
+      const toSave: LizMemoryEntry[] = [];
+      const nowIso = new Date().toISOString();
+      for (const tr of entries) {
+        const clean = tr.text.trim();
+        if (!clean) continue;
+        if (!includeNonFinal && !tr.final) continue;
+        if (savedTurnTextsRef.current.get(tr.id) === clean) continue;
+        savedTurnTextsRef.current.set(tr.id, clean);
+        toSave.push({
+          id: tr.id,
+          source: tr.source,
+          text: clean,
+          screen: activeScreenLabelRef.current,
+          timestamp: nowIso,
+        });
+      }
+      if (toSave.length > 0) {
+        onAppendMemory(toSave);
+      }
+    },
+    [onAppendMemory]
+  );
+
+  // Automatically persist finalized turns into Real-Talk Liz's rolling memory
+  useEffect(() => {
+    if (transcripts.length === 0) return;
+    flushTranscriptsToMemory(transcripts, false);
+  }, [transcripts, flushTranscriptsToMemory]);
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [transcripts]);
+  }, [transcripts, memory.length, open]);
 
   useEffect(() => {
     if (status !== "connected") return;
@@ -125,7 +181,37 @@ export function NebulaVoiceInterview({
     return () => clearInterval(t);
   }, [status]);
 
+  // Mid-call screen-switch awareness: silently queue context update when user switches rooms/jobs
+  useEffect(() => {
+    if (status !== "connected" || !sessionRef.current) return;
+    if (activeScreenLabel === lastSentScreenLabelRef.current) return;
+
+    const timer = setTimeout(() => {
+      if (!sessionRef.current) return;
+      if (activeScreenLabel === lastSentScreenLabelRef.current) return;
+      lastSentScreenLabelRef.current = activeScreenLabel;
+      const snippet = activeScreenContext.trim().slice(0, 1200);
+      void sessionRef.current
+        .send({
+          event_type: "input",
+          content: [
+            {
+              type: "text",
+              text: `[Screen switched] The candidate just moved to: ${activeScreenLabel}.${
+                snippet ? `\nScreen details:\n${snippet}` : ""
+              }\nBriefly acknowledge in at most 1 short sentence only if helpful, and do not repeat anything already covered.`,
+            },
+          ],
+          mode: "queue",
+        })
+        .catch(() => {});
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [status, activeScreenLabel, activeScreenContext]);
+
   const cleanupSession = useCallback(async () => {
+    flushTranscriptsToMemory(transcriptsRef.current, true);
     remoteBoundRef.current = false;
     try {
       if (sessionRef.current) {
@@ -150,16 +236,24 @@ export function NebulaVoiceInterview({
     micAnalyserRef.current = null;
     aiAnalyserRef.current = null;
     energyRef.current = { mic: 0, ai: 0 };
-  }, []);
+  }, [flushTranscriptsToMemory]);
 
   useEffect(() => {
     if (!open) {
-      void cleanupSession();
-      setStatus("idle");
-      setMinimized(false);
-      setErrorMsg("");
-      setMuted(false);
-      setElapsedSec(0);
+      let cancelled = false;
+      void cleanupSession().finally(() => {
+        if (cancelled) return;
+        setStatus("idle");
+        setMinimized(false);
+        setErrorMsg("");
+        setMuted(false);
+        setElapsedSec(0);
+        setTranscripts([]);
+        setConfirmResetMemory(false);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [open, cleanupSession]);
 
@@ -397,6 +491,8 @@ export function NebulaVoiceInterview({
     setErrorMsg("");
     setTranscripts([]);
     setElapsedSec(0);
+    setConfirmResetMemory(false);
+    sessionPrefixRef.current = `s-${Date.now()}-`;
 
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -431,11 +527,19 @@ export function NebulaVoiceInterview({
         Boolean(aiSettings.apiKey.trim());
       if (useGeminiByok) headers["x-byok-key"] = aiSettings.apiKey.trim();
 
+      const recentHistory = memory.slice(-30).map((m) => ({
+        source: m.source,
+        text: m.text,
+        screen: m.screen,
+      }));
+
       const tokenRes = await fetch("/api/live-session", {
         method: "POST",
         headers,
         body: JSON.stringify({
           rawResumeText,
+          boardNotesText,
+          recentHistory,
           activeScreenLabel,
           activeScreenContext,
           mode: useGeminiByok ? "byok" : "free_hosted",
@@ -487,7 +591,13 @@ export function NebulaVoiceInterview({
         detach: () => void;
       };
 
+      lastSentScreenLabelRef.current = activeScreenLabel;
       setStatus("connected");
+
+      const openingPrompt =
+        recentHistory.length > 0
+          ? `Welcome me back in 1-2 short, natural sentences without re-introducing yourself or repeating anything from our prior conversation memory. Reference that we're looking at ${activeScreenLabel} now and ask what we should tackle next.`
+          : `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}, and ask how you can help or kick off with one sharp, practical question.`;
 
       void session
         .send({
@@ -495,7 +605,7 @@ export function NebulaVoiceInterview({
           content: [
             {
               type: "text",
-              text: `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}, and ask how you can help or kick off with one sharp, practical question.`,
+              text: openingPrompt,
             },
           ],
           mode: "immediate",
@@ -520,8 +630,9 @@ export function NebulaVoiceInterview({
               evt.event_type === "output.transcript.start" ||
               evt.event_type === "output.transcript.stop"
             ) {
-              const tid =
+              const rawTid =
                 evt.transcript_id || `${evt.source || "model"}-${Date.now()}`;
+              const tid = `${sessionPrefixRef.current}${rawTid}`;
               const src: "user" | "model" =
                 evt.source === "user" ? "user" : "model";
               const chunk = evt.text ?? evt.delta ?? "";
@@ -581,6 +692,8 @@ export function NebulaVoiceInterview({
   }, [
     aiSettings,
     rawResumeText,
+    boardNotesText,
+    memory,
     activeScreenLabel,
     activeScreenContext,
     cleanupSession,
@@ -605,7 +718,12 @@ export function NebulaVoiceInterview({
     setTextInput("");
     setTranscripts((prev) => [
       ...prev,
-      { id: `typed-${Date.now()}`, source: "user", text: clean, final: true },
+      {
+        id: `${sessionPrefixRef.current}typed-${Date.now()}`,
+        source: "user",
+        text: clean,
+        final: true,
+      },
     ]);
     try {
       await sessionRef.current.send({
@@ -630,10 +748,21 @@ export function NebulaVoiceInterview({
     onCompleteTranscript(formatted);
   };
 
+  const handleConfirmResetMemory = async () => {
+    savedTurnTextsRef.current.clear();
+    transcriptsRef.current = [];
+    setTranscripts([]);
+    setConfirmResetMemory(false);
+    onClearMemory();
+  };
+
   if (!open) return null;
 
   const mins = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
   const secs = String(elapsedSec % 60).padStart(2, "0");
+
+  const activeTurnIds = new Set(transcripts.map((tr) => tr.id));
+  const priorMemory = memory.filter((entry) => !activeTurnIds.has(entry.id));
 
   // Minimized floating living orb pill (keeps voice live while leaving 98% of screen free!)
   if (minimized) {
@@ -704,6 +833,26 @@ export function NebulaVoiceInterview({
               {mins}:{secs}
             </span>
           )}
+          {memory.length > 0 &&
+            (confirmResetMemory ? (
+              <button
+                type="button"
+                onClick={() => void handleConfirmResetMemory()}
+                className="rounded-lg border border-amber-400/50 bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/30"
+                title="Click again to wipe Liz's saved chat memory"
+              >
+                Clear?
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmResetMemory(true)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-amber-300"
+                title={`Clear Liz's remembered chat (${memory.length} saved turns)`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            ))}
           <button
             type="button"
             onClick={() => setMinimized(true)}
@@ -729,7 +878,10 @@ export function NebulaVoiceInterview({
       {/* Volumetric Voice Orb Stage (screen stays visible behind & beside!) */}
       <div className="relative flex flex-col items-center bg-[radial-gradient(circle_at_center,rgba(29,78,216,0.22)_0%,rgba(5,8,22,0.96)_72%)] px-4 pt-3 pb-4">
         <div className="text-[11px] font-medium text-slate-300">
-          {status === "idle" && "Straight talk on your resume, knockouts, or jobs"}
+          {status === "idle" &&
+            (memory.length > 0
+              ? `Ready to pick up where you left off (${memory.length} saved turns)`
+              : "Straight talk on your resume, knockouts, or jobs")}
           {status === "connecting" && (
             <span className="inline-flex items-center gap-1.5 text-cyan-300">
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -788,7 +940,11 @@ export function NebulaVoiceInterview({
               ) : (
                 <>
                   <Mic className="h-3.5 w-3.5" />
-                  {status === "error" ? "Retry Voice" : "Talk to Liz"}
+                  {status === "error"
+                    ? "Retry Voice"
+                    : memory.length > 0
+                    ? "Continue with Liz"
+                    : "Talk to Liz"}
                 </>
               )}
             </button>
@@ -836,29 +992,61 @@ export function NebulaVoiceInterview({
         </div>
       </div>
 
-      {/* Compact Rolling Transcript */}
+      {/* Compact Rolling Transcript (shows remembered prior chat + live turns) */}
       <div className="max-h-[190px] flex-1 space-y-2 overflow-y-auto border-t border-white/10 bg-black/30 p-3 text-[11px]">
-        {transcripts.length === 0 ? (
+        {priorMemory.length === 0 && transcripts.length === 0 ? (
           <p className="text-center text-slate-400">
             Your resume &amp; screen stay visible right beside me. Click{" "}
             <strong className="text-slate-200">Talk to Liz</strong> for zero-BS coaching on wins, bullets, knockouts, or interview prep.
           </p>
         ) : (
-          transcripts.map((entry) => (
-            <div
-              key={entry.id}
-              className={`rounded-xl px-3 py-2 leading-relaxed ${
-                entry.source === "user"
-                  ? "ml-4 border border-teal-500/30 bg-teal-950/40 text-teal-50"
-                  : "mr-4 border border-blue-500/25 bg-slate-900/90 text-slate-100"
-              }`}
-            >
-              <span className="mr-1.5 font-bold text-slate-400">
-                {entry.source === "user" ? "You:" : "Liz:"}
-              </span>
-              {entry.text}
-            </div>
-          ))
+          <>
+            {priorMemory.length > 0 && (
+              <>
+                <div className="flex items-center justify-center gap-1.5 pb-1 text-[10px] font-semibold text-slate-400">
+                  <History className="h-3 w-3 text-cyan-400/80" />
+                  <span>Remembered from earlier · Liz won&apos;t repeat herself</span>
+                </div>
+                {priorMemory.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className={`rounded-xl px-3 py-2 leading-relaxed opacity-75 ${
+                      entry.source === "user"
+                        ? "ml-4 border border-teal-500/20 bg-teal-950/25 text-teal-100"
+                        : "mr-4 border border-blue-500/15 bg-slate-900/60 text-slate-200"
+                    }`}
+                  >
+                    <span className="mr-1.5 font-bold text-slate-400">
+                      {entry.source === "user" ? "You:" : "Liz:"}
+                    </span>
+                    {entry.text}
+                  </div>
+                ))}
+                {transcripts.length > 0 && (
+                  <div className="flex items-center gap-2 py-1 text-[10px] font-semibold text-cyan-300/80">
+                    <span className="h-px flex-1 bg-cyan-400/20" />
+                    <span>Live now</span>
+                    <span className="h-px flex-1 bg-cyan-400/20" />
+                  </div>
+                )}
+              </>
+            )}
+            {transcripts.map((entry) => (
+              <div
+                key={entry.id}
+                className={`rounded-xl px-3 py-2 leading-relaxed ${
+                  entry.source === "user"
+                    ? "ml-4 border border-teal-500/30 bg-teal-950/40 text-teal-50"
+                    : "mr-4 border border-blue-500/25 bg-slate-900/90 text-slate-100"
+                }`}
+              >
+                <span className="mr-1.5 font-bold text-slate-400">
+                  {entry.source === "user" ? "You:" : "Liz:"}
+                </span>
+                {entry.text}
+              </div>
+            ))}
+          </>
         )}
         <div ref={transcriptEndRef} />
       </div>
