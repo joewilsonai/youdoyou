@@ -227,6 +227,8 @@ export function YouDoYouStudio() {
     postToExtension("YOUDOYOU_WEB_PING");
   }, [postToExtension]);
 
+  const knownLinkedInKeysRef = useRef<Set<string>>(new Set());
+
   // LinkedIn Chrome Extension Bridge (event-driven postMessage listener)
   useEffect(() => {
     const handleExtensionMessage = (event: MessageEvent) => {
@@ -251,11 +253,29 @@ export function YouDoYouStudio() {
         if (msg.version) setExtensionVersion(msg.version);
 
         if (Array.isArray(msg.jobs)) {
+          const incomingList = msg.jobs;
+          const newlyAdded = incomingList.filter(
+            (item) => !knownLinkedInKeysRef.current.has(linkedInJobKey(item))
+          );
+          for (const item of incomingList) {
+            knownLinkedInKeysRef.current.add(linkedInJobKey(item));
+          }
+
           setLinkedInQueue((prev) => {
-            const merged = mergeLinkedInQueues(prev, msg.jobs || []);
+            const merged = mergeLinkedInQueues(prev, incomingList);
             saveLinkedInQueue(merged);
             return merged;
           });
+
+          if (msg.type === "YOUDOYOU_EXT_JOBS" && newlyAdded.length > 0) {
+            const first = newlyAdded[0];
+            showToast(
+              "ok",
+              newlyAdded.length === 1
+                ? `Saved "${first.title}" at ${first.company} from LinkedIn.`
+                : `Synced ${newlyAdded.length} new LinkedIn jobs into your queue.`
+            );
+          }
         }
 
         const focusId = msg.evaluateJobId || msg.pendingEvaluateId || null;
@@ -281,14 +301,18 @@ export function YouDoYouStudio() {
       window.removeEventListener("message", handleExtensionMessage);
       clearTimeout(retryTimer);
     };
-  }, [postToExtension]);
+  }, [postToExtension, showToast]);
 
   // Boot: Check Supabase session + cloud vault OR demo state
   useEffect(() => {
     let active = true;
     const init = async () => {
       setAiSettings(loadAiSettings());
-      setLinkedInQueue((prev) => mergeLinkedInQueues(prev, loadLinkedInQueue()));
+      const storedLinkedIn = loadLinkedInQueue();
+      for (const item of storedLinkedIn) {
+        knownLinkedInKeysRef.current.add(linkedInJobKey(item));
+      }
+      setLinkedInQueue((prev) => mergeLinkedInQueues(prev, storedLinkedIn));
 
       const domVersion = document.documentElement.dataset.youdoyouExtension;
       if (domVersion) {
@@ -1265,11 +1289,105 @@ export function YouDoYouStudio() {
                     Paste Job URL or JD
                   </button>
                 </div>
+
+                {pendingLinkedInCount > 0 && (
+                  <div className="mt-7 rounded-xl border border-blue-200/80 bg-blue-50/50 p-4 text-left">
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#0A66C2]">
+                        Saved from LinkedIn ({pendingLinkedInCount} ready to score)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setLinkedInModalOpen(true)}
+                        className="text-xs font-semibold text-[#1D4ED8] hover:underline"
+                      >
+                        View all →
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {linkedInQueue
+                        .filter((j) => !j.evaluatedWorkspaceId)
+                        .slice(0, 4)
+                        .map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-blue-100 bg-white px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-bold text-slate-900">
+                                {item.title}
+                              </div>
+                              <div className="truncate text-[11px] text-slate-500">
+                                {item.company} · {item.location}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isEvaluating}
+                              onClick={() => void handleEvaluateSavedLinkedInJob(item)}
+                              className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                            >
+                              Evaluate Fit
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
             <div className="flex flex-col gap-6 lg:flex-row">
-              <aside className="w-full shrink-0 lg:w-68">
+              <aside className="w-full shrink-0 space-y-3 lg:w-68">
+                {pendingLinkedInCount > 0 && (
+                  <div className="studio-card rounded-2xl border border-blue-200/80 bg-blue-50/40 p-3">
+                    <div className="mb-2 flex items-center justify-between px-1">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A66C2]">
+                        <Puzzle className="h-3.5 w-3.5" />
+                        LinkedIn Queue ({pendingLinkedInCount})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setLinkedInModalOpen(true)}
+                        className="text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                      >
+                        Manage
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      {linkedInQueue
+                        .filter((j) => !j.evaluatedWorkspaceId)
+                        .slice(0, 5)
+                        .map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-xl border border-blue-100 bg-white p-2.5"
+                          >
+                            <div className="line-clamp-1 text-xs font-bold text-slate-900">
+                              {item.company}
+                            </div>
+                            <div className="mt-0.5 line-clamp-1 text-[11px] text-slate-600">
+                              {item.title}
+                            </div>
+                            <div className="mt-2 flex items-center justify-between gap-2">
+                              <span className="truncate text-[10px] text-slate-400">
+                                {item.location}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isEvaluating}
+                                onClick={() => void handleEvaluateSavedLinkedInJob(item)}
+                                className="shrink-0 rounded-md bg-slate-900 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                              >
+                                Score Fit
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="studio-card rounded-2xl p-3">
                   <div className="mb-2 flex items-center justify-between px-1.5">
                     <span className="text-xs font-bold text-slate-900">

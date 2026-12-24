@@ -172,12 +172,12 @@ export function LinkedInImportModal({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/90 px-6 py-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href="/youdoyou-linkedin-clipper.zip"
-              download="youdoyou-linkedin-clipper.zip"
+              href="/youdoyou-linkedin-clipper.zip?v=1.1.0"
+              download="youdoyou-linkedin-clipper-v1.1.zip"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 font-semibold text-white hover:bg-blue-700"
             >
               <Download className="h-3.5 w-3.5" />
-              Download Chrome Extension (.zip)
+              Download Chrome Extension v1.1 (.zip)
             </a>
 
             <button

@@ -1,22 +1,20 @@
-# YouDoYou — LinkedIn Job Clipper (Chrome Extension)
+# YouDoYou — LinkedIn Job Clipper (v1.1.0)
 
 Save jobs while browsing LinkedIn and import them directly into **[YouDoYou](https://youdoyou.joewilson.ai)** for honest 1–5 fit scoring and zero-fabrication resume tailoring.
 
-## Install in Chrome (30 seconds)
+## Install / Update in Chrome (30 seconds)
 
-1. Download and unzip `youdoyou-linkedin-clipper.zip` (or use the `chrome-extension/` folder directly from this repository).
+1. Download and unzip `youdoyou-linkedin-clipper.zip` from `https://youdoyou.joewilson.ai/youdoyou-linkedin-clipper.zip`.
 2. Open `chrome://extensions` in Chrome, Brave, Arc, or Edge.
 3. Toggle **Developer mode** ON (top right).
-4. Click **Load unpacked** and select the `chrome-extension` folder.
-5. Pin **YouDoYou — LinkedIn Job Clipper** to your toolbar.
+4. Click **Load unpacked** and select the unzipped `youdoyou-linkedin-clipper` folder (if updating from v1.0.0, remove the old extension first or replace the folder and click the **↻ Reload** icon).
+5. Already-open LinkedIn and YouDoYou tabs are automatically wired up on install!
 
-## How to Use
+## 3 Ways to Save Jobs from LinkedIn
 
-1. Browse any job on `linkedin.com/jobs` (search results split view, saved collections, or individual job view pages).
-2. Use the floating **YouDoYou Clipper** bar (bottom right) or click the extension toolbar icon:
-   - **+ Save Job** queues the full job description, company, location, salary, and canonical LinkedIn URL locally in Chrome.
-   - **Evaluate →** saves and jumps straight into YouDoYou to run the honest 1–5 A–H Fit Scorecard.
-3. Open **YouDoYou** (`https://youdoyou.joewilson.ai`) and click **LinkedIn Queue** — your saved LinkedIn jobs sync automatically with zero manual copy/paste.
+1. **Floating YouDoYou Clipper pill (bottom right of LinkedIn Jobs):** Click **+ Save Job** to queue it or **Evaluate →** to jump straight into YouDoYou.
+2. **LinkedIn's native Save button:** Clicking LinkedIn's own **Save** button on any job automatically mirrors that job into your YouDoYou queue!
+3. **Batch import LinkedIn Saved Jobs:** Visit `https://www.linkedin.com/my-items/saved-jobs/` and click **Import Saved Jobs → YouDoYou** in the floating bar or toolbar popup.
 
 ## Privacy & Principles
 

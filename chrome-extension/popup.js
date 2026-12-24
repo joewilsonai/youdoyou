@@ -1,5 +1,7 @@
 let savedJobs = [];
 let activeJob = null;
+let activeSavedList = [];
+let activeTabId = null;
 let currentAppUrl = "https://youdoyou.joewilson.ai";
 
 const elBanner = document.getElementById("status-banner");
@@ -24,7 +26,7 @@ function showBanner(text, isError = false) {
   if (isError) elBanner.classList.add("error");
   setTimeout(() => {
     if (elBanner.textContent === text) elBanner.classList.add("hidden");
-  }, 3500);
+  }, 3800);
 }
 
 function isJobSaved(job) {
@@ -37,22 +39,110 @@ function isJobSaved(job) {
   );
 }
 
+async function requestExtractionFromTab(tabId, options = {}) {
+  try {
+    const res = await chrome.tabs.sendMessage(tabId, {
+      type: "EXTRACT_CURRENT_JOB",
+      ...options,
+    });
+    if (res) return res;
+  } catch {
+    // Content script was not yet injected into this already-open tab — inject it now!
+  }
+
+  if (chrome.scripting) {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["content-linkedin.js"],
+      });
+      await new Promise((r) => setTimeout(r, 220));
+      return await chrome.tabs.sendMessage(tabId, {
+        type: "EXTRACT_CURRENT_JOB",
+        ...options,
+      });
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 function renderActiveCard(info) {
   if (!info.isLinkedIn) {
     elActiveCard.innerHTML = `
       <div class="muted">
-        Open any job on <strong>linkedin.com/jobs</strong> to clip its full job description in one click—or import your saved queue below.
+        Open any job on <strong>linkedin.com/jobs</strong> (or your LinkedIn <strong>Saved Jobs</strong> list) to clip it straight into YouDoYou.
       </div>
     `;
+    return;
+  }
+
+  if (info.mode === "saved_list") {
+    const count = info.savedList.length;
+    elActiveCard.innerHTML = `
+      <div class="job-title">LinkedIn Saved Jobs Page</div>
+      <div class="job-meta">
+        Detected <strong>${count}</strong> visible saved job${count === 1 ? "" : "s"} on this page.
+      </div>
+      <div class="action-row" style="grid-template-columns: 1fr;">
+        <button id="btn-import-saved-list" class="btn-primary" ${count === 0 ? "disabled" : ""}>
+          ${count > 0 ? `Import All ${count} Saved Jobs to YouDoYou` : "No Saved Job Cards Visible"}
+        </button>
+      </div>
+    `;
+
+    document
+      .getElementById("btn-import-saved-list")
+      ?.addEventListener("click", async () => {
+        const res = await chrome.runtime.sendMessage({
+          type: "SAVE_JOBS_BATCH",
+          jobs: info.savedList,
+        });
+        if (res?.ok) {
+          savedJobs = res.jobs || [];
+          renderQueue();
+          showBanner(`Added ${info.savedList.length} LinkedIn jobs to YouDoYou!`);
+          await chrome.runtime.sendMessage({ type: "OPEN_YOUDOYOU" });
+          window.close();
+        } else {
+          showBanner(res?.error || "Could not import saved jobs.", true);
+        }
+      });
     return;
   }
 
   if (!info.job) {
     elActiveCard.innerHTML = `
       <div class="muted">
-        You're on LinkedIn! Click a specific job listing on the left or open a job page to capture it.
+        On LinkedIn! Click a job listing on the left—or force-clip this page below.
+      </div>
+      <div class="action-row" style="grid-template-columns: 1fr;">
+        <button id="btn-force-capture" class="btn-secondary">
+          Clip Current LinkedIn Tab
+        </button>
       </div>
     `;
+
+    document
+      .getElementById("btn-force-capture")
+      ?.addEventListener("click", async () => {
+        if (!activeTabId) return;
+        const response = await requestExtractionFromTab(activeTabId, {
+          expand: true,
+          forceCapture: true,
+        });
+        if (response?.ok && response.job) {
+          activeJob = response.job;
+          renderActiveCard({ isLinkedIn: true, mode: "single_job", job: activeJob });
+          showBanner("Captured current LinkedIn page!");
+        } else {
+          showBanner(
+            "Open a LinkedIn job posting page and refresh once if needed.",
+            true
+          );
+        }
+      });
     return;
   }
 
@@ -88,7 +178,7 @@ function renderActiveCard(info) {
       renderActiveCard(info);
       renderQueue();
       showBanner(
-        res.alreadyExisted ? "Updated saved job." : "Saved to YouDoYou queue!"
+        res.alreadyExisted ? "Updated saved job." : "Saved & synced to YouDoYou!"
       );
     } else {
       showBanner(res?.error || "Failed to save job.", true);
@@ -116,7 +206,7 @@ function renderQueue() {
   if (savedJobs.length === 0) {
     elQueueList.innerHTML = `
       <div class="empty-state">
-        No LinkedIn jobs saved yet. Browse <strong>linkedin.com/jobs</strong> and click <strong>+ Save Job</strong> to queue roles for honest fit scoring.
+        No LinkedIn jobs saved yet. Browse <strong>linkedin.com/jobs</strong> and click <strong>+ Save Job</strong> (or LinkedIn's native <strong>Save</strong> button) to queue roles.
       </div>
     `;
     return;
@@ -158,7 +248,9 @@ function renderQueue() {
         if (res?.ok) {
           savedJobs = res.jobs || [];
           renderQueue();
-          if (activeJob) renderActiveCard({ isLinkedIn: true, job: activeJob });
+          if (activeJob) {
+            renderActiveCard({ isLinkedIn: true, mode: "single_job", job: activeJob });
+          }
         }
       } else if (action === "eval") {
         await chrome.runtime.sendMessage({
@@ -175,19 +267,29 @@ async function detectActiveTabJob() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const url = tab?.url || "";
+    activeTabId = tab?.id || null;
     const isLinkedIn = /^https:\/\/(www\.)?linkedin\.com\//i.test(url);
     if (!isLinkedIn || !tab?.id) {
       activeJob = null;
+      activeSavedList = [];
       renderActiveCard({ isLinkedIn: false, job: null });
       return;
     }
 
-    const response = await chrome.tabs
-      .sendMessage(tab.id, { type: "EXTRACT_CURRENT_JOB", expand: true })
-      .catch(() => null);
+    const response = await requestExtractionFromTab(tab.id, { expand: true });
+    if (response?.mode === "saved_list") {
+      activeSavedList = response.savedList || [];
+      activeJob = null;
+      renderActiveCard({
+        isLinkedIn: true,
+        mode: "saved_list",
+        savedList: activeSavedList,
+      });
+      return;
+    }
 
     activeJob = response?.ok ? response.job : null;
-    renderActiveCard({ isLinkedIn: true, job: activeJob });
+    renderActiveCard({ isLinkedIn: true, mode: "single_job", job: activeJob });
   } catch {
     activeJob = null;
     renderActiveCard({ isLinkedIn: false, job: null });
@@ -257,7 +359,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   }
   const bundle = {
     app: "YouDoYou LinkedIn Clipper",
-    version: "1.0.0",
+    version: "1.1.0",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };
@@ -279,7 +381,9 @@ document.getElementById("btn-clear-all")?.addEventListener("click", async () => 
   if (res?.ok) {
     savedJobs = [];
     renderQueue();
-    if (activeJob) renderActiveCard({ isLinkedIn: true, job: activeJob });
+    if (activeJob) {
+      renderActiveCard({ isLinkedIn: true, mode: "single_job", job: activeJob });
+    }
     showBanner("Cleared saved queue.");
   }
 });

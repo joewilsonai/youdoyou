@@ -43,6 +43,57 @@ async function updateBadge(jobs) {
   }
 }
 
+async function injectScriptSafe(tabId, files) {
+  if (!tabId || !chrome.scripting) return false;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function sendToTabWithAutoInject(tabId, files, payload) {
+  if (!tabId) return false;
+  try {
+    await chrome.tabs.sendMessage(tabId, payload);
+    return true;
+  } catch {
+    const injected = await injectScriptSafe(tabId, files);
+    if (!injected) return false;
+    await new Promise((r) => setTimeout(r, 180));
+    try {
+      await chrome.tabs.sendMessage(tabId, payload);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+async function injectIntoExistingTabs() {
+  try {
+    const [liTabs, ydyTabs] = await Promise.all([
+      chrome.tabs.query({
+        url: ["https://www.linkedin.com/*", "https://linkedin.com/*"],
+      }),
+      chrome.tabs.query({
+        url: ["https://youdoyou.joewilson.ai/*", "http://localhost:3000/*"],
+      }),
+    ]);
+
+    await Promise.all([
+      ...liTabs.map((t) => injectScriptSafe(t.id, ["content-linkedin.js"])),
+      ...ydyTabs.map((t) => injectScriptSafe(t.id, ["content-youdoyou.js"])),
+    ]);
+  } catch {
+    // Ignore tab injection issues on restricted pages
+  }
+}
+
 async function broadcastToYouDoYouTabs(payload) {
   try {
     const tabs = await chrome.tabs.query({
@@ -51,7 +102,7 @@ async function broadcastToYouDoYouTabs(payload) {
     await Promise.all(
       tabs.map((tab) =>
         tab.id
-          ? chrome.tabs.sendMessage(tab.id, payload).catch(() => {})
+          ? sendToTabWithAutoInject(tab.id, ["content-youdoyou.js"], payload)
           : Promise.resolve()
       )
     );
@@ -67,16 +118,15 @@ function makeDedupeKey(job) {
     .toLowerCase()}`;
 }
 
-async function saveJob(incoming) {
-  const { jobs } = await getState();
-  const now = new Date().toISOString();
-  const cleanJob = {
-    id:
-      incoming.id ||
-      (incoming.linkedinJobId
-        ? `li-${incoming.linkedinJobId}`
-        : `li-${Date.now()}`),
-    linkedinJobId: incoming.linkedinJobId || "",
+function sanitizeIncomingJob(incoming, now) {
+  const id =
+    incoming.id ||
+    (incoming.linkedinJobId
+      ? `li-${incoming.linkedinJobId}`
+      : `li-${Date.now()}-${Math.floor(Math.random() * 1000)}`);
+  return {
+    id: String(id),
+    linkedinJobId: String(incoming.linkedinJobId || "").trim(),
     title: String(incoming.title || "LinkedIn Role").trim().slice(0, 200),
     company: String(incoming.company || "Company").trim().slice(0, 140),
     location: String(incoming.location || "See posting").trim().slice(0, 140),
@@ -88,6 +138,12 @@ async function saveJob(incoming) {
     rawText: String(incoming.rawText || "").trim().slice(0, 18000),
     savedAt: incoming.savedAt || now,
   };
+}
+
+async function saveJob(incoming) {
+  const { jobs } = await getState();
+  const now = new Date().toISOString();
+  const cleanJob = sanitizeIncomingJob(incoming, now);
 
   const incomingKey = makeDedupeKey(cleanJob);
   const existingIdx = jobs.findIndex((j) => makeDedupeKey(j) === incomingKey);
@@ -100,7 +156,6 @@ async function saveJob(incoming) {
       ...prev,
       ...cleanJob,
       id: prev.id,
-      // Keep longer description if the new capture was truncated
       rawText:
         cleanJob.rawText.length >= (prev.rawText || "").length
           ? cleanJob.rawText
@@ -120,6 +175,50 @@ async function saveJob(incoming) {
   });
 
   return { job: savedJob, jobs: nextJobs, alreadyExisted: existingIdx >= 0 };
+}
+
+async function saveJobsBatch(incomingList) {
+  const { jobs } = await getState();
+  const now = new Date().toISOString();
+  const byKey = new Map();
+  for (const existing of jobs) {
+    byKey.set(makeDedupeKey(existing), existing);
+  }
+
+  let addedCount = 0;
+  for (const raw of Array.isArray(incomingList) ? incomingList : []) {
+    if (!raw || (!raw.title && !raw.url)) continue;
+    const clean = sanitizeIncomingJob(raw, now);
+    const key = makeDedupeKey(clean);
+    const prev = byKey.get(key);
+    if (prev) {
+      byKey.set(key, {
+        ...prev,
+        ...clean,
+        id: prev.id,
+        rawText:
+          clean.rawText.length >= (prev.rawText || "").length
+            ? clean.rawText
+            : prev.rawText,
+      });
+    } else {
+      byKey.set(key, clean);
+      addedCount += 1;
+    }
+  }
+
+  const nextJobs = Array.from(byKey.values())
+    .sort((a, b) => (b.savedAt || "").localeCompare(a.savedAt || ""))
+    .slice(0, MAX_SAVED_JOBS);
+
+  await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
+  await updateBadge(nextJobs);
+  await broadcastToYouDoYouTabs({
+    type: "YDY_JOBS_UPDATED",
+    jobs: nextJobs,
+  });
+
+  return { addedCount, totalCount: nextJobs.length, jobs: nextJobs };
 }
 
 async function openOrFocusYouDoYou(evaluateJobId = null) {
@@ -142,13 +241,23 @@ async function openOrFocusYouDoYou(evaluateJobId = null) {
     if (tab.windowId) {
       await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
     }
-    await chrome.tabs
-      .sendMessage(tab.id, {
+    const delivered = await sendToTabWithAutoInject(
+      tab.id,
+      ["content-youdoyou.js"],
+      {
         type: "YDY_OPEN_IMPORT_MODAL",
         jobs,
         evaluateJobId,
-      })
-      .catch(() => {});
+      }
+    );
+    if (!delivered) {
+      // Fallback: reload existing tab with import query param
+      const query = new URLSearchParams({ import: "linkedin" });
+      if (evaluateJobId) query.set("jobId", evaluateJobId);
+      await chrome.tabs.update(tab.id, {
+        url: `${targetOrigin}/?${query.toString()}`,
+      });
+    }
     return { opened: "existing", tabId: tab.id };
   }
 
@@ -163,11 +272,13 @@ async function openOrFocusYouDoYou(evaluateJobId = null) {
 chrome.runtime.onInstalled.addListener(async () => {
   const { jobs } = await getState();
   await updateBadge(jobs);
+  await injectIntoExistingTabs();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   const { jobs } = await getState();
   await updateBadge(jobs);
+  await injectIntoExistingTabs();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -176,6 +287,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       switch (message?.type) {
         case "SAVE_JOB": {
           const result = await saveJob(message.job || {});
+          sendResponse({ ok: true, ...result });
+          return;
+        }
+        case "SAVE_JOBS_BATCH": {
+          const result = await saveJobsBatch(message.jobs || []);
           sendResponse({ ok: true, ...result });
           return;
         }
