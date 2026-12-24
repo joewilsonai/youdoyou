@@ -89,6 +89,8 @@ export function TailorDiffTab({
   const [newSkillText, setNewSkillText] = useState("");
   const [hasUnsyncedEdits, setHasUnsyncedEdits] = useState(false);
   const [savedBulletKeys, setSavedBulletKeys] = useState<Record<string, boolean>>({});
+  const [savedSummary, setSavedSummary] = useState(false);
+  const [showAllDiffs, setShowAllDiffs] = useState(false);
 
   const tailored = workspace.tailored;
 
@@ -238,6 +240,13 @@ export function TailorDiffTab({
   };
 
   const handleUpdateBullet = (expId: string, bulletIdx: number, value: string) => {
+    const bulletKey = `${expId}:${bulletIdx}`;
+    setSavedBulletKeys((prev) => {
+      if (!prev[bulletKey]) return prev;
+      const next = { ...prev };
+      delete next[bulletKey];
+      return next;
+    });
     commitTailored({
       ...tailored,
       experience: tailored.experience.map((exp) =>
@@ -376,6 +385,57 @@ export function TailorDiffTab({
     return flaggedTermStrings.some((term) => lower.includes(term.toLowerCase()));
   };
 
+  const hasCollapsedDiffs = tailored.diffs.length > 5;
+  const visibleDiffs =
+    hasCollapsedDiffs && !showAllDiffs
+      ? tailored.diffs.slice(0, 4)
+      : tailored.diffs;
+
+  const renderUnsyncedBar = (paddingClass: string) =>
+    hasUnsyncedEdits && onSaveLiveEditToMaster ? (
+      <div
+        role="status"
+        className={`sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2.5 border-b border-teal-200/90 bg-teal-50/95 ${paddingClass} py-2.5 text-xs text-teal-950 backdrop-blur-xs`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full bg-[#0F766E]"
+            aria-hidden="true"
+          />
+          <p className="min-w-0 leading-snug text-teal-900">
+            <strong className="font-semibold text-teal-950">
+              Unsynced live edits
+            </strong>
+            {" — already live in your PDF. Save back to Master Resume & Canvas for future jobs?"}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onSaveLiveEditToMaster({
+                section: "all",
+                tailored,
+              });
+              setHasUnsyncedEdits(false);
+            }}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#0F766E] px-2.5 text-[11px] font-semibold text-white shadow-2xs hover:bg-teal-800"
+            title="Push your live resume edits back into your Master Resume & YouDoYouCanvas without re-running AI"
+          >
+            <BookmarkPlus className="h-3.5 w-3.5" />
+            Sync Edits → Master &amp; Canvas
+          </button>
+          <button
+            type="button"
+            onClick={() => setHasUnsyncedEdits(false)}
+            className="inline-flex h-7 items-center rounded-md px-2 text-[11px] font-medium text-teal-800/80 hover:bg-teal-100/80 hover:text-teal-950"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   return (
     <div className="space-y-5">
       {/* Stale Master Resume / Canvas Banner */}
@@ -397,7 +457,7 @@ export function TailorDiffTab({
               type="button"
               disabled={isRefreshing}
               onClick={() => void triggerRefresh("resume_only")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
             >
               {isRefreshing && activeScope === "resume_only" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -410,7 +470,7 @@ export function TailorDiffTab({
               type="button"
               disabled={isRefreshing}
               onClick={() => void triggerRefresh("delta_rescore")}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
             >
               {isRefreshing && activeScope === "delta_rescore" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -519,10 +579,12 @@ export function TailorDiffTab({
         </section>
       )}
 
-      {/* Integrity & ATS Audit Bar */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
+      {/* Streamlined 2-Row Executive Audit & Export Toolbar */}
+      <section className="studio-card rounded-2xl p-4 sm:px-5 sm:py-4">
+        {/* Row 1: Audit & Integrity (Left) | Export & Coach Actions (Right) */}
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          {/* Left: Audit & Integrity */}
+          <div className="flex flex-wrap items-center gap-2">
             {flaggedItems.length > 0 ? (
               <button
                 type="button"
@@ -531,62 +593,88 @@ export function TailorDiffTab({
                     .getElementById("flagged-terms-bar")
                     ?.scrollIntoView({ behavior: "smooth", block: "center" })
                 }
-                className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
               >
-                <AlertTriangle className="h-4 w-4 text-amber-700" />
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
                 {flaggedItems.length} Term
                 {flaggedItems.length === 1 ? "" : "s"} to Verify
               </button>
             ) : (
-              <div className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-bold text-[#0F766E]">
-                <ShieldCheck className="h-4 w-4" />
-                0 Fabricated Skills
+              <div
+                className="inline-flex h-9 max-w-full items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs text-teal-800"
+                title={`Verified zero-fabrication resume — saves as ${resumeFilename}.pdf`}
+              >
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-teal-800">
+                  <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
+                  Verified &amp; Ready
+                </span>
+                <span
+                  className="h-3.5 w-px shrink-0 bg-teal-200"
+                  aria-hidden="true"
+                />
+                <span className="max-w-[190px] truncate rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-medium text-teal-800 ring-1 ring-teal-200/80 sm:max-w-[250px]">
+                  {resumeFilename}.pdf
+                </span>
               </div>
             )}
-            <div className="text-xs text-slate-600 tabular-nums">
-              <strong className="text-slate-900">
-                {tailored.integrityAudit.verifiedBulletCount}
-              </strong>{" "}
-              verified bullets ·{" "}
-              <strong className="text-slate-900">
-                {tailored.integrityAudit.reframedBulletCount}
-              </strong>{" "}
-              honest edits
-            </div>
+
             <button
               type="button"
+              aria-expanded={showLintDetails}
               onClick={() => setShowLintDetails((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 tabular-nums"
+              title={`ATS Lint score: ${lint.score}% — click to inspect all ${lint.total} rules`}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold tabular-nums transition ${
+                showLintDetails
+                  ? "border-slate-300 bg-slate-100 text-slate-900"
+                  : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              }`}
             >
-              ATS Lint: {lint.passed}/{lint.total} passed ({lint.score}%)
+              <span>
+                ATS Lint {lint.passed}/{lint.total}
+              </span>
               {showLintDetails ? (
-                <ChevronUp className="h-3.5 w-3.5" />
+                <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
               )}
             </button>
+
             {onRefreshWorkspace && (
               <button
                 type="button"
+                aria-expanded={showRewriteBar}
                 onClick={() => setShowRewriteBar((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
+                  showRewriteBar
+                    ? "border-blue-200 bg-blue-50/70 text-[#1D4ED8]"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
               >
-                <RefreshCw className="h-3.5 w-3.5 text-[#1D4ED8]" />
-                Refresh / Rewrite
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    showRewriteBar ? "text-[#1D4ED8]" : "text-slate-400"
+                  }`}
+                />
+                Rewrite
               </button>
             )}
           </div>
 
+          {/* Right: Export & Coach Actions (unified h-9 controls) */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <div
+              className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+              role="group"
+              aria-label="Resume template"
+            >
               {(["modern", "executive", "compact"] as CvTemplateId[]).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => onChangeTemplate(t)}
-                  className={`rounded-md px-2.5 py-1 font-semibold capitalize transition ${
+                  className={`inline-flex h-full items-center rounded-md px-2.5 text-xs font-semibold capitalize transition ${
                     template === t
-                      ? "bg-white text-slate-900 shadow-2xs"
+                      ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/70"
                       : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
@@ -600,7 +688,7 @@ export function TailorDiffTab({
                 type="button"
                 onClick={onReviewWithLiz}
                 title={`Open Real-Talk Liz with this tailored resume and the ${workspace.job.company} Job Description already loaded`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300 bg-[#0A1022] px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-slate-900"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-cyan-400/40 bg-[#0A1022] px-3.5 text-xs font-semibold text-cyan-100 shadow-2xs hover:bg-slate-900"
               >
                 <Mic className="h-3.5 w-3.5 text-cyan-300" />
                 Review + JD with Liz
@@ -611,17 +699,17 @@ export function TailorDiffTab({
               type="button"
               onClick={handlePrintPdf}
               title={`Saves as ${resumeFilename}.pdf`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-800"
             >
               <Printer className="h-3.5 w-3.5" />
-              Print / Save ATS PDF
+              Save ATS PDF
             </button>
 
             <button
               type="button"
               onClick={handleDownloadHtml}
               title={`Downloads ${resumeFilename}.html`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             >
               <Download className="h-3.5 w-3.5" />
               HTML
@@ -629,9 +717,39 @@ export function TailorDiffTab({
           </div>
         </div>
 
+        {/* Row 2: Quiet Metadata Strip */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+          <span className="shrink-0 text-slate-600 tabular-nums">
+            <strong className="font-semibold text-slate-800">
+              {tailored.integrityAudit.verifiedBulletCount}
+            </strong>{" "}
+            verified bullets
+            <span className="mx-1.5 text-slate-300" aria-hidden="true">
+              ·
+            </span>
+            <strong className="font-semibold text-slate-800">
+              {tailored.integrityAudit.reframedBulletCount}
+            </strong>{" "}
+            honest edits
+          </span>
+          {tailored.integrityAudit.auditNote && (
+            <>
+              <span
+                className="hidden text-slate-300 sm:inline"
+                aria-hidden="true"
+              >
+                ·
+              </span>
+              <p className="min-w-0 leading-snug text-slate-500">
+                {tailored.integrityAudit.auditNote}
+              </p>
+            </>
+          )}
+        </div>
+
         {/* Fast Incremental Rewrite / Delta Rescore drawer */}
         {showRewriteBar && onRefreshWorkspace && (
-          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/40 p-3.5">
+          <div className="mt-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 p-3.5">
             <div className="text-xs font-bold text-slate-900">
               Incremental Refresh (No Full Re-Run)
             </div>
@@ -643,13 +761,13 @@ export function TailorDiffTab({
                 value={steeringNote}
                 onChange={(e) => setSteeringNote(e.target.value)}
                 placeholder="Optional note (e.g., 'Lead with my new RAG architecture & Python production metrics')"
-                className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none"
+                className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none"
               />
               <button
                 type="button"
                 disabled={isRefreshing}
                 onClick={() => void triggerRefresh("resume_only")}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
               >
                 {isRefreshing && activeScope === "resume_only" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -662,7 +780,7 @@ export function TailorDiffTab({
                 type="button"
                 disabled={isRefreshing}
                 onClick={() => void triggerRefresh("delta_rescore")}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
               >
                 {isRefreshing && activeScope === "delta_rescore" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -675,103 +793,154 @@ export function TailorDiffTab({
           </div>
         )}
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <p>{tailored.integrityAudit.auditNote}</p>
-          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
-            Saves as: {resumeFilename}.pdf
-          </span>
-        </div>
-
+        {/* Collapsible 8-Rule ATS Lint Details */}
         {showLintDetails && (
-          <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 sm:grid-cols-2">
-            {lint.findings.map((f) => (
-              <div
-                key={f.id}
-                className="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 text-xs"
-              >
-                {f.status === "pass" ? (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
-                ) : (
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B45309]" />
-                )}
-                <div>
-                  <div className="font-semibold text-slate-900">{f.rule}</div>
-                  <div className="text-slate-600">{f.detail}</div>
+          <div className="mt-3.5 border-t border-slate-100 pt-3.5">
+            <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+              <span>8-Rule ATS Hygiene Checks</span>
+              <span className="tabular-nums text-slate-700">
+                {lint.passed}/{lint.total} passed ({lint.score}%)
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {lint.findings.map((f) => (
+                <div
+                  key={f.id}
+                  className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
+                    f.status === "pass"
+                      ? "border-slate-200/70 bg-slate-50/70"
+                      : "border-amber-200/80 bg-amber-50/40"
+                  }`}
+                >
+                  {f.status === "pass" ? (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+                  ) : (
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B45309]" />
+                  )}
+                  <div>
+                    <div className="font-semibold text-slate-900">{f.rule}</div>
+                    <div className="text-slate-600">{f.detail}</div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
       </section>
 
       {/* Split Pane: Left = Side-by-Side Diff Inspector | Right = Live ATS Preview / Live Editor */}
       <div className="grid gap-6 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-5">
-          <div className="flex items-center justify-between">
+        <div className="space-y-3.5 xl:col-span-5">
+          <div className="flex items-baseline justify-between gap-2">
             <div>
-              <h3 className="font-display text-base font-bold text-slate-900">
+              <h3 className="font-display text-base font-bold tracking-tight text-slate-900">
                 Side-by-Side Honest Diff
               </h3>
-              <p className="text-xs text-slate-500">
-                Inspect every single edit and verify its source in your Master Resume.
+              <p className="mt-0.5 text-xs text-slate-500">
+                Inspect every edit and verify its source in your Master Resume.
               </p>
             </div>
+            <span className="shrink-0 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+              {tailored.diffs.length}{" "}
+              {tailored.diffs.length === 1 ? "edit" : "edits"}
+            </span>
           </div>
 
-          <div className="space-y-3">
-            {tailored.diffs.map((diff) => (
+          <div className="space-y-2.5">
+            {visibleDiffs.map((diff) => (
               <article
                 key={diff.id}
-                className="rounded-xl border border-slate-200 bg-white p-4"
+                className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-slate-300/90"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-900">
-                    {diff.section} · {diff.role}
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3.5 py-2">
+                  <span className="min-w-0 truncate text-xs font-semibold text-slate-800">
+                    {diff.section}
+                    <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="font-medium text-slate-600">
+                      {diff.role}
+                    </span>
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold capitalize ring-1 ring-inset ${
                       diff.kind === "reframed"
-                        ? "bg-blue-50 text-[#1D4ED8]"
+                        ? "bg-blue-50 text-[#1D4ED8] ring-blue-200/70"
                         : diff.kind === "reordered"
-                        ? "bg-teal-50 text-[#0F766E]"
+                        ? "bg-teal-50 text-[#0F766E] ring-teal-200/70"
                         : diff.kind === "trimmed"
-                        ? "bg-amber-50 text-[#B45309]"
-                        : "bg-slate-100 text-slate-700"
+                        ? "bg-amber-50 text-[#B45309] ring-amber-200/80"
+                        : "bg-slate-100 text-slate-700 ring-slate-200"
                     }`}
                   >
                     {diff.kind}
                   </span>
                 </div>
 
-                <div className="mt-3 space-y-2 text-xs">
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-slate-600">
-                    <div className="mb-1 font-mono text-[10px] font-semibold text-slate-400">
-                      BEFORE (Master Resume)
+                <div className="p-3">
+                  <div className="divide-y divide-slate-200/75 overflow-hidden rounded-lg border border-slate-200/80">
+                    <div className="border-l-[3px] border-l-slate-300 bg-slate-50/75 px-3 py-2">
+                      <div className="mb-0.5 flex items-center gap-1 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                        <span aria-hidden="true">&minus;</span>
+                        <span>Before · Master Resume</span>
+                      </div>
+                      <p className="text-xs leading-[1.45] text-slate-600">
+                        {diff.before}
+                      </p>
                     </div>
-                    {diff.before}
-                  </div>
-                  <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-2.5 text-slate-900">
-                    <div className="mb-1 font-mono text-[10px] font-semibold text-[#0F766E]">
-                      AFTER (Tailored)
+                    <div className="border-l-[3px] border-l-teal-600 bg-teal-50/40 px-3 py-2">
+                      <div className="mb-0.5 flex items-center gap-1 font-mono text-[10px] font-semibold tracking-wider text-teal-700 uppercase">
+                        <span aria-hidden="true">+</span>
+                        <span>After · Tailored</span>
+                      </div>
+                      <p className="text-xs leading-[1.45] font-medium text-slate-900">
+                        {diff.after}
+                      </p>
                     </div>
-                    {diff.after}
                   </div>
-                </div>
 
-                <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
-                  <strong className="text-slate-800">Why:</strong> {diff.reason}
-                </p>
-                <div className="mt-1.5 font-mono text-[11px] text-slate-500">
-                  Source: {diff.verifiedSource}
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-slate-600">
+                    <strong className="font-semibold text-slate-800">
+                      Why:
+                    </strong>{" "}
+                    {diff.reason}
+                  </p>
+                  <div className="mt-1 font-mono text-[10.5px] leading-snug text-slate-500">
+                    <span className="text-slate-400">Source:</span>{" "}
+                    {diff.verifiedSource}
+                  </div>
                 </div>
               </article>
             ))}
+
+            {hasCollapsedDiffs && (
+              <button
+                type="button"
+                onClick={() => setShowAllDiffs((v) => !v)}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+              >
+                {showAllDiffs ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                    Show fewer edits
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                    Show all {tailored.diffs.length} edits
+                    <span className="font-normal text-slate-400 tabular-nums">
+                      (+{tailored.diffs.length - 4} more)
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
           <button
             type="button"
             onClick={onGoApply}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-slate-800"
           >
             Continue to Interview Prep &amp; Submit Gate
             <ArrowRight className="h-4 w-4" />
@@ -780,17 +949,23 @@ export function TailorDiffTab({
 
         {/* Right: Crisp Live ATS Preview OR Direct Live Resume Editor */}
         <div className="xl:col-span-7">
-          <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-              <div className="flex items-center gap-2">
+          <div className="overflow-hidden rounded-2xl border border-slate-300/90 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2.5 text-xs text-slate-600">
+              <div className="flex flex-wrap items-center gap-2">
                 {onUpdateTailored ? (
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
+                  <div
+                    className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]"
+                    role="tablist"
+                    aria-label="Resume view mode"
+                  >
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={paneMode === "preview"}
                       onClick={() => setPaneMode("preview")}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition ${
                         paneMode === "preview"
-                          ? "bg-slate-900 text-white"
+                          ? "bg-slate-900 text-white shadow-2xs"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -799,10 +974,12 @@ export function TailorDiffTab({
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={paneMode === "edit"}
                       onClick={() => setPaneMode("edit")}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition ${
                         paneMode === "edit"
-                          ? "bg-[#1D4ED8] text-white"
+                          ? "bg-[#1D4ED8] text-white shadow-2xs"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -816,131 +993,106 @@ export function TailorDiffTab({
                   </span>
                 )}
                 {flaggedItems.length > 0 && paneMode === "preview" && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                    Amber highlights = screen preview only
+                  <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                    Amber highlights = preview only
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
-                {hasUnsyncedEdits && onSaveLiveEditToMaster && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSaveLiveEditToMaster({
-                        section: "all",
-                        tailored,
-                      });
-                      setHasUnsyncedEdits(false);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-teal-800"
-                    title="Push your live resume edits back into your Master Resume & YouDoYouCanvas without re-running AI"
-                  >
-                    <BookmarkPlus className="h-3.5 w-3.5" />
-                    Sync Edits → Master &amp; Canvas
-                  </button>
-                )}
-                <span className="font-mono text-[11px] text-slate-500">
-                  Ligatures: OFF · Static Sans
-                </span>
-              </div>
+              <span className="font-mono text-[11px] text-slate-500">
+                Single-column · Static sans
+              </span>
             </div>
 
             {paneMode === "preview" ? (
-              <iframe
-                title="ATS Resume Preview"
-                srcDoc={previewHtml}
-                className="h-[820px] w-full bg-white"
-              />
+              <>
+                {renderUnsyncedBar("px-4")}
+                <iframe
+                  title="ATS Resume Preview"
+                  srcDoc={previewHtml}
+                  className="h-[820px] w-full bg-white"
+                />
+              </>
             ) : (
-              <div className="max-h-[820px] space-y-5 overflow-y-auto p-5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/50 px-3.5 py-2.5 text-[11px] text-slate-700">
-                  <span>
-                    Edits here update your <strong>ATS PDF &amp; HTML immediately</strong> (no AI rerun). Click{" "}
-                    <strong>Save to Master</strong> on any item or sync all edits back to your Master Resume &amp; YouDoYouCanvas for future jobs.
-                  </span>
-                  {onSaveLiveEditToMaster && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSaveLiveEditToMaster({
-                          section: "all",
-                          tailored,
-                        });
-                        setHasUnsyncedEdits(false);
-                      }}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
-                    >
-                      <BookmarkPlus className="h-3 w-3" />
-                      Save All → Master &amp; Canvas
-                    </button>
-                  )}
-                </div>
+              <div className="max-h-[820px] overflow-y-auto text-xs">
+                {renderUnsyncedBar("px-5")}
 
-                {/* Headline */}
-                <div
-                  id="edit-headline"
-                  className={`rounded-xl border p-3.5 transition ${
-                    focusedSection === "edit-headline"
-                      ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
-                      : textHasFlaggedTerm(tailored.headline || "")
-                      ? "border-amber-300 bg-amber-50/30"
-                      : "border-slate-200 bg-white"
-                  }`}
-                >
-                  <label className="block text-[11px] font-bold tracking-wide text-slate-500 uppercase">
-                    Tailored Headline
-                  </label>
-                  <input
-                    value={tailored.headline}
-                    onChange={(e) =>
-                      commitTailored({ ...tailored, headline: e.target.value })
-                    }
-                    className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
-                  />
-                </div>
-
-                {/* Professional Summary */}
-                <div
-                  id="edit-summary"
-                  className={`rounded-xl border p-3.5 transition ${
-                    focusedSection === "edit-summary"
-                      ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
-                      : textHasFlaggedTerm(tailored.summary || "")
-                      ? "border-amber-300 bg-amber-50/30"
-                      : "border-slate-200 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
-                      Professional Summary
+                <div className="space-y-4 p-5">
+                  {/* Headline */}
+                  <div
+                    id="edit-headline"
+                    className={`rounded-xl border p-3.5 transition ${
+                      focusedSection === "edit-headline"
+                        ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
+                        : textHasFlaggedTerm(tailored.headline || "")
+                        ? "border-amber-300 bg-amber-50/30"
+                        : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <label className="block text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                      Tailored Headline
                     </label>
-                    {onSaveLiveEditToMaster && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSaveLiveEditToMaster({
-                            section: "summary",
-                            text: tailored.summary,
-                            tailored,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-[#0F766E] hover:bg-teal-100"
-                      >
-                        <BookmarkPlus className="h-3 w-3" />
-                        Save Summary → Canvas
-                      </button>
-                    )}
+                    <input
+                      value={tailored.headline}
+                      onChange={(e) =>
+                        commitTailored({ ...tailored, headline: e.target.value })
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                    />
                   </div>
-                  <textarea
-                    rows={4}
-                    value={tailored.summary}
-                    onChange={(e) =>
-                      commitTailored({ ...tailored, summary: e.target.value })
-                    }
-                    className="mt-1.5 w-full resize-y rounded-lg border border-slate-200 p-2.5 text-xs leading-relaxed text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
-                  />
-                </div>
+
+                  {/* Professional Summary */}
+                  <div
+                    id="edit-summary"
+                    className={`rounded-xl border p-3.5 transition ${
+                      focusedSection === "edit-summary"
+                        ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
+                        : textHasFlaggedTerm(tailored.summary || "")
+                        ? "border-amber-300 bg-amber-50/30"
+                        : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                        Professional Summary
+                      </label>
+                      {onSaveLiveEditToMaster && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSaveLiveEditToMaster({
+                              section: "summary",
+                              text: tailored.summary,
+                              tailored,
+                            });
+                            setSavedSummary(true);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-[#0F766E] hover:bg-teal-100"
+                        >
+                          {savedSummary ? (
+                            <>
+                              <Check className="h-3 w-3" />
+                              Saved to Canvas
+                            </>
+                          ) : (
+                            <>
+                              <BookmarkPlus className="h-3 w-3" />
+                              Save Summary → Canvas
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={tailored.summary}
+                      onChange={(e) => {
+                        setSavedSummary(false);
+                        commitTailored({ ...tailored, summary: e.target.value });
+                      }}
+                      className="mt-1.5 w-full resize-y rounded-lg border border-slate-200 p-2.5 text-xs leading-relaxed text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                    />
+                  </div>
 
                 {/* Core Competencies */}
                 <div
@@ -1224,6 +1376,7 @@ export function TailorDiffTab({
                     ))}
                   </div>
                 )}
+                </div>
               </div>
             )}
           </div>

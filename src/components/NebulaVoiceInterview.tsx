@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -17,6 +18,7 @@ import {
   RotateCcw,
   Send,
   Sparkles,
+  Target,
   Volume2,
   X,
 } from "lucide-react";
@@ -47,12 +49,84 @@ interface NebulaVoiceInterviewProps {
   activeJobDescription?: string;
   activeJobLabel?: string;
   availableJobs?: LizAvailableJob[];
+  activeRoom?: "board" | "jobs" | "pipeline";
+  activeJobStage?: "scorecard" | "tailor" | "apply";
+  initialFocusPrompt?: string;
   aiSettings: StoredAiSettings;
   onClose: () => void;
   onCompleteTranscript: (transcriptText: string) => void;
   onAppendMemory: (entries: LizMemoryEntry[]) => void;
   onClearMemory: () => void;
   onQuotaRefresh?: () => void;
+}
+
+const STARTER_PROMPTS = {
+  board: [
+    "Pull metrics out of my last role",
+    "Spot what's missing from my Master Resume",
+    "Turn a messy win into a strong bullet",
+  ],
+  scorecard: [
+    "Is this role actually worth applying to?",
+    "What are the real knockout risks here?",
+    "Help me bridge the biggest skill gap honestly",
+  ],
+  tailor: [
+    "Audit my bullets vs this JD",
+    "Which bullet should I lead with?",
+    "Spot any fluff or weak phrasing",
+  ],
+  apply: [
+    "Critique my cover note & outreach DM",
+    "Drill me on the hardest likely pushback",
+    "Critique this recruiter email / plan next step",
+  ],
+  pipeline: [
+    "Which roles should I prioritize this week?",
+    "Draft a crisp follow-up for a stale app",
+    "How do I route through my warm contacts?",
+  ],
+} as const;
+
+function getStarterPromptsForScreen(
+  activeRoom: NebulaVoiceInterviewProps["activeRoom"],
+  activeJobStage: NebulaVoiceInterviewProps["activeJobStage"],
+  activeScreenLabel: string
+): readonly string[] {
+  if (activeRoom === "board") return STARTER_PROMPTS.board;
+  if (activeRoom === "pipeline") return STARTER_PROMPTS.pipeline;
+  if (activeRoom === "jobs") {
+    if (activeJobStage === "tailor") return STARTER_PROMPTS.tailor;
+    if (activeJobStage === "apply") return STARTER_PROMPTS.apply;
+    if (activeJobStage === "scorecard") return STARTER_PROMPTS.scorecard;
+    const lower = activeScreenLabel.toLowerCase();
+    if (lower.includes("tailor") || lower.includes("diff")) {
+      return STARTER_PROMPTS.tailor;
+    }
+    if (lower.includes("interview") || lower.includes("submit")) {
+      return STARTER_PROMPTS.apply;
+    }
+    return STARTER_PROMPTS.scorecard;
+  }
+
+  const lower = activeScreenLabel.toLowerCase();
+  if (lower.includes("pipeline") || lower.includes("tracker")) {
+    return STARTER_PROMPTS.pipeline;
+  }
+  if (lower.includes("tailor") || lower.includes("diff")) {
+    return STARTER_PROMPTS.tailor;
+  }
+  if (lower.includes("interview") || lower.includes("submit")) {
+    return STARTER_PROMPTS.apply;
+  }
+  if (
+    lower.includes("fit score") ||
+    lower.includes("scorecard") ||
+    lower.includes("jobs room")
+  ) {
+    return STARTER_PROMPTS.scorecard;
+  }
+  return STARTER_PROMPTS.board;
 }
 
 interface Particle {
@@ -101,6 +175,9 @@ export function NebulaVoiceInterview({
   activeJobDescription = "",
   activeJobLabel = "",
   availableJobs = [],
+  activeRoom,
+  activeJobStage,
+  initialFocusPrompt = "",
   aiSettings,
   onClose,
   onCompleteTranscript,
@@ -119,6 +196,7 @@ export function NebulaVoiceInterview({
   >("listening");
   const [transcripts, setTranscripts] = useState<VoiceTranscriptEntry[]>([]);
   const [textInput, setTextInput] = useState("");
+  const [queuedPrompt, setQueuedPrompt] = useState("");
   const [elapsedSec, setElapsedSec] = useState(0);
   const [confirmResetMemory, setConfirmResetMemory] = useState(false);
   const [selectedJobOverrideId, setSelectedJobOverrideId] = useState<string>("");
@@ -159,6 +237,18 @@ export function NebulaVoiceInterview({
     [activeScreenLabel, effectiveJobLabel, effectiveJobDescription]
   );
 
+  const starterPrompts = useMemo(
+    () =>
+      getStarterPromptsForScreen(
+        activeRoom,
+        activeJobStage,
+        activeScreenLabel
+      ),
+    [activeRoom, activeJobStage, activeScreenLabel]
+  );
+
+  const trimmedFocusPrompt = initialFocusPrompt.trim();
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
@@ -184,6 +274,8 @@ export function NebulaVoiceInterview({
   const savedTurnTextsRef = useRef<Map<string, string>>(new Map());
   const activeScreenLabelRef = useRef(activeScreenLabel);
   const lastSentContextSigRef = useRef(contextSignature);
+  const pendingStarterPromptRef = useRef<string>("");
+  const isStartingRef = useRef(false);
 
   useEffect(() => {
     transcriptsRef.current = transcripts;
@@ -276,6 +368,7 @@ export function NebulaVoiceInterview({
   ]);
 
   const cleanupSession = useCallback(async () => {
+    isStartingRef.current = false;
     flushTranscriptsToMemory(transcriptsRef.current, true);
     remoteBoundRef.current = false;
     try {
@@ -306,12 +399,14 @@ export function NebulaVoiceInterview({
   useEffect(() => {
     if (!open) {
       let cancelled = false;
+      pendingStarterPromptRef.current = "";
       void cleanupSession().finally(() => {
         if (cancelled) return;
         setStatus("idle");
         setMinimized(false);
         setErrorMsg("");
         setMuted(false);
+        setQueuedPrompt("");
         setElapsedSec(0);
         setTranscripts([]);
         setConfirmResetMemory(false);
@@ -552,6 +647,8 @@ export function NebulaVoiceInterview({
   }, [open, muted, status, minimized]);
 
   const startVoiceInterview = useCallback(async () => {
+    if (isStartingRef.current) return;
+    isStartingRef.current = true;
     setStatus("connecting");
     setErrorMsg("");
     setTranscripts([]);
@@ -658,31 +755,59 @@ export function NebulaVoiceInterview({
       };
 
       lastSentContextSigRef.current = contextSignature;
+      isStartingRef.current = false;
       setStatus("connected");
 
-      const jdMention = effectiveJobDescription
-        ? ` and that you have the full Job Description${
-            effectiveJobLabel ? ` for ${effectiveJobLabel}` : ""
-          } pulled up right alongside their resume`
-        : "";
+      const pending = pendingStarterPromptRef.current.trim();
+      if (pending) {
+        pendingStarterPromptRef.current = "";
+        setQueuedPrompt("");
+        setTranscripts((prev) => [
+          ...prev,
+          {
+            id: `${sessionPrefixRef.current}starter-${Date.now()}`,
+            source: "user",
+            text: pending,
+            final: true,
+          },
+        ]);
+        void session
+          .send({
+            event_type: "input",
+            content: [
+              {
+                type: "text",
+                text: pending,
+              },
+            ],
+            mode: "immediate",
+          })
+          .catch(() => {});
+      } else {
+        const jdMention = effectiveJobDescription
+          ? ` and that you have the full Job Description${
+              effectiveJobLabel ? ` for ${effectiveJobLabel}` : ""
+            } pulled up right alongside their resume`
+          : "";
 
-      const openingPrompt =
-        recentHistory.length > 0
-          ? `Welcome me back in 1-2 short, natural sentences without re-introducing yourself or repeating anything from our prior conversation memory. Reference that we're looking at ${activeScreenLabel}${jdMention} now and ask what we should tackle next.`
-          : `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}${jdMention}, and ask how you can help or kick off with one sharp, practical question.`;
+        const openingPrompt =
+          recentHistory.length > 0
+            ? `Welcome me back in 1-2 short, natural sentences without re-introducing yourself or repeating anything from our prior conversation memory. Reference that we're looking at ${activeScreenLabel}${jdMention} now and ask what we should tackle next.`
+            : `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}${jdMention}, and ask how you can help or kick off with one sharp, practical question.`;
 
-      void session
-        .send({
-          event_type: "input",
-          content: [
-            {
-              type: "text",
-              text: openingPrompt,
-            },
-          ],
-          mode: "immediate",
-        })
-        .catch(() => {});
+        void session
+          .send({
+            event_type: "input",
+            content: [
+              {
+                type: "text",
+                text: openingPrompt,
+              },
+            ],
+            mode: "immediate",
+          })
+          .catch(() => {});
+      }
 
       (async () => {
         try {
@@ -753,6 +878,9 @@ export function NebulaVoiceInterview({
         }
       })();
     } catch (err) {
+      isStartingRef.current = false;
+      pendingStarterPromptRef.current = "";
+      setQueuedPrompt("");
       await cleanupSession();
       setStatus("error");
       setErrorMsg(
@@ -835,6 +963,48 @@ export function NebulaVoiceInterview({
     }
   };
 
+  const handleStarterChipClick = useCallback(
+    async (prompt: string) => {
+      const clean = prompt.trim();
+      if (!clean) return;
+
+      if (status === "connected" && sessionRef.current) {
+        setTranscripts((prev) => [
+          ...prev,
+          {
+            id: `${sessionPrefixRef.current}chip-${Date.now()}`,
+            source: "user",
+            text: clean,
+            final: true,
+          },
+        ]);
+        try {
+          await sessionRef.current.send({
+            event_type: "input",
+            content: [{ type: "text", text: clean }],
+            mode: "immediate",
+          });
+        } catch {
+          // ignore if closing
+        }
+        return;
+      }
+
+      if (status === "connecting") {
+        pendingStarterPromptRef.current = clean;
+        setQueuedPrompt(clean);
+        return;
+      }
+
+      if (status === "idle" || status === "error") {
+        pendingStarterPromptRef.current = clean;
+        setQueuedPrompt(clean);
+        await startVoiceInterview();
+      }
+    },
+    [status, startVoiceInterview]
+  );
+
   const handleFinishAndPin = async () => {
     const formatted = transcripts
       .filter((tr) => tr.text.trim().length > 0)
@@ -866,22 +1036,33 @@ export function NebulaVoiceInterview({
   // Minimized floating living orb pill (keeps voice live while leaving 98% of screen free!)
   if (minimized) {
     return (
-      <div className="fixed right-5 bottom-5 z-40 flex items-center gap-2 rounded-full border border-cyan-400/40 bg-[#050816]/95 p-1.5 pr-3.5 text-white shadow-[0_12px_40px_rgba(5,8,22,0.75)] backdrop-blur-xl">
+      <div className="fixed right-4 bottom-4 z-40 flex items-center gap-1.5 rounded-full border border-white/15 bg-[#050816]/94 py-1 pr-2 pl-1 text-white shadow-[0_12px_36px_rgba(5,8,22,0.75)] ring-1 ring-cyan-400/25 backdrop-blur-xl">
         <audio ref={audioElRef} autoPlay playsInline className="hidden" />
-        <div className="h-12 w-12 overflow-hidden rounded-full">
-          <canvas ref={canvasRef} className="h-full w-full" />
-        </div>
-        <div className="text-xs">
-          <div className="font-display font-bold text-white">Real-Talk Liz</div>
-          <div className="text-[10px] text-cyan-300">
-            {status === "connected" ? `Live ${mins}:${secs}` : "Ready"}
+        <button
+          type="button"
+          onClick={() => setMinimized(false)}
+          className="flex items-center gap-2 rounded-full pr-1 text-left transition hover:opacity-90"
+          title="Expand Real-Talk Liz panel"
+        >
+          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full">
+            <canvas ref={canvasRef} className="h-full w-full" />
           </div>
-        </div>
+          <div className="text-[11px] leading-tight">
+            <div className="font-display font-bold text-white">Real-Talk Liz</div>
+            <div className="text-[10px] text-cyan-300 tabular-nums">
+              {status === "connected"
+                ? `Live · ${mins}:${secs}`
+                : status === "connecting"
+                ? "Connecting..."
+                : "Ready"}
+            </div>
+          </div>
+        </button>
         {status === "connected" && (
           <button
             type="button"
             onClick={toggleMute}
-            className="rounded-full border border-white/15 bg-white/8 p-2 text-slate-200 hover:bg-white/15"
+            className="rounded-full border border-white/15 bg-white/8 p-1.5 text-slate-200 transition hover:bg-white/15"
             title={muted ? "Unmute" : "Mute"}
           >
             {muted ? (
@@ -894,7 +1075,7 @@ export function NebulaVoiceInterview({
         <button
           type="button"
           onClick={() => setMinimized(false)}
-          className="rounded-full border border-white/15 bg-white/8 p-2 text-slate-200 hover:bg-white/15"
+          className="rounded-full border border-white/15 bg-white/8 p-1.5 text-slate-200 transition hover:bg-white/15"
           title="Expand Real-Talk Liz panel"
         >
           <Maximize2 className="h-3.5 w-3.5" />
@@ -907,12 +1088,12 @@ export function NebulaVoiceInterview({
   return (
     <aside
       aria-label="Real-Talk Liz live voice coach"
-      className="modal-enter fixed right-4 bottom-4 z-40 flex max-h-[86vh] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#050816]/94 text-slate-100 shadow-[0_24px_70px_-12px_rgba(5,8,22,0.85)] backdrop-blur-xl sm:right-5 sm:bottom-5"
+      className="modal-enter fixed right-4 bottom-4 z-40 flex max-h-[min(86vh,700px)] w-[calc(100vw-2rem)] max-w-[388px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#050816]/94 text-slate-100 shadow-[0_24px_64px_-12px_rgba(5,8,22,0.85)] ring-1 ring-cyan-400/20 backdrop-blur-xl"
     >
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
 
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="nebula-dot h-2.5 w-2.5 shrink-0 rounded-full" />
           <div className="min-w-0">
@@ -963,6 +1144,8 @@ export function NebulaVoiceInterview({
           <button
             type="button"
             onClick={async () => {
+              pendingStarterPromptRef.current = "";
+              setQueuedPrompt("");
               await cleanupSession();
               onClose();
             }}
@@ -975,7 +1158,7 @@ export function NebulaVoiceInterview({
       </div>
 
       {/* Dedicated Job Description Context Strip (never truncated — inspect, pick, or paste JD directly) */}
-      <div className="border-b border-white/10 bg-slate-950/75 px-3.5 py-2">
+      <div className="border-b border-white/10 bg-slate-950/75 px-3.5 py-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
             <FileText
@@ -1019,7 +1202,7 @@ export function NebulaVoiceInterview({
         </div>
 
         {jdDrawerOpen && (
-          <div className="mt-2.5 space-y-2 border-t border-white/10 pt-2.5 text-[11px]">
+          <div className="mt-2 space-y-2 border-t border-white/10 pt-2 text-[11px]">
             <div className="space-y-1">
               <label className="block text-[10px] font-semibold tracking-wide text-slate-400 uppercase">
                 Job Description Liz Sees
@@ -1051,7 +1234,7 @@ export function NebulaVoiceInterview({
                 className="w-full resize-none rounded-lg border border-white/15 bg-slate-900/90 p-2 text-[11px] leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
               />
             ) : effectiveJobDescription ? (
-              <div className="max-h-28 overflow-y-auto rounded-lg border border-white/10 bg-black/40 p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-slate-300">
+              <div className="max-h-24 overflow-y-auto rounded-lg border border-white/10 bg-black/40 p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-slate-300">
                 {effectiveJobDescription.slice(0, 1500)}
                 {effectiveJobDescription.length > 1500 ? "\n…(full JD up to 7,500 chars sent to Liz)" : ""}
               </div>
@@ -1083,17 +1266,69 @@ export function NebulaVoiceInterview({
         )}
       </div>
 
+      {/* Incoming Coaching Focus Banner */}
+      {trimmedFocusPrompt && (
+        <div className="border-b border-cyan-400/20 bg-cyan-950/35 px-3.5 py-1.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/10 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-start gap-1.5">
+              <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
+              <p
+                className="line-clamp-2 text-[11px] leading-snug text-cyan-100"
+                title={trimmedFocusPrompt}
+              >
+                <span className="font-semibold text-cyan-300">Focus:</span>{" "}
+                {trimmedFocusPrompt}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleStarterChipClick(trimmedFocusPrompt)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/35 bg-cyan-400/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 transition hover:bg-cyan-400/30"
+              title={
+                status === "connected"
+                  ? "Send this focus prompt to Liz now"
+                  : "Start voice session with this focus"
+              }
+            >
+              {status === "connecting" && queuedPrompt === trimmedFocusPrompt ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>Starting</span>
+                </>
+              ) : status === "connected" ? (
+                <>
+                  <span>Ask now</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </>
+              ) : (
+                <>
+                  <span>Ask Liz</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Volumetric Voice Orb Stage (screen stays visible behind & beside!) */}
-      <div className="relative flex flex-col items-center bg-[radial-gradient(circle_at_center,rgba(29,78,216,0.22)_0%,rgba(5,8,22,0.96)_72%)] px-4 pt-3 pb-4">
-        <div className="text-[11px] font-medium text-slate-300">
+      <div className="relative flex flex-col items-center bg-[radial-gradient(circle_at_center,rgba(29,78,216,0.22)_0%,rgba(5,8,22,0.96)_72%)] px-3.5 pt-2.5 pb-3">
+        <div className="max-w-full px-1 text-center text-[11px] font-medium text-slate-300">
           {status === "idle" &&
             (memory.length > 0
               ? `Ready to pick up where you left off (${memory.length} saved turns)`
               : "Straight talk on your resume, knockouts, or jobs")}
           {status === "connecting" && (
-            <span className="inline-flex items-center gap-1.5 text-cyan-300">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              Connecting to Real-Talk Liz...
+            <span
+              className="inline-flex max-w-full items-center gap-1.5 text-cyan-300"
+              title={queuedPrompt || undefined}
+            >
+              <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+              <span className="truncate">
+                {queuedPrompt
+                  ? `Starting with: “${queuedPrompt}”`
+                  : "Connecting to Real-Talk Liz..."}
+              </span>
             </span>
           )}
           {status === "connected" && speakerState === "ai_speaking" && (
@@ -1119,7 +1354,7 @@ export function NebulaVoiceInterview({
 
         <div
           className={`my-1 w-full transition-all ${
-            jdDrawerOpen ? "h-[96px]" : "h-[175px]"
+            jdDrawerOpen ? "h-[84px]" : "h-[145px]"
           }`}
         >
           <canvas
@@ -1130,7 +1365,7 @@ export function NebulaVoiceInterview({
         </div>
 
         {errorMsg && (
-          <div className="mb-2 w-full rounded-lg border border-rose-500/40 bg-rose-950/70 px-3 py-2 text-[11px] text-rose-200">
+          <div className="mb-2 w-full rounded-lg border border-rose-500/40 bg-rose-950/70 px-3 py-1.5 text-[11px] text-rose-200">
             {errorMsg}
           </div>
         )}
@@ -1142,7 +1377,7 @@ export function NebulaVoiceInterview({
               type="button"
               disabled={status === "connecting"}
               onClick={startVoiceInterview}
-              className="inline-flex items-center gap-2 rounded-full bg-[#2563EB] px-5 py-2 text-xs font-bold text-white shadow-[0_0_24px_rgba(37,99,235,0.5)] hover:bg-blue-500 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-[#2563EB] px-4.5 py-1.5 text-xs font-bold text-white shadow-[0_0_24px_rgba(37,99,235,0.5)] hover:bg-blue-500 disabled:opacity-60"
             >
               {status === "connecting" ? (
                 <>
@@ -1191,6 +1426,8 @@ export function NebulaVoiceInterview({
               <button
                 type="button"
                 onClick={async () => {
+                  pendingStarterPromptRef.current = "";
+                  setQueuedPrompt("");
                   await cleanupSession();
                   setStatus("idle");
                 }}
@@ -1205,11 +1442,11 @@ export function NebulaVoiceInterview({
       </div>
 
       {/* Compact Rolling Transcript (shows remembered prior chat + live turns) */}
-      <div className="max-h-[190px] flex-1 space-y-2 overflow-y-auto border-t border-white/10 bg-black/30 p-3 text-[11px]">
+      <div className="min-h-[60px] max-h-[168px] flex-1 space-y-2 overflow-y-auto border-t border-white/10 bg-black/30 px-3 py-2.5 text-[11px]">
         {priorMemory.length === 0 && transcripts.length === 0 ? (
           <p className="text-center text-slate-400">
-            Your resume &amp; screen stay visible right beside me. Click{" "}
-            <strong className="text-slate-200">Talk to Liz</strong> for zero-BS coaching on wins, bullets, knockouts, or interview prep.
+            Your resume &amp; screen stay visible right beside me. Tap a quick ask below or click{" "}
+            <strong className="text-slate-200">Talk to Liz</strong> for zero-BS coaching.
           </p>
         ) : (
           <>
@@ -1263,8 +1500,48 @@ export function NebulaVoiceInterview({
         <div ref={transcriptEndRef} />
       </div>
 
+      {/* 3 Contextual 1-Click Starter Prompt Chips */}
+      <div className="border-t border-white/10 bg-slate-950/55 px-3 pt-2 pb-1.5">
+        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+          <span className="font-semibold tracking-wide text-slate-300/90 uppercase">
+            Quick asks
+          </span>
+          <span className="truncate">
+            {status === "connected"
+              ? "Tap to ask live"
+              : queuedPrompt
+              ? "Queued for voice start"
+              : "1-click to start & ask"}
+          </span>
+        </div>
+        <div className="flex flex-col gap-1">
+          {starterPrompts.map((prompt) => {
+            const isQueued = status === "connecting" && queuedPrompt === prompt;
+            return (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => void handleStarterChipClick(prompt)}
+                className={`group flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left text-[11px] leading-snug transition ${
+                  isQueued
+                    ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-100"
+                    : "border-white/12 bg-white/[0.04] text-slate-200 hover:border-cyan-400/40 hover:bg-cyan-500/12 hover:text-white"
+                }`}
+              >
+                <span className="truncate">{prompt}</span>
+                {isQueued ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-cyan-300" />
+                ) : (
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-slate-500 transition group-hover:text-cyan-300" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Text barge-in bar */}
-      <div className="border-t border-white/10 p-2.5">
+      <div className="border-t border-white/10 px-3 py-2">
         <div className="flex gap-1.5">
           <input
             value={textInput}

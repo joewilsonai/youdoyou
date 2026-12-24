@@ -2,16 +2,21 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
+  ArrowRight,
   Briefcase,
-  Puzzle,
+  CheckCircle2,
   CloudCheck,
   Kanban,
   Layers,
+  Loader2,
   Plus,
+  Puzzle,
   Search,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { runAtsLint } from "@/lib/ats-lint";
 import {
   buildDemoBoardCards,
   findNonOverlappingSlot,
@@ -19,12 +24,15 @@ import {
   serializeLiveBoardNotes,
   type BrainDumpCard,
 } from "@/lib/board-sync";
-import { masterResumeToMarkdown } from "@/lib/cv-renderer";
+import { masterResumeToMarkdown, renderAtsCvHtml } from "@/lib/cv-renderer";
 import {
   analyzeMasterResumeHealth,
   buildMasterResumeCoachSummaryForLiz,
 } from "@/lib/master-coach";
-import type { DirectApplySearchResult } from "@/lib/direct-apply-utils";
+import {
+  needsDirectApplyLookup,
+  type DirectApplySearchResult,
+} from "@/lib/direct-apply-utils";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "@/lib/demo-data";
 import {
   clearLizMemory,
@@ -65,7 +73,12 @@ import {
   AccountPrivacyModal,
   type AuthUserInfo,
 } from "./AccountPrivacyModal";
+import { AddJobHubModal } from "./AddJobHubModal";
 import { ApplyPrepTab } from "./ApplyPrepTab";
+import {
+  EvaluationProgressCard,
+  type EvalProgressMode,
+} from "./EvaluationProgressCard";
 import { JobSearchModal } from "./JobSearchModal";
 import { LinkedInImportModal } from "./LinkedInImportModal";
 import { MasterResumeTab } from "./MasterResumeTab";
@@ -73,7 +86,6 @@ import {
   NebulaVoiceInterview,
   type LizAvailableJob,
 } from "./NebulaVoiceInterview";
-import { NewJobModal } from "./NewJobModal";
 import { OnboardingWizard } from "./OnboardingWizard";
 import { ScorecardTab } from "./ScorecardTab";
 import {
@@ -191,6 +203,12 @@ export function YouDoYouStudio() {
   const [lizMemory, setLizMemory] = useState<LizMemoryEntry[]>([]);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isRefreshingWorkspace, setIsRefreshingWorkspace] = useState(false);
+  const [evalProgressMode, setEvalProgressMode] =
+    useState<EvalProgressMode>("evaluate");
+  const [evalProgressJobLabel, setEvalProgressJobLabel] = useState<string>("");
+  const [autoDirectLookupId, setAutoDirectLookupId] = useState<string | null>(
+    null
+  );
   const [isBuildingMaster, setIsBuildingMaster] = useState(false);
   const [toast, setToast] = useState<{
     kind: "ok" | "error";
@@ -665,6 +683,21 @@ export function YouDoYouStudio() {
     [master, boardCards]
   );
 
+  const activeFlaggedCount = useMemo(() => {
+    if (!activeWorkspace) return 0;
+    const html = renderAtsCvHtml(master, activeWorkspace.tailored, template, {
+      title: activeWorkspace.job.title,
+      company: activeWorkspace.job.company,
+    });
+    const lint = runAtsLint(
+      master,
+      activeWorkspace.tailored,
+      html,
+      liveBoardNotes
+    );
+    return lint.flaggedItems?.length || 0;
+  }, [activeWorkspace, master, template, liveBoardNotes]);
+
   const openLizWithFocus = useCallback((focusPrompt?: string) => {
     setLizFocusPrompt(focusPrompt?.trim() || "");
     setVoiceModalOpen(true);
@@ -884,7 +917,8 @@ export function YouDoYouStudio() {
   };
 
   const handleFindDirectLink = async (
-    ws: ApplicationWorkspace
+    ws: ApplicationWorkspace,
+    options?: { silentNoMatch?: boolean }
   ): Promise<DirectApplySearchResult | null> => {
     try {
       const headers: Record<string, string> = {
@@ -923,7 +957,7 @@ export function YouDoYouStudio() {
         setWorkspaces((prev) =>
           prev.map((item) =>
             item.id === ws.id
-              ? {
+              ? recordWorkspaceChange(item, {
                   ...item,
                   job: {
                     ...item.job,
@@ -932,15 +966,17 @@ export function YouDoYouStudio() {
                     directApplyCheckedAt: now,
                   },
                   updatedAt: now,
-                }
+                })
               : item
           )
         );
         showToast(
           "ok",
-          `Found direct apply link on ${json.bestMatch.domain} — ready to submit directly.`
+          options?.silentNoMatch
+            ? `Direct company apply link found automatically on ${json.bestMatch.domain} — ready in Step 3.`
+            : `Found direct apply link on ${json.bestMatch.domain} — ready to submit directly.`
         );
-      } else {
+      } else if (!options?.silentNoMatch) {
         showToast(
           "ok",
           `No indexed direct posting found for ${ws.job.company}—use the Google Search link in the Submit panel.`
@@ -949,12 +985,14 @@ export function YouDoYouStudio() {
 
       return json;
     } catch (err) {
-      showToast(
-        "error",
-        err instanceof Error
-          ? err.message
-          : "Could not search for direct apply link."
-      );
+      if (!options?.silentNoMatch) {
+        showToast(
+          "error",
+          err instanceof Error
+            ? err.message
+            : "Could not search for direct apply link."
+        );
+      }
       return null;
     }
   };
@@ -977,6 +1015,14 @@ export function YouDoYouStudio() {
       return null;
     }
 
+    setEvalProgressMode("evaluate");
+    setEvalProgressJobLabel(
+      job.company && job.company !== "Target Company"
+        ? `${job.company} · ${job.title}`
+        : job.title && job.title !== "Evaluated Role"
+        ? job.title
+        : "Job Posting"
+    );
     setIsEvaluating(true);
     try {
       const useByok =
@@ -1077,6 +1123,19 @@ export function YouDoYouStudio() {
         "ok",
         `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5.`
       );
+
+      // Auto-find the Direct Company Apply Link in the background for viable LinkedIn/aggregator roles
+      if (
+        !mergedJob.directApplyUrl &&
+        needsDirectApplyLookup(mergedJob.url) &&
+        json.evaluation.overallScore >= 3.3
+      ) {
+        setAutoDirectLookupId(newWs.id);
+        void handleFindDirectLink(newWs, { silentNoMatch: true }).finally(() => {
+          setAutoDirectLookupId((cur) => (cur === newWs.id ? null : cur));
+        });
+      }
+
       return newWs.id;
     } catch (err) {
       showToast(
@@ -1100,6 +1159,8 @@ export function YouDoYouStudio() {
     const notesToUse = overrideLiveBoardNotes || liveBoardNotes;
     const hashAfter = computeMasterFingerprint(masterToUse, notesToUse);
 
+    setEvalProgressMode(scope);
+    setEvalProgressJobLabel(`${ws.job.company} · ${ws.job.title}`);
     setIsRefreshingWorkspace(true);
     try {
       const useByok =
@@ -1793,6 +1854,9 @@ export function YouDoYouStudio() {
         activeJobDescription={activeJobDescription}
         activeJobLabel={activeJobLabel}
         availableJobs={availableJobsForLiz}
+        activeRoom={room}
+        activeJobStage={jobStage}
+        initialFocusPrompt={lizFocusPrompt}
         aiSettings={aiSettings}
         onClose={() => {
           setVoiceModalOpen(false);
@@ -1802,6 +1866,12 @@ export function YouDoYouStudio() {
         onAppendMemory={handleAppendLizMemory}
         onClearMemory={handleClearLizMemory}
         onQuotaRefresh={refreshQuota}
+      />
+
+      <EvaluationProgressCard
+        active={isEvaluating || isRefreshingWorkspace}
+        mode={evalProgressMode}
+        jobLabel={evalProgressJobLabel}
       />
 
       <JobSearchModal
@@ -1843,15 +1913,19 @@ export function YouDoYouStudio() {
         onImportJsonJobs={handleImportLinkedInJson}
       />
 
-      <NewJobModal
+      <AddJobHubModal
         open={newJobOpen}
+        master={master}
+        linkedInQueueCount={pendingLinkedInCount}
+        extensionConnected={extensionConnected}
+        isEvaluating={isEvaluating}
         onClose={() => setNewJobOpen(false)}
         onEvaluateJob={async (job) => Boolean(await handleEvaluateJob(job))}
-        onOpenLinkedInImport={() => {
+        onOpenSearchModal={() => setJobSearchOpen(true)}
+        onOpenLinkedInModal={() => {
           postToExtension("YOUDOYOU_WEB_PING");
           setLinkedInModalOpen(true);
         }}
-        isEvaluating={isEvaluating}
       />
 
       <AccountPrivacyModal
@@ -1888,103 +1962,102 @@ export function YouDoYouStudio() {
       )}
 
       {/* ONE Single Slim Obsidian Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060A17]/94 text-white backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-400 font-display text-xs font-extrabold text-white shadow-[0_0_20px_rgba(37,99,235,0.5)]">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060A17]/95 text-white backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-400 font-display text-xs font-extrabold text-white shadow-[0_0_20px_rgba(37,99,235,0.45)]">
               YDY
             </div>
-            <span className="font-display text-base font-extrabold tracking-tight text-white">
+            <span className="hidden font-display text-base font-extrabold tracking-tight text-white sm:inline">
               YouDoYou
             </span>
           </div>
 
           <nav
             aria-label="Primary studio rooms"
-            className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1"
+            className="flex items-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.05] p-1 sm:gap-1"
           >
             <button
               type="button"
               onClick={() => setRoom("board")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold sm:px-3.5 ${
                 room === "board"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <Layers className="h-3.5 w-3.5" />
-              Career Vault
+              <Layers className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-nowrap">Career Vault</span>
             </button>
             <button
               type="button"
               onClick={() => setRoom("jobs")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold sm:px-3.5 ${
                 room === "jobs"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <Briefcase className="h-3.5 w-3.5" />
-              Jobs
+              <Briefcase className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-nowrap">Jobs</span>
             </button>
             <button
               type="button"
               onClick={() => setRoom("pipeline")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold sm:px-3.5 ${
                 room === "pipeline"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <Kanban className="h-3.5 w-3.5" />
-              Pipeline ({workspaces.length})
+              <Kanban className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-nowrap">
+                Pipeline{" "}
+                <span className="font-mono text-[11px] opacity-75 tabular-nums">
+                  ({workspaces.length})
+                </span>
+              </span>
             </button>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setVoiceModalOpen((v) => !v)}
-              className={`hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold sm:inline-flex ${
+              className={`inline-flex h-9 items-center gap-2 rounded-full border px-2.5 text-xs font-semibold sm:px-3 ${
                 voiceModalOpen
                   ? "border-cyan-300 bg-cyan-400/25 text-white"
                   : "border-cyan-400/35 bg-cyan-500/12 text-cyan-200 hover:bg-cyan-500/20"
               }`}
               title="Pull up Real-Talk Liz anytime while viewing your screen"
             >
-              <span className="nebula-dot h-2 w-2 rounded-full" />
-              Real-Talk Liz
+              <span className="nebula-dot h-2 w-2 shrink-0 rounded-full" />
+              <span className="hidden whitespace-nowrap lg:inline">
+                Real-Talk Liz
+              </span>
+              <span className="hidden whitespace-nowrap sm:inline lg:hidden">
+                Liz
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => {
                 postToExtension("YOUDOYOU_WEB_PING");
-                setLinkedInModalOpen(true);
+                setNewJobOpen(true);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
-                pendingLinkedInCount > 0
-                  ? "border-teal-400/45 bg-teal-500/18 text-teal-200 hover:bg-teal-500/28"
-                  : "border-white/15 bg-white/6 text-slate-200 hover:bg-white/12"
-              }`}
-              title="LinkedIn Chrome Extension Clipper & Saved Jobs Queue"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white shadow-[0_0_20px_rgba(37,99,235,0.38)] hover:bg-blue-500"
+              title="Paste a job URL/JD, search 17 live ATS boards, or open your LinkedIn Clipper queue"
             >
-              <Puzzle className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">LinkedIn</span>
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden whitespace-nowrap sm:inline">
+                Add / Find Job
+              </span>
               {pendingLinkedInCount > 0 && (
-                <span className="rounded-full bg-teal-400 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950">
+                <span className="rounded-full bg-teal-300 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950 tabular-nums">
                   {pendingLinkedInCount}
                 </span>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setJobSearchOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(37,99,235,0.4)] hover:bg-blue-500"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Search Jobs</span>
             </button>
 
             <button
@@ -1993,7 +2066,7 @@ export function YouDoYouStudio() {
                 setAccountInitialTab("privacy");
                 setAccountModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/6 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/12"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/6 px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/12"
               title="Account, Privacy, Wipe Data & Delete Account"
             >
               {user?.avatarUrl ? (
@@ -2004,9 +2077,9 @@ export function YouDoYouStudio() {
                   className="h-5 w-5 rounded-full"
                 />
               ) : (
-                <ShieldCheck className="h-4 w-4 text-teal-300" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-teal-300" />
               )}
-              <span className="hidden md:inline">
+              <span className="hidden whitespace-nowrap md:inline">
                 {user ? user.name.split(" ")[0] : "Demo · Sign In"}
               </span>
             </button>
@@ -2165,36 +2238,21 @@ export function YouDoYouStudio() {
                 )}
 
                 <div className="studio-card rounded-2xl p-3">
-                  <div className="mb-2 flex items-center justify-between px-1.5">
+                  <div className="mb-2.5 flex items-center justify-between px-1.5">
                     <span className="text-xs font-bold text-slate-900">
-                      Evaluated Jobs
+                      Evaluated Jobs ({workspaces.length})
                     </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setJobSearchOpen(true)}
-                        className="text-[11px] font-semibold text-[#0F766E] hover:underline"
-                      >
-                        Search
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          postToExtension("YOUDOYOU_WEB_PING");
-                          setLinkedInModalOpen(true);
-                        }}
-                        className="text-[11px] font-semibold text-[#0A66C2] hover:underline"
-                      >
-                        LinkedIn{pendingLinkedInCount > 0 ? ` (${pendingLinkedInCount})` : ""}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNewJobOpen(true)}
-                        className="text-[11px] font-semibold text-[#1D4ED8] hover:underline"
-                      >
-                        + Paste
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        postToExtension("YOUDOYOU_WEB_PING");
+                        setNewJobOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-blue-100"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add / Find
+                    </button>
                   </div>
 
                   <div className="space-y-1.5">
@@ -2212,7 +2270,7 @@ export function YouDoYouStudio() {
                           key={ws.id}
                           type="button"
                           onClick={() => setActiveId(ws.id)}
-                          className={`w-full rounded-xl border p-3 text-left ${
+                          className={`w-full rounded-xl border p-3 text-left transition ${
                             selected
                               ? "border-slate-900 bg-[#0A1022] text-white shadow-md"
                               : "border-slate-100 bg-slate-50/70 text-slate-900 hover:border-slate-300 hover:bg-white"
@@ -2269,37 +2327,222 @@ export function YouDoYouStudio() {
               </aside>
 
               <main className="min-w-0 flex-1 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
-                    {(
-                      [
-                        { id: "scorecard", label: "1. Fit Score" },
-                        { id: "tailor", label: "2. Honest Resume & PDF" },
-                        { id: "apply", label: "3. Interview & Submit" },
-                      ] as Array<{ id: JobStage; label: string }>
-                    ).map((st) => (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => setJobStage(st.id)}
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
-                          jobStage === st.id
-                            ? "bg-slate-900 text-white"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        {st.label}
-                      </button>
-                    ))}
-                  </div>
+                {/* Guided 3-Step Job Progress Rail with Live Status Ticks */}
+                {(() => {
+                  const score = activeWorkspace.evaluation.overallScore;
+                  const isSkip =
+                    activeWorkspace.evaluation.verdict === "skip" || score < 2.6;
+                  const isStrong =
+                    activeWorkspace.evaluation.verdict === "strong_apply";
+                  const warmth = activeWorkspace.relationship?.warmth || "cold";
+                  const hasWarm = warmth !== "cold";
+                  const isAppliedOrFurther =
+                    activeWorkspace.trackerStatus === "applied" ||
+                    activeWorkspace.trackerStatus === "interviewing" ||
+                    activeWorkspace.trackerStatus === "offer";
+                  const isAutoFinding =
+                    autoDirectLookupId === activeWorkspace.id;
+                  const hasDirectLink = Boolean(
+                    activeWorkspace.job.directApplyUrl ||
+                      (activeWorkspace.job.url &&
+                        !needsDirectApplyLookup(activeWorkspace.job.url))
+                  );
 
-                  {user && cloudSavedAt && (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
-                      <CloudCheck className="h-3.5 w-3.5 text-[#0F766E]" />
-                      Synced to private Supabase vault
-                    </span>
-                  )}
-                </div>
+                  const step1Tick = isSkip
+                    ? `${score.toFixed(1)} · Skip`
+                    : isStrong
+                    ? `${score.toFixed(1)} · Strong Apply`
+                    : `${score.toFixed(1)} · Tailor`;
+                  const step1Tone = isSkip
+                    ? "text-[#BE123C]"
+                    : isStrong
+                    ? "text-[#0F766E]"
+                    : "text-[#1D4ED8]";
+
+                  const step2Tick =
+                    activeFlaggedCount > 0
+                      ? `${activeFlaggedCount} term${
+                          activeFlaggedCount === 1 ? "" : "s"
+                        } to verify`
+                      : "Verified & PDF Ready";
+                  const step2Tone =
+                    activeFlaggedCount > 0
+                      ? "text-[#B45309]"
+                      : "text-[#0F766E]";
+
+                  const step3Tick = isAppliedOrFurther
+                    ? activeWorkspace.trackerStatus === "applied"
+                      ? "Applied ✓"
+                      : activeWorkspace.trackerStatus === "interviewing"
+                      ? "Interviewing"
+                      : "Offer 🎉"
+                    : hasWarm
+                    ? WARMTH_META[warmth].shortLabel
+                    : isAutoFinding
+                    ? "Finding direct link..."
+                    : hasDirectLink
+                    ? "Direct Link Ready"
+                    : "Submit Gate";
+                  const step3Tone = isAppliedOrFurther
+                    ? "text-[#0F766E]"
+                    : hasWarm
+                    ? "text-[#0F766E]"
+                    : isAutoFinding
+                    ? "text-[#1D4ED8]"
+                    : hasDirectLink
+                    ? "text-[#1D4ED8]"
+                    : "text-slate-500";
+
+                  const nextBestStep: {
+                    label: string;
+                    onClick: () => void;
+                  } | null = isSkip
+                    ? null
+                    : activeFlaggedCount > 0 && jobStage !== "tailor"
+                    ? {
+                        label: `Verify ${activeFlaggedCount} Flagged Term${
+                          activeFlaggedCount === 1 ? "" : "s"
+                        }`,
+                        onClick: () => setJobStage("tailor"),
+                      }
+                    : jobStage === "scorecard"
+                    ? {
+                        label: "Review Tailored PDF",
+                        onClick: () => setJobStage("tailor"),
+                      }
+                    : jobStage === "tailor" && activeFlaggedCount === 0
+                    ? {
+                        label: hasWarm
+                          ? "Message Contact & Submit"
+                          : "Direct Apply & Submit",
+                        onClick: () => setJobStage("apply"),
+                      }
+                    : null;
+
+                  const railSteps: Array<{
+                    id: JobStage;
+                    num: string;
+                    title: string;
+                    tick: string;
+                    tickTone: string;
+                    icon: React.ReactNode;
+                  }> = [
+                    {
+                      id: "scorecard",
+                      num: "1",
+                      title: "Fit Score",
+                      tick: step1Tick,
+                      tickTone: step1Tone,
+                      icon: isSkip ? (
+                        <AlertTriangle className="h-3.5 w-3.5 text-[#BE123C]" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#0F766E]" />
+                      ),
+                    },
+                    {
+                      id: "tailor",
+                      num: "2",
+                      title: "Honest Resume & PDF",
+                      tick: step2Tick,
+                      tickTone: step2Tone,
+                      icon:
+                        activeFlaggedCount > 0 ? (
+                          <AlertTriangle className="h-3.5 w-3.5 text-[#B45309]" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#0F766E]" />
+                        ),
+                    },
+                    {
+                      id: "apply",
+                      num: "3",
+                      title: "Interview & Submit",
+                      tick: step3Tick,
+                      tickTone: step3Tone,
+                      icon: isAutoFinding ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D4ED8]" />
+                      ) : isAppliedOrFurther || hasDirectLink || hasWarm ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#0F766E]" />
+                      ) : (
+                        <span className="h-2 w-2 rounded-full bg-slate-300" />
+                      ),
+                    },
+                  ];
+
+                  return (
+                    <div className="space-y-2">
+                      <div className="studio-card flex flex-col gap-2 rounded-2xl p-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="grid flex-1 grid-cols-1 gap-1.5 sm:grid-cols-3">
+                          {railSteps.map((st) => {
+                            const active = jobStage === st.id;
+                            return (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => setJobStage(st.id)}
+                                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                                  active
+                                    ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                                    : "border-transparent bg-slate-50/80 text-slate-700 hover:border-slate-200 hover:bg-white"
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                                    <span
+                                      className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] ${
+                                        active
+                                          ? "bg-white/15 text-white"
+                                          : "bg-slate-200 text-slate-700"
+                                      }`}
+                                    >
+                                      {st.num}
+                                    </span>
+                                    <span className="truncate">{st.title}</span>
+                                  </div>
+                                  <div
+                                    className={`mt-0.5 truncate pl-5.5 text-[11px] font-semibold tabular-nums ${
+                                      active ? "text-cyan-200" : st.tickTone
+                                    }`}
+                                  >
+                                    {st.tick}
+                                  </div>
+                                </div>
+                                <span className="shrink-0">
+                                  {active ? (
+                                    <span className="inline-block h-2 w-2 rounded-full bg-cyan-300" />
+                                  ) : (
+                                    st.icon
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {nextBestStep && (
+                          <button
+                            type="button"
+                            onClick={nextBestStep.onClick}
+                            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-bold text-white hover:bg-blue-700"
+                          >
+                            <span className="whitespace-nowrap">
+                              {nextBestStep.label}
+                            </span>
+                            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                          </button>
+                        )}
+                      </div>
+
+                      {user && cloudSavedAt && (
+                        <div className="flex justify-end px-1">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                            <CloudCheck className="h-3.5 w-3.5 text-[#0F766E]" />
+                            Synced to private Supabase vault
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {jobStage === "scorecard" && (
                   <ScorecardTab
@@ -2310,6 +2553,10 @@ export function YouDoYouStudio() {
                         activeWorkspace.evaluatedMasterHash !== currentMasterHash
                     )}
                     isRefreshing={isRefreshingWorkspace}
+                    isFindingDirectAuto={
+                      autoDirectLookupId === activeWorkspace.id
+                    }
+                    flaggedTermsCount={activeFlaggedCount}
                     onGoTailor={() => setJobStage("tailor")}
                     onGoApply={() => setJobStage("apply")}
                     onFindDirectLink={handleFindDirectLink}
@@ -2378,6 +2625,9 @@ export function YouDoYouStudio() {
                     master={master}
                     workspace={activeWorkspace}
                     template={template}
+                    isFindingDirectAuto={
+                      autoDirectLookupId === activeWorkspace.id
+                    }
                     onUpdateWorkspace={handleUpdateWorkspace}
                     onFindDirectLink={handleFindDirectLink}
                     onGoTracker={() => setRoom("pipeline")}
