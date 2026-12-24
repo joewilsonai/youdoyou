@@ -92,30 +92,30 @@ export function AccountPrivacyModal({
           </button>
         </div>
 
-        {/* Clean 2-tab switch */}
-        <div className="border-b border-slate-100 px-6 pt-3">
-          <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-1">
+        {/* Clean 2-tab macOS segmented glass switch */}
+        <div className="border-b border-slate-100 px-6 py-3">
+          <div className="ydy-segmented inline-flex gap-1 rounded-xl p-1">
             <button
               type="button"
               onClick={() => setTab("privacy")}
-              className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
+              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold ${
                 tab === "privacy"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "ydy-segmented-active"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              Privacy & Data Control
+              Privacy &amp; Data Control
             </button>
             <button
               type="button"
               onClick={() => setTab("ai")}
-              className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
+              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold ${
                 tab === "ai"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "ydy-segmented-active"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              AI Engine & BYOK
+              AI Engine &amp; BYOK
             </button>
           </div>
         </div>

@@ -372,42 +372,53 @@ button:not(:disabled):active {
 /* ============================================================================
    Smoked Obsidian Global Cohesion Layer (Elevates ALL 18 Components Cleanly!)
    Scoped to .ydy-studio-shell so print/ATS CV previews stay pure paper white.
+   Uses quiet smoked translucency (10-13% alpha) so selected states & settings
+   panels feel velvety and restful, never bright pastel glare.
    ============================================================================ */
+
+[data-theme="obsidian"] ::selection {
+  background-color: rgba(var(--ydy-tint-rgb), 0.34);
+  color: #f8fafc;
+}
 
 [data-theme="obsidian"] .ydy-studio-shell .bg-white,
 [data-theme="obsidian"] .ydy-studio-shell .bg-white\/95,
 [data-theme="obsidian"] .ydy-studio-shell .bg-white\/90,
 [data-theme="obsidian"] .ydy-studio-shell .bg-white\/85,
-[data-theme="obsidian"] .ydy-studio-shell .bg-white\/80 {
-  background-color: rgba(15, 23, 42, 0.68);
-  backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
+[data-theme="obsidian"] .ydy-studio-shell .bg-white\/80,
+[data-theme="obsidian"] .ydy-studio-shell .bg-white\/75,
+[data-theme="obsidian"] .ydy-studio-shell .bg-white\/70,
+[data-theme="obsidian"] .ydy-studio-shell .bg-white\/60 {
+  background-color: rgba(13, 21, 39, 0.78);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-50,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-50\/90,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-50\/80,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-50\/70,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-50\/60,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-50\/40 {
-  background-color: rgba(255, 255, 255, 0.045);
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-slate-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-slate-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-slate-50/"] {
+  background-color: rgba(255, 255, 255, 0.04);
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-100,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-100\/80,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-200,
-[data-theme="obsidian"] .ydy-studio-shell .bg-slate-200\/70 {
-  background-color: rgba(255, 255, 255, 0.08);
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-slate-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-slate-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-slate-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-slate-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-slate-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-slate-200/"] {
+  background-color: rgba(255, 255, 255, 0.07);
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .border-slate-100,
-[data-theme="obsidian"] .ydy-studio-shell .border-slate-100\/90,
-[data-theme="obsidian"] .ydy-studio-shell .border-slate-200,
-[data-theme="obsidian"] .ydy-studio-shell .border-slate-200\/90,
-[data-theme="obsidian"] .ydy-studio-shell .border-slate-200\/85,
-[data-theme="obsidian"] .ydy-studio-shell .border-slate-200\/80,
-[data-theme="obsidian"] .ydy-studio-shell .border-slate-300 {
-  border-color: rgba(255, 255, 255, 0.12);
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-slate-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-slate-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-slate-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-slate-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-slate-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-slate-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-slate-300"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-slate-300/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-slate-300/"] {
+  border-color: rgba(255, 255, 255, 0.11);
 }
 
 [data-theme="obsidian"] .ydy-studio-shell .text-slate-950,
@@ -429,101 +440,176 @@ button:not(:disabled):active {
   color: #64748b;
 }
 
-/* Soft tinted surfaces & badges in Smoked Obsidian */
-[data-theme="obsidian"] .ydy-studio-shell .bg-blue-50,
-[data-theme="obsidian"] .ydy-studio-shell .bg-blue-50\/75,
-[data-theme="obsidian"] .ydy-studio-shell .bg-blue-50\/60,
-[data-theme="obsidian"] .ydy-studio-shell .bg-blue-50\/50,
-[data-theme="obsidian"] .ydy-studio-shell .bg-blue-50\/40 {
-  background-color: rgba(59, 130, 246, 0.14);
+/* Quiet smoked semantic tints (token-exact so *-500 / hover:* are NEVER clobbered) */
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-blue-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-blue-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-blue-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-blue-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-blue-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-blue-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-indigo-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-indigo-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-indigo-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-indigo-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-sky-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-sky-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-sky-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-cyan-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-cyan-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-cyan-50/"] {
+  background-color: rgba(var(--ydy-tint-rgb), 0.11);
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .border-blue-100,
-[data-theme="obsidian"] .ydy-studio-shell .border-blue-200,
-[data-theme="obsidian"] .ydy-studio-shell .border-blue-200\/80 {
-  border-color: rgba(96, 165, 250, 0.28);
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-blue-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-blue-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-blue-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-blue-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-blue-300"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-indigo-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-indigo-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-indigo-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-sky-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-sky-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-sky-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-cyan-200"],
+[data-theme="obsidian"] .ydy-studio-shell .border-\[\#1D4ED8\] {
+  border-color: rgba(var(--ydy-tint-rgb), 0.34);
 }
 
 [data-theme="obsidian"] .ydy-studio-shell .text-\[\#1D4ED8\],
-[data-theme="obsidian"] .ydy-studio-shell .text-\[\#0A66C2\] {
-  color: #60a5fa;
+[data-theme="obsidian"] .ydy-studio-shell .text-\[\#0A66C2\],
+[data-theme="obsidian"] .ydy-studio-shell .text-blue-700,
+[data-theme="obsidian"] .ydy-studio-shell .text-blue-800,
+[data-theme="obsidian"] .ydy-studio-shell .text-blue-900,
+[data-theme="obsidian"] .ydy-studio-shell .text-indigo-700,
+[data-theme="obsidian"] .ydy-studio-shell .text-sky-800,
+[data-theme="obsidian"] .ydy-studio-shell .text-cyan-800,
+[data-theme="obsidian"] .ydy-studio-shell .text-cyan-900 {
+  color: #93c5fd;
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .bg-teal-50,
-[data-theme="obsidian"] .ydy-studio-shell .bg-teal-50\/80,
-[data-theme="obsidian"] .ydy-studio-shell .bg-teal-50\/70,
-[data-theme="obsidian"] .ydy-studio-shell .bg-teal-50\/65,
-[data-theme="obsidian"] .ydy-studio-shell .bg-emerald-50,
-[data-theme="obsidian"] .ydy-studio-shell .bg-emerald-50\/80 {
-  background-color: rgba(20, 184, 166, 0.14);
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-teal-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-teal-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-teal-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-teal-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-teal-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-teal-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-emerald-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-emerald-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-emerald-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-emerald-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-green-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-green-100"] {
+  background-color: rgba(20, 184, 166, 0.10);
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .border-teal-200,
-[data-theme="obsidian"] .ydy-studio-shell .border-teal-200\/90,
-[data-theme="obsidian"] .ydy-studio-shell .border-teal-200\/80,
-[data-theme="obsidian"] .ydy-studio-shell .border-teal-200\/75,
-[data-theme="obsidian"] .ydy-studio-shell .border-emerald-200,
-[data-theme="obsidian"] .ydy-studio-shell .border-emerald-200\/80 {
-  border-color: rgba(45, 212, 191, 0.28);
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-teal-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-teal-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-teal-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-teal-300"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-emerald-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-emerald-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-emerald-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-emerald-300"] {
+  border-color: rgba(45, 212, 191, 0.24);
 }
 
 [data-theme="obsidian"] .ydy-studio-shell .text-\[\#0F766E\],
+[data-theme="obsidian"] .ydy-studio-shell .text-teal-700,
+[data-theme="obsidian"] .ydy-studio-shell .text-teal-800,
+[data-theme="obsidian"] .ydy-studio-shell .text-teal-900,
 [data-theme="obsidian"] .ydy-studio-shell .text-teal-950,
-[data-theme="obsidian"] .ydy-studio-shell .text-emerald-700 {
+[data-theme="obsidian"] .ydy-studio-shell .text-emerald-700,
+[data-theme="obsidian"] .ydy-studio-shell .text-emerald-800,
+[data-theme="obsidian"] .ydy-studio-shell .text-emerald-900 {
   color: #5eead4;
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .bg-amber-50,
-[data-theme="obsidian"] .ydy-studio-shell .bg-amber-50\/95,
-[data-theme="obsidian"] .ydy-studio-shell .bg-amber-50\/40,
-[data-theme="obsidian"] .ydy-studio-shell .bg-amber-100 {
-  background-color: rgba(245, 158, 11, 0.14);
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-amber-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-amber-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-amber-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-amber-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-amber-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-amber-100/"] {
+  background-color: rgba(245, 158, 11, 0.10);
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .border-amber-200,
-[data-theme="obsidian"] .ydy-studio-shell .border-amber-300,
-[data-theme="obsidian"] .ydy-studio-shell .border-amber-300\/90,
-[data-theme="obsidian"] .ydy-studio-shell .border-amber-400 {
-  border-color: rgba(251, 191, 36, 0.30);
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-amber-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-amber-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-amber-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-amber-300"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-amber-300/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-amber-300/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-amber-400"] {
+  border-color: rgba(251, 191, 36, 0.25);
 }
 
 [data-theme="obsidian"] .ydy-studio-shell .text-amber-950,
+[data-theme="obsidian"] .ydy-studio-shell .text-amber-900,
 [data-theme="obsidian"] .ydy-studio-shell .text-amber-900\/85,
+[data-theme="obsidian"] .ydy-studio-shell .text-amber-800,
 [data-theme="obsidian"] .ydy-studio-shell .text-amber-700,
 [data-theme="obsidian"] .ydy-studio-shell .text-\[\#B45309\] {
   color: #fcd34d;
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .bg-rose-50,
-[data-theme="obsidian"] .ydy-studio-shell .bg-rose-50\/40 {
-  background-color: rgba(244, 63, 94, 0.14);
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-rose-50"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-rose-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-rose-50/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="bg-rose-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-rose-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-rose-100/"] {
+  background-color: rgba(244, 63, 94, 0.11);
 }
 
-[data-theme="obsidian"] .ydy-studio-shell .border-rose-200,
-[data-theme="obsidian"] .ydy-studio-shell .border-rose-200\/80,
-[data-theme="obsidian"] .ydy-studio-shell .border-rose-300,
-[data-theme="obsidian"] .ydy-studio-shell .border-rose-300\/90 {
-  border-color: rgba(251, 113, 133, 0.30);
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-rose-200"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-rose-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-rose-200/"],
+[data-theme="obsidian"] .ydy-studio-shell [class~="border-rose-300"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="border-rose-300/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" border-rose-300/"] {
+  border-color: rgba(251, 113, 133, 0.25);
 }
 
 [data-theme="obsidian"] .ydy-studio-shell .text-\[\#BE123C\],
-[data-theme="obsidian"] .ydy-studio-shell .text-rose-600 {
+[data-theme="obsidian"] .ydy-studio-shell .text-rose-600,
+[data-theme="obsidian"] .ydy-studio-shell .text-rose-700,
+[data-theme="obsidian"] .ydy-studio-shell .text-rose-800,
+[data-theme="obsidian"] .ydy-studio-shell .text-rose-900,
+[data-theme="obsidian"] .ydy-studio-shell .text-rose-900\/80,
+[data-theme="obsidian"] .ydy-studio-shell .text-rose-950 {
   color: #fda4af;
 }
 
-/* Keep solid dark primary buttons clearly visible in Obsidian mode */
+/* Soft, understated dark-mode active buttons & selected pills (never glaring white!) */
 [data-theme="obsidian"] .ydy-studio-shell .bg-slate-900 {
-  background-color: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.22);
+  background-color: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.20);
   color: #f8fafc;
+}
+
+[data-theme="obsidian"] .ydy-segmented-active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  color: #f8fafc;
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-slate-800:hover,
   [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-white:hover,
   [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-slate-50:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-slate-100:hover {
-    background-color: rgba(255, 255, 255, 0.11);
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-slate-100:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-blue-100:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-amber-50:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-amber-100:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-rose-50:hover {
+    background-color: rgba(255, 255, 255, 0.09);
   }
 }
 

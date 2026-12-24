@@ -1222,84 +1222,100 @@
           box-sizing: border-box;
           margin: 0;
           padding: 0;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+          -webkit-font-smoothing: antialiased;
+        }
+        button {
+          transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease, filter 150ms ease;
+        }
+        button:not(:disabled):active {
+          transform: scale(0.97);
         }
         .card {
-          width: 318px;
+          width: 324px;
           max-height: calc(100vh - 40px);
           display: flex;
           flex-direction: column;
-          background: rgba(6, 10, 23, 0.95);
+          background: linear-gradient(165deg, rgba(10, 17, 36, 0.84) 0%, rgba(5, 9, 22, 0.91) 100%);
           color: #f8fafc;
-          border: 1px solid rgba(56, 189, 248, 0.36);
-          border-radius: 16px;
-          box-shadow: 0 20px 50px -14px rgba(2, 6, 23, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-          backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          border-radius: 22px;
+          box-shadow:
+            0 24px 58px -14px rgba(2, 6, 23, 0.82),
+            0 0 0 1px rgba(56, 189, 248, 0.18),
+            inset 0 1px 0 rgba(255, 255, 255, 0.24);
+          backdrop-filter: blur(28px) saturate(190%);
+          -webkit-backdrop-filter: blur(28px) saturate(190%);
           overflow: hidden;
         }
         .mini {
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          background: rgba(6, 10, 23, 0.96);
+          background: linear-gradient(165deg, rgba(10, 17, 36, 0.86) 0%, rgba(5, 9, 22, 0.92) 100%);
           color: #f8fafc;
-          border: 1px solid rgba(56, 189, 248, 0.42);
+          border: 1px solid rgba(255, 255, 255, 0.18);
           border-radius: 999px;
-          padding: 8px 13px;
+          padding: 7px 14px 7px 8px;
           font-size: 12px;
-          font-weight: 700;
+          font-weight: 650;
           cursor: pointer;
-          box-shadow: 0 14px 36px -10px rgba(2, 6, 23, 0.8);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
+          box-shadow:
+            0 16px 38px -10px rgba(2, 6, 23, 0.78),
+            0 0 0 1px rgba(56, 189, 248, 0.22),
+            inset 0 1px 0 rgba(255, 255, 255, 0.26);
+          backdrop-filter: blur(26px) saturate(190%);
+          -webkit-backdrop-filter: blur(26px) saturate(190%);
         }
         .mini:hover {
-          border-color: rgba(45, 212, 191, 0.65);
+          border-color: rgba(45, 212, 191, 0.55);
         }
         .mini-badge {
-          background: rgba(15, 118, 110, 0.34);
+          background: rgba(15, 118, 110, 0.30);
           color: #5eead4;
-          border: 1px solid rgba(45, 212, 191, 0.42);
+          border: 1px solid rgba(45, 212, 191, 0.40);
           border-radius: 999px;
-          padding: 1px 6px;
+          padding: 1px 7px;
           font-size: 10px;
-          font-weight: 800;
+          font-weight: 700;
         }
         .head {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 8px;
-          padding: 10px 12px 9px;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          padding: 11px 13px 9px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.09);
           background: radial-gradient(circle at top left, rgba(37, 99, 235, 0.24), transparent 65%);
         }
         .brand {
           display: flex;
           align-items: center;
-          gap: 7px;
+          gap: 8px;
           min-width: 0;
         }
         .logo {
-          width: 22px;
-          height: 22px;
+          width: 24px;
+          height: 24px;
           flex-shrink: 0;
-          border-radius: 6px;
-          background: linear-gradient(135deg, #2563EB, #4F46E5, #22D3EE);
+          border-radius: 8px;
+          background: linear-gradient(145deg, #2563EB 0%, #4F46E5 55%, #06B6D4 100%);
           display: inline-flex;
           align-items: center;
           justify-content: center;
           font-size: 9px;
-          font-weight: 900;
+          font-weight: 800;
           letter-spacing: -0.02em;
           color: #ffffff;
-          box-shadow: 0 0 14px rgba(37, 99, 235, 0.45);
+          box-shadow:
+            0 4px 12px -2px rgba(37, 99, 235, 0.55),
+            inset 0 1px 0.5px rgba(255, 255, 255, 0.5);
         }
         .brand-title {
-          font-size: 12px;
-          font-weight: 800;
-          letter-spacing: -0.01em;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+          font-size: 12.5px;
+          font-weight: 700;
+          letter-spacing: -0.02em;
           color: #f8fafc;
           white-space: nowrap;
           overflow: hidden;
@@ -1315,9 +1331,9 @@
           border: 1px solid rgba(255, 255, 255, 0.12);
           background: rgba(255, 255, 255, 0.07);
           color: #cbd5e1;
-          width: 22px;
-          height: 22px;
-          border-radius: 6px;
+          width: 24px;
+          height: 24px;
+          border-radius: 999px;
           font-size: 14px;
           line-height: 1;
           cursor: pointer;
@@ -1330,17 +1346,18 @@
           color: #ffffff;
         }
         .body {
-          padding: 10px 12px 11px;
+          padding: 11px 13px 12px;
           display: flex;
           flex-direction: column;
           gap: 9px;
           overflow-y: auto;
         }
         .packet-header {
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.09);
-          border-radius: 10px;
-          padding: 7px 10px;
+          background: rgba(255, 255, 255, 0.055);
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          border-radius: 13px;
+          padding: 8px 10px;
           font-size: 11.5px;
           line-height: 1.35;
           color: #cbd5e1;
@@ -1355,7 +1372,7 @@
         .empty-note {
           background: rgba(255, 255, 255, 0.04);
           border: 1px dashed rgba(255, 255, 255, 0.16);
-          border-radius: 10px;
+          border-radius: 13px;
           padding: 10px;
           font-size: 11px;
           line-height: 1.45;
@@ -1364,14 +1381,16 @@
         .cta {
           width: 100%;
           border: none;
-          border-radius: 10px;
-          padding: 9px 12px;
+          border-radius: 999px;
+          padding: 9px 14px;
           font-size: 12px;
-          font-weight: 800;
+          font-weight: 700;
           letter-spacing: -0.01em;
           color: #ffffff;
-          background: linear-gradient(135deg, #2563EB, #0F766E);
-          box-shadow: 0 8px 22px -8px rgba(15, 118, 110, 0.85);
+          background: linear-gradient(180deg, #3b82f6 0%, #2563eb 55%, #0f766e 100%);
+          box-shadow:
+            0 10px 24px -8px rgba(37, 99, 235, 0.72),
+            inset 0 1px 0 rgba(255, 255, 255, 0.34);
           cursor: pointer;
           display: inline-flex;
           align-items: center;
@@ -1379,22 +1398,22 @@
           gap: 6px;
         }
         .cta:hover:not(:disabled) {
-          background: linear-gradient(135deg, #3B82F6, #0D9488);
+          filter: brightness(1.08);
         }
         .cta:disabled {
-          opacity: 0.45;
+          opacity: 0.42;
           cursor: not-allowed;
           box-shadow: none;
         }
         .flash {
-          border-radius: 9px;
-          padding: 7px 9px;
+          border-radius: 12px;
+          padding: 7px 10px;
           font-size: 11px;
           line-height: 1.35;
           font-weight: 600;
-          background: rgba(15, 118, 110, 0.25);
+          background: rgba(15, 118, 110, 0.24);
           color: #99f6e4;
-          border: 1px solid rgba(45, 212, 191, 0.4);
+          border: 1px solid rgba(45, 212, 191, 0.36);
         }
         .flash.warn {
           background: rgba(245, 158, 11, 0.16);
@@ -1418,10 +1437,11 @@
           align-items: center;
           justify-content: space-between;
           gap: 8px;
-          background: rgba(15, 23, 42, 0.72);
-          border: 1px solid rgba(56, 189, 248, 0.24);
-          border-radius: 10px;
-          padding: 6px 8px;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid rgba(56, 189, 248, 0.26);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          border-radius: 13px;
+          padding: 7px 9px;
         }
         .resume-info {
           display: flex;
@@ -1435,9 +1455,9 @@
           font-size: 9px;
           font-weight: 800;
           letter-spacing: 0.04em;
-          padding: 2px 5px;
-          border-radius: 5px;
-          background: rgba(37, 99, 235, 0.28);
+          padding: 2px 6px;
+          border-radius: 999px;
+          background: rgba(37, 99, 235, 0.26);
           color: #93c5fd;
           border: 1px solid rgba(96, 165, 250, 0.35);
         }
@@ -1451,13 +1471,13 @@
         }
         .chip-copy {
           flex-shrink: 0;
-          border: 1px solid rgba(255, 255, 255, 0.15);
+          border: 1px solid rgba(255, 255, 255, 0.16);
           background: rgba(255, 255, 255, 0.08);
           color: #f8fafc;
-          border-radius: 7px;
-          padding: 4px 8px;
+          border-radius: 999px;
+          padding: 4px 9px;
           font-size: 10.5px;
-          font-weight: 700;
+          font-weight: 650;
           cursor: pointer;
         }
         .chip-copy:hover {
@@ -1467,7 +1487,7 @@
         .copy-btn.copied {
           background: rgba(15, 118, 110, 0.32);
           color: #5eead4;
-          border-color: rgba(45, 212, 191, 0.45);
+          border-color: rgba(45, 212, 191, 0.48);
         }
         .quick-grid {
           display: grid;
@@ -1475,13 +1495,14 @@
           gap: 7px;
         }
         .copy-btn {
-          border: 1px solid rgba(255, 255, 255, 0.13);
+          border: 1px solid rgba(255, 255, 255, 0.14);
           background: rgba(255, 255, 255, 0.06);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
           color: #e2e8f0;
-          border-radius: 9px;
+          border-radius: 12px;
           padding: 7px 8px;
           font-size: 11px;
-          font-weight: 700;
+          font-weight: 650;
           cursor: pointer;
           text-align: center;
           white-space: nowrap;
@@ -1497,9 +1518,9 @@
           cursor: not-allowed;
         }
         .qa-wrap {
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          background: rgba(255, 255, 255, 0.03);
-          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          background: rgba(255, 255, 255, 0.04);
+          border-radius: 13px;
           overflow: hidden;
         }
         .qa-toggle {
@@ -1507,9 +1528,9 @@
           border: none;
           background: transparent;
           color: #e2e8f0;
-          padding: 7px 10px;
+          padding: 8px 10px;
           font-size: 11px;
-          font-weight: 700;
+          font-weight: 650;
           cursor: pointer;
           display: flex;
           align-items: center;
@@ -1532,9 +1553,9 @@
           gap: 6px;
         }
         .qa-item {
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          background: rgba(15, 23, 42, 0.65);
-          border-radius: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.09);
+          background: rgba(11, 18, 36, 0.65);
+          border-radius: 10px;
           padding: 7px 8px;
           display: flex;
           align-items: flex-start;
@@ -1547,7 +1568,7 @@
         }
         .qa-q {
           font-size: 10.5px;
-          font-weight: 700;
+          font-weight: 650;
           color: #f1f5f9;
           line-height: 1.3;
           display: -webkit-box;
@@ -1566,9 +1587,9 @@
           overflow: hidden;
         }
         .foot {
-          padding: 7px 12px 8px;
-          border-top: 1px solid rgba(255, 255, 255, 0.08);
-          background: rgba(2, 6, 23, 0.72);
+          padding: 7px 12px 9px;
+          border-top: 1px solid rgba(255, 255, 255, 0.09);
+          background: rgba(3, 7, 18, 0.70);
           font-size: 10px;
           font-weight: 600;
           color: #94a3b8;

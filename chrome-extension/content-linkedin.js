@@ -1433,78 +1433,97 @@
 
     const styles = `
       <style>
-        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+        button { transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease, filter 150ms ease; }
+        button:active { transform: scale(0.97); }
         .pill {
-          background: rgba(6, 10, 23, 0.96);
+          background: linear-gradient(165deg, rgba(10, 17, 36, 0.84) 0%, rgba(5, 9, 22, 0.90) 100%);
           color: #f8fafc;
-          border: 1px solid rgba(56, 189, 248, 0.38);
-          border-radius: 16px;
-          box-shadow: 0 18px 45px -12px rgba(2, 6, 23, 0.75);
-          backdrop-filter: blur(12px);
-          width: 332px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          border-radius: 22px;
+          box-shadow:
+            0 24px 56px -14px rgba(2, 6, 23, 0.78),
+            0 0 0 1px rgba(56, 189, 248, 0.18),
+            inset 0 1px 0 rgba(255, 255, 255, 0.24);
+          backdrop-filter: blur(28px) saturate(190%);
+          -webkit-backdrop-filter: blur(28px) saturate(190%);
+          width: 336px;
           overflow: hidden;
         }
         .mini {
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          background: rgba(6, 10, 23, 0.96);
+          background: linear-gradient(165deg, rgba(10, 17, 36, 0.86) 0%, rgba(5, 9, 22, 0.92) 100%);
           color: #f8fafc;
-          border: 1px solid rgba(56, 189, 248, 0.42);
+          border: 1px solid rgba(255, 255, 255, 0.18);
           border-radius: 999px;
-          padding: 8px 14px;
+          padding: 7px 14px 7px 8px;
           font-size: 12px;
-          font-weight: 700;
+          font-weight: 650;
           cursor: pointer;
-          box-shadow: 0 14px 35px -10px rgba(2, 6, 23, 0.75);
+          box-shadow:
+            0 16px 38px -10px rgba(2, 6, 23, 0.76),
+            0 0 0 1px rgba(56, 189, 248, 0.22),
+            inset 0 1px 0 rgba(255, 255, 255, 0.26);
+          backdrop-filter: blur(26px) saturate(190%);
+          -webkit-backdrop-filter: blur(26px) saturate(190%);
         }
+        .mini:hover { border-color: rgba(125, 211, 252, 0.45); }
         .head {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 8px;
-          padding: 10px 12px 8px;
-          border-bottom: 1px solid rgba(255,255,255,0.08);
+          padding: 11px 13px 9px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+          background: radial-gradient(circle at top left, rgba(37, 99, 235, 0.22), transparent 65%);
         }
         .brand {
           display: flex;
           align-items: center;
-          gap: 7px;
-          font-size: 12px;
-          font-weight: 800;
-          letter-spacing: -0.01em;
+          gap: 8px;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+          font-size: 12.5px;
+          font-weight: 700;
+          letter-spacing: -0.02em;
         }
         .logo {
-          width: 22px;
-          height: 22px;
-          border-radius: 6px;
-          background: linear-gradient(135deg, #2563EB, #4F46E5, #22D3EE);
+          width: 24px;
+          height: 24px;
+          border-radius: 8px;
+          background: linear-gradient(145deg, #2563EB 0%, #4F46E5 55%, #06B6D4 100%);
+          box-shadow:
+            0 4px 12px -2px rgba(37, 99, 235, 0.55),
+            inset 0 1px 0.5px rgba(255, 255, 255, 0.5);
           display: inline-flex;
           align-items: center;
           justify-content: center;
           font-size: 9px;
-          font-weight: 900;
+          font-weight: 800;
+          letter-spacing: -0.02em;
           color: #fff;
         }
         .head-actions { display: flex; align-items: center; gap: 6px; }
         .queue-btn {
-          border: 1px solid rgba(45, 212, 191, 0.42);
-          background: rgba(15, 118, 110, 0.25);
+          border: 1px solid rgba(45, 212, 191, 0.38);
+          background: rgba(15, 118, 110, 0.24);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
           color: #99f6e4;
           border-radius: 999px;
-          padding: 2px 8px;
+          padding: 3px 9px;
           font-size: 10px;
-          font-weight: 700;
+          font-weight: 650;
           cursor: pointer;
         }
         .queue-btn:hover { background: rgba(15, 118, 110, 0.42); }
         .icon-btn {
-          border: none;
-          background: rgba(255,255,255,0.08);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.07);
           color: #cbd5e1;
-          width: 22px;
-          height: 22px;
-          border-radius: 6px;
+          width: 24px;
+          height: 24px;
+          border-radius: 999px;
           font-size: 14px;
           line-height: 1;
           cursor: pointer;
@@ -1512,11 +1531,13 @@
           align-items: center;
           justify-content: center;
         }
-        .icon-btn:hover { background: rgba(255,255,255,0.16); color: #fff; }
-        .body { padding: 10px 12px 12px; }
+        .icon-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+        .body { padding: 11px 13px 13px; }
         .title {
-          font-size: 13px;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+          font-size: 13.5px;
           font-weight: 700;
+          letter-spacing: -0.015em;
           color: #ffffff;
           white-space: nowrap;
           overflow: hidden;
@@ -1532,14 +1553,15 @@
         }
         .meta strong { color: #e2e8f0; font-weight: 600; }
         .network-pill {
-          margin-top: 7px;
+          margin-top: 8px;
           display: flex;
           flex-direction: column;
           gap: 2px;
-          border-radius: 9px;
-          padding: 6px 8px;
+          border-radius: 12px;
+          padding: 7px 9px;
           background: rgba(15, 118, 110, 0.22);
-          border: 1px solid rgba(45, 212, 191, 0.36);
+          border: 1px solid rgba(45, 212, 191, 0.34);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
           color: #5eead4;
           font-size: 10.5px;
           line-height: 1.3;
@@ -1556,10 +1578,10 @@
           margin-top: 4px;
           font-size: 11px;
           color: #94a3b8;
-          line-height: 1.4;
+          line-height: 1.42;
         }
         .actions {
-          margin-top: 10px;
+          margin-top: 11px;
           display: grid;
           grid-template-columns: 1fr 1fr;
           gap: 8px;
@@ -1569,10 +1591,10 @@
         }
         .btn {
           border: none;
-          border-radius: 10px;
-          padding: 8px 10px;
+          border-radius: 999px;
+          padding: 8px 12px;
           font-size: 11.5px;
-          font-weight: 700;
+          font-weight: 650;
           cursor: pointer;
           display: inline-flex;
           align-items: center;
@@ -1580,36 +1602,40 @@
           gap: 5px;
         }
         .btn-save {
-          background: rgba(255,255,255,0.1);
+          background: rgba(255, 255, 255, 0.08);
           color: #f8fafc;
-          border: 1px solid rgba(255,255,255,0.14);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
         }
-        .btn-save:hover { background: rgba(255,255,255,0.18); }
+        .btn-save:hover { background: rgba(255, 255, 255, 0.15); }
         .btn-saved {
-          background: rgba(15, 118, 110, 0.28);
+          background: rgba(15, 118, 110, 0.26);
           color: #5eead4;
-          border: 1px solid rgba(45, 212, 191, 0.45);
+          border: 1px solid rgba(45, 212, 191, 0.42);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
         }
         .btn-eval {
-          background: linear-gradient(135deg, #2563EB, #1D4ED8);
+          background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
           color: #ffffff;
-          box-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.85);
+          box-shadow:
+            0 8px 20px -6px rgba(37, 99, 235, 0.72),
+            inset 0 1px 0 rgba(255, 255, 255, 0.32);
         }
-        .btn-eval:hover { background: linear-gradient(135deg, #3B82F6, #2563EB); }
+        .btn-eval:hover { filter: brightness(1.08); }
         .flash {
-          margin-top: 8px;
-          border-radius: 8px;
-          padding: 6px 8px;
+          margin-top: 9px;
+          border-radius: 11px;
+          padding: 6px 9px;
           font-size: 11px;
           font-weight: 600;
-          background: rgba(15, 118, 110, 0.28);
+          background: rgba(15, 118, 110, 0.26);
           color: #99f6e4;
-          border: 1px solid rgba(45, 212, 191, 0.35);
+          border: 1px solid rgba(45, 212, 191, 0.34);
         }
         .flash.err {
-          background: rgba(190, 18, 60, 0.28);
+          background: rgba(190, 18, 60, 0.26);
           color: #fecdd3;
-          border-color: rgba(244, 63, 94, 0.4);
+          border-color: rgba(244, 63, 94, 0.42);
         }
       </style>
     `;
