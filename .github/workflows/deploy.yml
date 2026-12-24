@@ -33,6 +33,38 @@ jobs:
       - name: Install Vercel CLI
         run: npm install -g vercel@69.8.0
 
+      - name: Sync OPENROUTER_API_KEY to Vercel Production
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENROUTER_API_KEY:-}" ]; then
+            echo "OPENROUTER_API_KEY secret not set; skipping Vercel sync."
+            exit 0
+          fi
+          TEAM_QUERY=""
+          if [[ "${VERCEL_ORG_ID}" == team_* ]]; then
+            TEAM_QUERY="&teamId=${VERCEL_ORG_ID}"
+          fi
+          PAYLOAD=$(jq -n --arg value "$OPENROUTER_API_KEY" '{
+            key: "OPENROUTER_API_KEY",
+            value: $value,
+            type: "encrypted",
+            target: ["production", "preview"]
+          }')
+          HTTP_CODE=$(curl -sS -o /tmp/vercel-env.json -w "%{http_code}" \
+            -X POST "https://api.vercel.com/v10/projects/${VERCEL_PROJECT_ID}/env?upsert=true${TEAM_QUERY}" \
+            -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD")
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Vercel env upsert failed with HTTP $HTTP_CODE"
+            jq -r '.error.message // .message // "Unknown Vercel API error"' /tmp/vercel-env.json 2>/dev/null || true
+            exit 1
+          fi
+          rm -f /tmp/vercel-env.json
+          echo "Synced OPENROUTER_API_KEY to Vercel Production & Preview (HTTP $HTTP_CODE)"
+
       - name: Pull Vercel production environment
         run: vercel pull --yes --environment=production
 
