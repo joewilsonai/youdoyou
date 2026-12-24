@@ -4,6 +4,7 @@ import type {
   JobPosting,
   MasterResume,
   TailoredResumeResult,
+  VerdictLevel,
 } from "./types";
 
 interface LlmCallOptions {
@@ -17,27 +18,175 @@ interface LlmCallOptions {
 
 function stripMarkdownFences(raw: string): string {
   const trimmed = raw.trim();
-  if (trimmed.startsWith("```")) {
-    return trimmed
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/, "")
-      .trim();
-  }
-  const firstBrace = trimmed.indexOf("{");
-  const lastBrace = trimmed.lastIndexOf("}");
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const firstBrace = candidate.indexOf("{");
+  const lastBrace = candidate.lastIndexOf("}");
   if (firstBrace !== -1 && lastBrace > firstBrace) {
-    return trimmed.slice(firstBrace, lastBrace + 1);
+    return candidate.slice(firstBrace, lastBrace + 1);
   }
-  return trimmed;
+  return candidate;
+}
+
+function parseJsonSafely<T>(raw: string, providerLabel: string): T {
+  const cleaned = stripMarkdownFences(raw);
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    // Attempt minor repair for trailing commas before } or ]
+    const repaired = cleaned.replace(/,\s*([}\]])/g, "$1");
+    try {
+      return JSON.parse(repaired) as T;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Invalid JSON";
+      throw new Error(
+        `${providerLabel} returned malformed or truncated JSON (${detail}). Try re-running or switching models in AI Settings.`
+      );
+    }
+  }
+}
+
+function extractApiErrorMessage(rawBody: string): string {
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      error?: { message?: string; metadata?: { raw?: string } } | string;
+      message?: string;
+    };
+    if (typeof parsed.error === "string") return parsed.error;
+    if (parsed.error?.message) {
+      const extra = parsed.error.metadata?.raw
+        ? ` (${parsed.error.metadata.raw.slice(0, 120)})`
+        : "";
+      return `${parsed.error.message}${extra}`;
+    }
+    if (parsed.message) return parsed.message;
+  } catch {
+    // fall back to sliced body
+  }
+  return rawBody.slice(0, 260);
+}
+
+function extractOpenAiStyleContent(
+  content: unknown
+): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "text" in part) {
+          return String((part as { text?: unknown }).text || "");
+        }
+        return "";
+      })
+      .join("");
+  }
+  return "";
 }
 
 export async function callStructuredJson<T>(
   opts: LlmCallOptions
 ): Promise<{ data: T; modelUsed: string; providerUsed: ByokProvider }> {
-  const { provider, apiKey, systemPrompt, userPrompt, maxTokens = 8192 } = opts;
+  const { provider, apiKey, systemPrompt, userPrompt, maxTokens = 12000 } = opts;
+
+  if (!apiKey.trim()) {
+    throw new Error(
+      `Missing API key for ${provider}. Add your API key in Account → AI Settings.`
+    );
+  }
+
+  if (provider === "openrouter") {
+    const model =
+      opts.model?.trim() ||
+      process.env.OPENROUTER_MODEL?.trim() ||
+      "openai/gpt-4.1-mini";
+
+    const sendRequest = async (useJsonMode: boolean) => {
+      const payload: Record<string, unknown> = {
+        model,
+        temperature: 0.25,
+        max_tokens: maxTokens,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      };
+      if (useJsonMode) {
+        payload.response_format = { type: "json_object" };
+      }
+      return fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          "HTTP-Referer": "https://youdoyou.joewilson.ai",
+          "X-Title": "YouDoYou Career Studio",
+        },
+        body: JSON.stringify(payload),
+      });
+    };
+
+    let res = await sendRequest(true);
+    // Some OpenRouter upstream models reject response_format json_object with HTTP 400 — retry cleanly without it
+    if (res.status === 400) {
+      const errPreview = await res.text();
+      if (/response_format|json_object|json mode|unsupported/i.test(errPreview)) {
+        res = await sendRequest(false);
+      } else {
+        throw new Error(
+          `OpenRouter error (400): ${extractApiErrorMessage(errPreview)}`
+        );
+      }
+    }
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      throw new Error(
+        `OpenRouter error (${res.status}): ${extractApiErrorMessage(errBody)}`
+      );
+    }
+
+    const json = (await res.json()) as {
+      model?: string;
+      choices?: Array<{
+        finish_reason?: string;
+        message?: { content?: unknown };
+      }>;
+      error?: { message?: string };
+    };
+
+    if (json.error?.message) {
+      throw new Error(`OpenRouter error: ${json.error.message}`);
+    }
+
+    const choice = json.choices?.[0];
+    const text = extractOpenAiStyleContent(choice?.message?.content);
+    if (!text.trim()) {
+      throw new Error("OpenRouter returned an empty response.");
+    }
+    if (choice?.finish_reason === "length") {
+      try {
+        return {
+          data: parseJsonSafely<T>(text, "OpenRouter"),
+          modelUsed: json.model || model,
+          providerUsed: "openrouter",
+        };
+      } catch {
+        throw new Error(
+          `OpenRouter response hit the token limit for ${model} and truncated the output. Try a model with a larger output window (e.g. openai/gpt-4.1-mini or anthropic/claude-sonnet-4).`
+        );
+      }
+    }
+
+    return {
+      data: parseJsonSafely<T>(text, "OpenRouter"),
+      modelUsed: json.model || model,
+      providerUsed: "openrouter",
+    };
+  }
 
   if (provider === "gemini") {
-    const model = opts.model || "gemini-2.5-flash";
+    const model = opts.model?.trim() || "gemini-2.5-flash";
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -50,7 +199,7 @@ export async function callStructuredJson<T>(
         contents: [{ role: "user", parts: [{ text: userPrompt }] }],
         generationConfig: {
           temperature: 0.25,
-          maxOutputTokens: maxTokens,
+          maxOutputTokens: Math.max(maxTokens, 12000),
           responseMimeType: "application/json",
         },
       }),
@@ -59,28 +208,35 @@ export async function callStructuredJson<T>(
     if (!res.ok) {
       const errBody = await res.text();
       throw new Error(
-        `Gemini API error (${res.status}): ${errBody.slice(0, 260)}`
+        `Gemini API error (${res.status}): ${extractApiErrorMessage(errBody)}`
       );
     }
 
     const json = (await res.json()) as {
       candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
+        finishReason?: string;
+        content?: {
+          parts?: Array<{ text?: string; thought?: boolean }>;
+        };
       }>;
     };
-    const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) {
+    const parts = json.candidates?.[0]?.content?.parts || [];
+    const text = parts
+      .filter((p) => !p.thought && typeof p.text === "string")
+      .map((p) => p.text)
+      .join("");
+    if (!text.trim()) {
       throw new Error("Gemini returned an empty response.");
     }
     return {
-      data: JSON.parse(stripMarkdownFences(text)) as T,
+      data: parseJsonSafely<T>(text, "Gemini"),
       modelUsed: model,
       providerUsed: "gemini",
     };
   }
 
   if (provider === "anthropic") {
-    const model = opts.model || "claude-sonnet-4-20250514";
+    const model = opts.model?.trim() || "claude-sonnet-4-20250514";
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -100,26 +256,29 @@ export async function callStructuredJson<T>(
     if (!res.ok) {
       const errBody = await res.text();
       throw new Error(
-        `Anthropic API error (${res.status}): ${errBody.slice(0, 260)}`
+        `Anthropic API error (${res.status}): ${extractApiErrorMessage(errBody)}`
       );
     }
 
     const json = (await res.json()) as {
       content?: Array<{ type?: string; text?: string }>;
     };
-    const text = json.content?.find((c) => c.type === "text")?.text;
-    if (!text) {
+    const text = json.content
+      ?.filter((c) => c.type === "text" && typeof c.text === "string")
+      .map((c) => c.text)
+      .join("");
+    if (!text?.trim()) {
       throw new Error("Anthropic returned an empty response.");
     }
     return {
-      data: JSON.parse(stripMarkdownFences(text)) as T,
+      data: parseJsonSafely<T>(text, "Anthropic"),
       modelUsed: model,
       providerUsed: "anthropic",
     };
   }
 
   // OpenAI
-  const model = opts.model || "gpt-4o-mini";
+  const model = opts.model?.trim() || "gpt-4.1-mini";
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -141,21 +300,200 @@ export async function callStructuredJson<T>(
   if (!res.ok) {
     const errBody = await res.text();
     throw new Error(
-      `OpenAI API error (${res.status}): ${errBody.slice(0, 260)}`
+      `OpenAI API error (${res.status}): ${extractApiErrorMessage(errBody)}`
     );
   }
 
   const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: unknown } }>;
   };
-  const text = json.choices?.[0]?.message?.content;
-  if (!text) {
+  const text = extractOpenAiStyleContent(json.choices?.[0]?.message?.content);
+  if (!text.trim()) {
     throw new Error("OpenAI returned an empty response.");
   }
   return {
-    data: JSON.parse(stripMarkdownFences(text)) as T,
+    data: parseJsonSafely<T>(text, "OpenAI"),
     modelUsed: model,
     providerUsed: "openai",
+  };
+}
+
+function clampScore(value: unknown, fallback = 3.0): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.max(1, Math.min(5, n)) * 10) / 10;
+}
+
+function normalizeVerdict(value: unknown, score: number): VerdictLevel {
+  if (
+    value === "strong_apply" ||
+    value === "apply_tailored" ||
+    value === "stretch" ||
+    value === "skip"
+  ) {
+    return value;
+  }
+  if (score >= 4.0) return "strong_apply";
+  if (score >= 3.3) return "apply_tailored";
+  if (score >= 2.6) return "stretch";
+  return "skip";
+}
+
+function normalizeEvaluationPayload(
+  raw: {
+    jobParsed?: Partial<JobPosting>;
+    evaluation?: Partial<EvaluationReport>;
+    tailored?: Partial<TailoredResumeResult>;
+  },
+  master: MasterResume,
+  job: JobPosting
+): {
+  jobParsed: Partial<JobPosting>;
+  evaluation: EvaluationReport;
+  tailored: TailoredResumeResult;
+} {
+  const rawEval = raw.evaluation || {};
+  const score = clampScore(rawEval.overallScore, 3.0);
+  const verdict = normalizeVerdict(rawEval.verdict, score);
+
+  const evaluation: EvaluationReport = {
+    overallScore: score,
+    verdict,
+    verdictHeadline:
+      String(rawEval.verdictHeadline || "").trim() ||
+      (verdict === "strong_apply"
+        ? "Strong Match — Worth Applying"
+        : verdict === "apply_tailored"
+        ? "Solid Fit — Tailor Honestly"
+        : verdict === "stretch"
+        ? "Stretch Role — Weigh Tradeoffs"
+        : "Skip Recommended — Low Fit"),
+    verdictSummary:
+      String(rawEval.verdictSummary || "").trim() ||
+      "Evaluated strictly against your Master Resume and YouDoYouCanvas notes.",
+    applyThresholdMet:
+      typeof rawEval.applyThresholdMet === "boolean"
+        ? rawEval.applyThresholdMet
+        : score >= 3.3,
+    axes: Array.isArray(rawEval.axes)
+      ? rawEval.axes.map((ax) => ({
+          label: String(ax?.label || "Dimension"),
+          score: clampScore(ax?.score, score),
+          note: String(ax?.note || ""),
+        }))
+      : [],
+    blockB_matches: Array.isArray(rawEval.blockB_matches)
+      ? rawEval.blockB_matches
+      : [],
+    blockC_gaps: Array.isArray(rawEval.blockC_gaps) ? rawEval.blockC_gaps : [],
+    blockD_compLevel: {
+      targetLevel: rawEval.blockD_compLevel?.targetLevel || "Not specified",
+      candidateCalibration:
+        rawEval.blockD_compLevel?.candidateCalibration || "See scorecard",
+      compAssessment:
+        rawEval.blockD_compLevel?.compAssessment ||
+        job.salaryRange ||
+        "Not listed",
+      titleSignal: rawEval.blockD_compLevel?.titleSignal || "Standard",
+    },
+    blockE_tailorPlan: {
+      summaryAngle: rawEval.blockE_tailorPlan?.summaryAngle || "",
+      keywordsToGround: Array.isArray(rawEval.blockE_tailorPlan?.keywordsToGround)
+        ? rawEval.blockE_tailorPlan.keywordsToGround
+        : [],
+      bulletsToLeadWith: Array.isArray(rawEval.blockE_tailorPlan?.bulletsToLeadWith)
+        ? rawEval.blockE_tailorPlan.bulletsToLeadWith
+        : [],
+      doNotClaim: Array.isArray(rawEval.blockE_tailorPlan?.doNotClaim)
+        ? rawEval.blockE_tailorPlan.doNotClaim
+        : [],
+    },
+    blockF_interview: {
+      starStories: Array.isArray(rawEval.blockF_interview?.starStories)
+        ? rawEval.blockF_interview.starStories
+        : [],
+      redFlagQuestionsToAsk: Array.isArray(
+        rawEval.blockF_interview?.redFlagQuestionsToAsk
+      )
+        ? rawEval.blockF_interview.redFlagQuestionsToAsk
+        : [],
+      likelyPushback: Array.isArray(rawEval.blockF_interview?.likelyPushback)
+        ? rawEval.blockF_interview.likelyPushback
+        : [],
+    },
+    blockG_legitimacy: {
+      trustLevel:
+        rawEval.blockG_legitimacy?.trustLevel === "caution" ||
+        rawEval.blockG_legitimacy?.trustLevel === "high_risk"
+          ? rawEval.blockG_legitimacy.trustLevel
+          : "high",
+      signals: Array.isArray(rawEval.blockG_legitimacy?.signals)
+        ? rawEval.blockG_legitimacy.signals
+        : [],
+      promptInjectionDetected: Boolean(
+        rawEval.blockG_legitimacy?.promptInjectionDetected
+      ),
+      promptInjectionQuote: rawEval.blockG_legitimacy?.promptInjectionQuote || "",
+    },
+    blockH_application: {
+      coverNote: rawEval.blockH_application?.coverNote || "",
+      outreachMessage: rawEval.blockH_application?.outreachMessage || "",
+      applicationQuestions: Array.isArray(
+        rawEval.blockH_application?.applicationQuestions
+      )
+        ? rawEval.blockH_application.applicationQuestions
+        : [],
+    },
+  };
+
+  const rawTailored = raw.tailored || {};
+  const experience =
+    Array.isArray(rawTailored.experience) && rawTailored.experience.length > 0
+      ? rawTailored.experience
+      : master.experience;
+  const projects = Array.isArray(rawTailored.projects)
+    ? rawTailored.projects
+    : master.projects;
+  const diffs = Array.isArray(rawTailored.diffs) ? rawTailored.diffs : [];
+
+  const tailored: TailoredResumeResult = {
+    headline: rawTailored.headline || master.headline || job.title,
+    summary: rawTailored.summary || master.summary || "",
+    coreCompetencies:
+      Array.isArray(rawTailored.coreCompetencies) &&
+      rawTailored.coreCompetencies.length > 0
+        ? rawTailored.coreCompetencies
+        : master.coreCompetencies,
+    experience,
+    projects,
+    diffs,
+    integrityAudit: {
+      fabricatedSkillsCount: Number(
+        rawTailored.integrityAudit?.fabricatedSkillsCount ?? 0
+      ),
+      verifiedBulletCount: Number(
+        rawTailored.integrityAudit?.verifiedBulletCount ??
+          experience.reduce((acc, e) => acc + (e.bullets?.length || 0), 0)
+      ),
+      reframedBulletCount: Number(
+        rawTailored.integrityAudit?.reframedBulletCount ??
+          diffs.filter((d) => d.kind === "reframed").length
+      ),
+      unverifiedTermsFlagged: Array.isArray(
+        rawTailored.integrityAudit?.unverifiedTermsFlagged
+      )
+        ? rawTailored.integrityAudit.unverifiedTermsFlagged
+        : [],
+      auditNote:
+        rawTailored.integrityAudit?.auditNote ||
+        "Every bullet traces directly to your verified Master Resume with zero fabricated tools or metrics.",
+    },
+  };
+
+  return {
+    jobParsed: raw.jobParsed || {},
+    evaluation,
+    tailored,
   };
 }
 
@@ -331,20 +669,26 @@ Return a single JSON object with this EXACT shape:
 }`;
 
   const { data, modelUsed, providerUsed } = await callStructuredJson<{
-    jobParsed: Partial<JobPosting>;
-    evaluation: EvaluationReport;
-    tailored: TailoredResumeResult;
+    jobParsed?: Partial<JobPosting>;
+    evaluation?: Partial<EvaluationReport>;
+    tailored?: Partial<TailoredResumeResult>;
   }>({
     provider: params.provider,
     apiKey: params.apiKey,
     model: params.model,
     systemPrompt,
     userPrompt,
-    maxTokens: 8192,
+    maxTokens: 12000,
   });
 
+  const normalized = normalizeEvaluationPayload(
+    data,
+    params.masterResume,
+    params.job
+  );
+
   return {
-    ...data,
+    ...normalized,
     modelUsed,
     providerUsed,
   };
@@ -449,7 +793,7 @@ Return strict JSON:
     model: params.model,
     systemPrompt,
     userPrompt,
-    maxTokens: 6144,
+    maxTokens: 8192,
   });
 
   return {

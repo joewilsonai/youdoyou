@@ -35,6 +35,7 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type {
   ApplicationWorkspace,
+  ByokProvider,
   CvTemplateId,
   EvaluationReport,
   JobPosting,
@@ -142,7 +143,7 @@ export function YouDoYouStudio() {
   const [template, setTemplate] = useState<CvTemplateId>("modern");
   const [aiSettings, setAiSettings] = useState<StoredAiSettings>({
     mode: "free_hosted",
-    provider: "anthropic",
+    provider: "openrouter",
     apiKey: "",
     model: "",
   });
@@ -169,6 +170,7 @@ export function YouDoYouStudio() {
   } | null>(null);
   const [quota, setQuota] = useState<{
     hostedKeyAvailable: boolean;
+    hostedProvider?: ByokProvider | null;
     ipRemaining: number;
     ipLimit: number;
     globalRemaining: number;
@@ -196,7 +198,7 @@ export function YouDoYouStudio() {
     setToast({ kind, text });
     setTimeout(() => {
       setToast((prev) => (prev?.text === text ? null : prev));
-    }, 4500);
+    }, kind === "error" ? 9000 : 4500);
   }, []);
 
   const refreshQuota = useCallback(async () => {
@@ -206,6 +208,7 @@ export function YouDoYouStudio() {
         setQuota(
           (await res.json()) as {
             hostedKeyAvailable: boolean;
+            hostedProvider?: ByokProvider | null;
             ipRemaining: number;
             ipLimit: number;
             globalRemaining: number;
@@ -706,7 +709,8 @@ export function YouDoYouStudio() {
         }),
       });
 
-      const json = (await res.json()) as {
+      const rawBody = await res.text();
+      let json: {
         jobParsed?: Partial<JobPosting>;
         evaluation?: EvaluationReport;
         tailored?: TailoredResumeResult;
@@ -714,15 +718,24 @@ export function YouDoYouStudio() {
         providerUsed?: string;
         quota?: typeof quota;
         error?: string;
-      };
+      } = {};
+      try {
+        json = JSON.parse(rawBody) as typeof json;
+      } catch {
+        throw new Error(
+          res.status === 504
+            ? "Evaluation timed out on the server (504). Try switching to a faster model like openai/gpt-4.1-mini in Account → AI Settings."
+            : `Evaluation failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
+        );
+      }
       if (json.quota) setQuota(json.quota);
 
       if (!res.ok || !json.evaluation || !json.tailored) {
-        if (res.status === 429) {
+        if (res.status === 429 || res.status === 503) {
           setAccountInitialTab("ai");
           setAccountModalOpen(true);
         }
-        throw new Error(json.error || "Evaluation failed.");
+        throw new Error(json.error || `Evaluation failed (HTTP ${res.status}).`);
       }
 
       const mergedJob: JobPosting = {
@@ -751,8 +764,8 @@ export function YouDoYouStudio() {
         notes: "",
         updatedAt: new Date().toISOString(),
         aiMeta: {
-          provider: json.providerUsed || "gemini",
-          model: json.modelUsed || "gemini-2.5-flash",
+          provider: json.providerUsed || "openrouter",
+          model: json.modelUsed || "openai/gpt-4.1-mini",
           mode: useByok ? "byok" : "free_hosted",
         },
       };
@@ -782,7 +795,9 @@ export function YouDoYouStudio() {
     [linkedInQueue]
   );
 
-  const handleEvaluateSavedLinkedInJob = async (saved: SavedLinkedInJob) => {
+  const handleEvaluateSavedLinkedInJob = async (
+    saved: SavedLinkedInJob
+  ): Promise<boolean> => {
     const workspaceId = await handleEvaluateJob({
       id: saved.id,
       title: saved.title,
@@ -816,7 +831,9 @@ export function YouDoYouStudio() {
       if (highlightedLinkedInId === saved.id) {
         setHighlightedLinkedInId(null);
       }
+      return true;
     }
+    return false;
   };
 
   const handleRemoveSavedLinkedInJob = (id: string) => {
@@ -1083,6 +1100,7 @@ export function YouDoYouStudio() {
       />
 
       <AccountPrivacyModal
+        key={`${accountModalOpen ? "open" : "closed"}-${accountInitialTab}`}
         open={accountModalOpen}
         initialTab={accountInitialTab}
         user={user}
@@ -1100,15 +1118,18 @@ export function YouDoYouStudio() {
 
       {/* Toast */}
       {toast && (
-        <div
-          className={`modal-enter fixed left-5 bottom-5 z-50 max-w-md rounded-xl border px-4 py-3 text-xs font-semibold shadow-2xl ${
+        <button
+          type="button"
+          onClick={() => setToast(null)}
+          title="Click to dismiss"
+          className={`modal-enter fixed left-5 bottom-5 z-50 max-w-md rounded-xl border px-4 py-3 text-left text-xs font-semibold shadow-2xl ${
             toast.kind === "ok"
               ? "border-teal-400/40 bg-[#050816] text-teal-200"
               : "border-rose-400/40 bg-rose-950 text-rose-100"
           }`}
         >
           {toast.text}
-        </div>
+        </button>
       )}
 
       {/* ONE Single Slim Obsidian Header */}

@@ -64,7 +64,7 @@ export function saveWorkspaces(items: ApplicationWorkspace[]): void {
 export function loadAiSettings(): StoredAiSettings {
   const defaults: StoredAiSettings = {
     mode: "free_hosted",
-    provider: "anthropic",
+    provider: "openrouter",
     apiKey: "",
     model: "",
   };

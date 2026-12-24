@@ -4,6 +4,7 @@ import {
   consumeFreeQuota,
   extractClientIp,
   getFreeQuotaStatus,
+  resolveHostedAiConfig,
 } from "@/lib/rate-limit";
 import type { ByokProvider, MasterResume } from "@/lib/types";
 
@@ -39,18 +40,18 @@ export async function POST(request: Request) {
     const byokKey = request.headers.get("x-byok-key")?.trim() || "";
     const useByok = body.mode === "byok" || Boolean(byokKey);
 
-    let provider: ByokProvider = "gemini";
+    let provider: ByokProvider = "openrouter";
     let apiKey = "";
     let model = body.model?.trim() || undefined;
 
     if (useByok) {
       if (!byokKey) {
         return NextResponse.json(
-          { error: "Add your API key in Settings to run in Bring Your Own Key mode." },
+          { error: "Add your API key in Account → AI Settings to run in Bring Your Own Key mode." },
           { status: 400 }
         );
       }
-      provider = body.provider || "anthropic";
+      provider = body.provider || "openrouter";
       apiKey = byokKey;
     } else {
       const check = consumeFreeQuota(ip);
@@ -60,9 +61,16 @@ export async function POST(request: Request) {
           { status: 429 }
         );
       }
-      provider = "gemini";
-      apiKey = process.env.GEMINI_API_KEY || "";
-      model = "gemini-2.5-flash";
+      const hosted = resolveHostedAiConfig();
+      if (!hosted) {
+        return NextResponse.json(
+          { error: "No hosted AI key configured on this server. Add your OpenRouter key in Account → AI Settings." },
+          { status: 503 }
+        );
+      }
+      provider = hosted.provider;
+      apiKey = hosted.apiKey;
+      model = hosted.model;
     }
 
     const result = await buildMasterResumeWithAi({

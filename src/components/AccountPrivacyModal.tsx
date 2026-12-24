@@ -30,6 +30,7 @@ interface AccountPrivacyModalProps {
   settings: StoredAiSettings;
   quota: {
     hostedKeyAvailable: boolean;
+    hostedProvider?: ByokProvider | null;
     ipRemaining: number;
     ipLimit: number;
     globalRemaining: number;
@@ -364,7 +365,11 @@ export function AccountPrivacyModal({
                   </div>
                   <div className="mt-1 text-[11px] text-slate-600">
                     {quota?.hostedKeyAvailable
-                      ? `${quota.ipRemaining}/${quota.ipLimit} live runs left today (Gemini)`
+                      ? `${quota.ipRemaining}/${quota.ipLimit} live runs left today (${
+                          quota.hostedProvider === "openrouter"
+                            ? "OpenRouter"
+                            : "Gemini"
+                        })`
                       : "Server free tier paused — use BYOK"}
                   </div>
                 </button>
@@ -385,7 +390,7 @@ export function AccountPrivacyModal({
                     Bring Your Own Key
                   </div>
                   <div className="mt-1 text-[11px] text-slate-600">
-                    Unlimited runs · Anthropic, OpenAI, or Gemini
+                    Unlimited runs · OpenRouter, Anthropic, OpenAI, or Gemini
                   </div>
                 </button>
               </div>
@@ -396,25 +401,34 @@ export function AccountPrivacyModal({
                     <label className="text-xs font-semibold text-slate-800">
                       Provider
                     </label>
-                    <div className="mt-1.5 grid grid-cols-3 gap-2">
-                      {(["anthropic", "openai", "gemini"] as ByokProvider[]).map(
-                        (p) => (
-                          <button
-                            key={p}
-                            type="button"
-                            onClick={() =>
-                              onChangeSettings({ ...settings, provider: p })
-                            }
-                            className={`rounded-lg border py-1.5 text-xs font-semibold capitalize ${
-                              settings.provider === p
-                                ? "border-slate-900 bg-slate-900 text-white"
-                                : "border-slate-200 bg-white text-slate-700"
-                            }`}
-                          >
-                            {p}
-                          </button>
-                        )
-                      )}
+                    <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {(
+                        [
+                          { id: "openrouter", label: "OpenRouter" },
+                          { id: "anthropic", label: "Anthropic" },
+                          { id: "openai", label: "OpenAI" },
+                          { id: "gemini", label: "Gemini" },
+                        ] as Array<{ id: ByokProvider; label: string }>
+                      ).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            onChangeSettings({
+                              ...settings,
+                              provider: p.id,
+                              model: "",
+                            })
+                          }
+                          className={`rounded-lg border py-1.5 text-xs font-semibold ${
+                            settings.provider === p.id
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
@@ -432,7 +446,9 @@ export function AccountPrivacyModal({
                         })
                       }
                       placeholder={
-                        settings.provider === "anthropic"
+                        settings.provider === "openrouter"
+                          ? "sk-or-v1-..."
+                          : settings.provider === "anthropic"
                           ? "sk-ant-..."
                           : settings.provider === "openai"
                           ? "sk-..."
@@ -444,7 +460,7 @@ export function AccountPrivacyModal({
 
                   <div>
                     <label className="text-xs font-semibold text-slate-800">
-                      Optional Model Override
+                      Model {settings.provider === "openrouter" ? "(OpenRouter slug)" : "(optional override)"}
                     </label>
                     <input
                       type="text"
@@ -453,14 +469,49 @@ export function AccountPrivacyModal({
                         onChangeSettings({ ...settings, model: e.target.value })
                       }
                       placeholder={
-                        settings.provider === "anthropic"
+                        settings.provider === "openrouter"
+                          ? "Default: openai/gpt-4.1-mini"
+                          : settings.provider === "anthropic"
                           ? "Default: claude-sonnet-4-20250514"
                           : settings.provider === "openai"
-                          ? "Default: gpt-4o-mini"
+                          ? "Default: gpt-4.1-mini"
                           : "Default: gemini-2.5-flash"
                       }
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
                     />
+                    {settings.provider === "openrouter" && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {[
+                          { id: "openai/gpt-4.1-mini", label: "GPT-4.1 Mini" },
+                          { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
+                          { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+                          { id: "deepseek/deepseek-chat-v3-0324", label: "DeepSeek V3" },
+                          { id: "openrouter/auto", label: "Auto" },
+                        ].map((preset) => {
+                          const active =
+                            (settings.model || "openai/gpt-4.1-mini") === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() =>
+                                onChangeSettings({
+                                  ...settings,
+                                  model: preset.id,
+                                })
+                              }
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                                active
+                                  ? "bg-[#1D4ED8] text-white"
+                                  : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

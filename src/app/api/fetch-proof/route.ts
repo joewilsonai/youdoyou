@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { callStructuredJson } from "@/lib/ai-engine";
-import { extractClientIp, getFreeQuotaStatus } from "@/lib/rate-limit";
+import {
+  extractClientIp,
+  getFreeQuotaStatus,
+  resolveHostedAiConfig,
+} from "@/lib/rate-limit";
 import type { ByokProvider } from "@/lib/types";
 
 export const maxDuration = 30;
@@ -161,21 +165,21 @@ export async function POST(request: Request) {
     const url = validatePublicUrl(body.url);
     const fetched = await fetchUrlSource(url);
 
-    // Optional AI optimization (uses BYOK key if supplied, or hosted Gemini Flash without consuming a heavy job-eval run if available)
+    // Optional AI optimization (uses BYOK key if supplied, or hosted OpenRouter/Gemini key if available)
     const byokKey = request.headers.get("x-byok-key")?.trim() || "";
-    const serverKey = process.env.GEMINI_API_KEY || "";
+    const hosted = resolveHostedAiConfig();
     const ip = extractClientIp(request.headers);
     const quota = getFreeQuotaStatus(ip);
 
     const canUseAi =
-      Boolean(byokKey) || (Boolean(serverKey) && quota.globalRemaining > 0);
+      Boolean(byokKey) || (Boolean(hosted) && quota.globalRemaining > 0);
 
     if (canUseAi) {
       try {
         const provider: ByokProvider = byokKey
-          ? body.provider || "anthropic"
-          : "gemini";
-        const apiKey = byokKey || serverKey;
+          ? body.provider || "openrouter"
+          : hosted!.provider;
+        const apiKey = byokKey || hosted!.apiKey;
         const { data } = await callStructuredJson<{
           title: string;
           summary: string;
@@ -184,7 +188,7 @@ export async function POST(request: Request) {
         }>({
           provider,
           apiKey,
-          model: byokKey ? body.model || undefined : "gemini-2.5-flash",
+          model: byokKey ? body.model || undefined : hosted!.model,
           maxTokens: 900,
           systemPrompt: `You summarize a candidate's real link (GitHub repo, project, article, talk, portfolio) into a tight, recruiter-ready proof card for YouDoYouCanvas.
 STRICT RULES:

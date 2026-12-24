@@ -1,3 +1,5 @@
+import type { ByokProvider } from "./types";
+
 interface RateBucket {
   day: string;
   count: number;
@@ -8,6 +10,33 @@ let globalBucket: RateBucket = { day: "", count: 0 };
 
 const MAX_FREE_PER_IP_PER_DAY = Number(process.env.FREE_RUNS_PER_IP_DAY || 3);
 const MAX_GLOBAL_PER_DAY = Number(process.env.FREE_RUNS_GLOBAL_DAY || 180);
+
+export const DEFAULT_OPENROUTER_MODEL =
+  process.env.OPENROUTER_MODEL?.trim() || "openai/gpt-4.1-mini";
+
+export function resolveHostedAiConfig(): {
+  provider: ByokProvider;
+  apiKey: string;
+  model: string;
+} | null {
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (openRouterKey) {
+    return {
+      provider: "openrouter",
+      apiKey: openRouterKey,
+      model: DEFAULT_OPENROUTER_MODEL,
+    };
+  }
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    return {
+      provider: "gemini",
+      apiKey: geminiKey,
+      model: "gemini-2.5-flash",
+    };
+  }
+  return null;
+}
 
 function currentUtcDay(): string {
   return new Date().toISOString().slice(0, 10);
@@ -24,6 +53,7 @@ export function extractClientIp(headers: Headers): string {
 
 export function getFreeQuotaStatus(ip: string): {
   hostedKeyAvailable: boolean;
+  hostedProvider: ByokProvider | null;
   ipLimit: number;
   ipUsed: number;
   ipRemaining: number;
@@ -33,7 +63,8 @@ export function getFreeQuotaStatus(ip: string): {
   allowed: boolean;
 } {
   const today = currentUtcDay();
-  const hostedKeyAvailable = Boolean(process.env.GEMINI_API_KEY);
+  const hosted = resolveHostedAiConfig();
+  const hostedKeyAvailable = Boolean(hosted);
 
   if (globalBucket.day !== today) {
     globalBucket = { day: today, count: 0 };
@@ -47,6 +78,7 @@ export function getFreeQuotaStatus(ip: string): {
 
   return {
     hostedKeyAvailable,
+    hostedProvider: hosted?.provider || null,
     ipLimit: MAX_FREE_PER_IP_PER_DAY,
     ipUsed,
     ipRemaining,
@@ -67,7 +99,7 @@ export function consumeFreeQuota(ip: string): {
     return {
       ok: false,
       reason:
-        "Hosted free quota is not enabled on this server. Add your own Anthropic, OpenAI, or Gemini API key in Settings (kept in your browser, never stored).",
+        "Hosted free quota is not enabled on this server. Add your own OpenRouter, Anthropic, OpenAI, or Gemini API key in Account → AI Settings (kept strictly in your browser).",
       status,
     };
   }
@@ -75,14 +107,14 @@ export function consumeFreeQuota(ip: string): {
     return {
       ok: false,
       reason:
-        "Today's shared community free-run budget is full. Use Instant Demo mode or paste your own API key in Settings for unlimited runs.",
+        "Today's shared community free-run budget is full. Paste your own OpenRouter, Anthropic, OpenAI, or Gemini API key in Account → AI Settings for unlimited runs.",
       status,
     };
   }
   if (status.ipRemaining <= 0) {
     return {
       ok: false,
-      reason: `You have used all ${status.ipLimit} free hosted runs for today. Paste your own Anthropic, OpenAI, or Gemini API key in Settings (never stored on our server) for unlimited evaluations.`,
+      reason: `You have used all ${status.ipLimit} free hosted runs for today. Paste your own OpenRouter, Anthropic, OpenAI, or Gemini API key in Account → AI Settings for unlimited evaluations.`,
       status,
     };
   }

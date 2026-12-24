@@ -29,7 +29,7 @@ interface LinkedInImportModalProps {
   isEvaluating: boolean;
   onClose: () => void;
   onSyncExtension: () => void;
-  onEvaluateSavedJob: (job: SavedLinkedInJob) => Promise<void>;
+  onEvaluateSavedJob: (job: SavedLinkedInJob) => Promise<boolean>;
   onRemoveSavedJob: (id: string) => void;
   onClearEvaluated: () => void;
   onImportJsonJobs: (jobs: SavedLinkedInJob[]) => number;
@@ -65,9 +65,10 @@ export function LinkedInImportModal({
 
   const handleEvaluate = async (job: SavedLinkedInJob) => {
     setEvaluatingId(job.id);
+    setImportFeedback(null);
     try {
-      await onEvaluateSavedJob(job);
-      onClose();
+      const ok = await onEvaluateSavedJob(job);
+      if (ok) onClose();
     } finally {
       setEvaluatingId(null);
     }

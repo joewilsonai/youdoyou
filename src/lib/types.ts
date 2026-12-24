@@ -9,7 +9,7 @@ export type TrackerStatus =
   | "offer";
 
 export type AiMode = "demo" | "free_hosted" | "byok";
-export type ByokProvider = "anthropic" | "openai" | "gemini";
+export type ByokProvider = "openrouter" | "anthropic" | "openai" | "gemini";
 
 export interface AiRequestConfig {
   mode: AiMode;
