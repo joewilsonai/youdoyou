@@ -26,9 +26,9 @@
 - **Welcome Gate, Blank-Slate Signed-In Start vs. Demo Mode** (`src/components/WelcomeGate.tsx`, `src/components/OnboardingWizard.tsx`):
   - **Signed-In Google Users:** Start 100% blank (zero Maya Chen sample resume, zero sample jobs) and go straight into the 3-step **Onboarding Wizard** with multi-file in-memory PDF/DOCX/TXT/MD resume parsing (`/api/parse-resume`).
   - **Interactive Demo Mode:** Clearly separated demo sandbox preloaded with Maya Chen + 3 realistic sample jobs (`4.6 Strong Apply`, `3.6 Tailor`, `2.1 Skip` with prompt-injection catch).
-- **Floating Screen-Aware Voice Nebula** (`src/components/NebulaVoiceInterview.tsx`, `src/app/api/live-session/route.ts`):
+- **Floating Screen-Aware Real-Talk Liz Voice Coach** (`src/components/NebulaVoiceInterview.tsx`, `src/app/api/live-session/route.ts`):
   - Uses Gemini Live `v1beta` Live Interactions API (`model: "gemini-live-1"`, `store: false`, `thinking_level: "minimal"`, `speech_config: [{ voice: "Fola", language: "en-US" }]`) with interaction-scoped ephemeral `auth_tokens/...` and browser `InteractionWebRTCTransport` (`@google/genai`).
-  - Floats non-blockingly at bottom-right (minimizable to a living orb) so the user's canvas/resume stays visible and editable while receiving live screen context (`activeScreenLabel` + `activeScreenContext`).
+  - Blunt, warm, fact-driven, anti-BS veteran-recruiter voice persona (original AI coach — never impersonates any real person). Floats non-blockingly at bottom-right (minimizable to a living orb) so the user's canvas/resume stays visible and editable while receiving live screen context (`activeScreenLabel` + `activeScreenContext`).
 - **Strong Privacy & 1-Click Delete Center** (`src/components/AccountPrivacyModal.tsx`, `/api/vault`, `/api/account/delete`):
   - Export JSON backup, Wipe All Career Data (`DELETE /api/vault`), or Delete Account Permanently (`POST /api/account/delete`).
   - `/api/account/delete` purges all `youdoyou_*` rows first and only removes the underlying Supabase Auth user if no unrelated profile row exists in `public.profiles`.

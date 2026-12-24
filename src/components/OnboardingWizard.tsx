@@ -180,7 +180,7 @@ export function OnboardingWizard({
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-400">
                     Drop your resume once. We convert it into a collision-free YouDoYouCanvas AND keep your{" "}
-                    <code className="text-slate-200">cv.md</code> synced. Pin links or pull up Voice Nebula anytime.
+                    <code className="text-slate-200">cv.md</code> synced. Pin links or pull up Real-Talk Liz anytime.
                   </p>
                 </div>
 
@@ -301,7 +301,7 @@ export function OnboardingWizard({
                 </div>
               )}
 
-              {/* Paste toggle + Voice Nebula shortcut */}
+              {/* Paste toggle + Real-Talk Liz shortcut */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <button
                   type="button"
@@ -319,7 +319,7 @@ export function OnboardingWizard({
                   className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/12 px-3 py-1 font-semibold text-cyan-200 hover:bg-cyan-500/20"
                 >
                   <Mic className="h-3.5 w-3.5" />
-                  Prefer talking? Use Voice Nebula
+                  Prefer talking? Ask Real-Talk Liz
                 </button>
               </div>
 
@@ -410,7 +410,7 @@ export function OnboardingWizard({
                   <code className="rounded bg-white/10 px-1.5 py-0.5 text-cyan-200">
                     cv.md
                   </code>{" "}
-                  and your interactive YouDoYouCanvas. Pin wins, paste GitHub/project links, or pull up Voice Nebula anytime—no fake sample jobs in your queue.
+                  and your interactive YouDoYouCanvas. Pin wins, paste GitHub/project links, or pull up Real-Talk Liz anytime—no fake sample jobs in your queue.
                 </p>
               </div>
 

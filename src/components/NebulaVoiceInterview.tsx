@@ -495,7 +495,7 @@ export function NebulaVoiceInterview({
           content: [
             {
               type: "text",
-              text: `Greet me warmly in two short sentences referencing that we're currently looking at ${activeScreenLabel}, and ask how you can help or ask your first sharp Impact Interview question.`,
+              text: `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}, and ask how you can help or kick off with one sharp, practical question.`,
             },
           ],
           mode: "immediate",
@@ -623,7 +623,7 @@ export function NebulaVoiceInterview({
       .filter((tr) => tr.text.trim().length > 0)
       .map(
         (tr) =>
-          `${tr.source === "user" ? "Candidate" : "Strategist"}: ${tr.text.trim()}`
+          `${tr.source === "user" ? "Candidate" : "Real-Talk Liz"}: ${tr.text.trim()}`
       )
       .join("\n");
     await cleanupSession();
@@ -644,7 +644,7 @@ export function NebulaVoiceInterview({
           <canvas ref={canvasRef} className="h-full w-full" />
         </div>
         <div className="text-xs">
-          <div className="font-display font-bold text-white">Voice Nebula</div>
+          <div className="font-display font-bold text-white">Real-Talk Liz</div>
           <div className="text-[10px] text-cyan-300">
             {status === "connected" ? `Live ${mins}:${secs}` : "Ready"}
           </div>
@@ -667,7 +667,7 @@ export function NebulaVoiceInterview({
           type="button"
           onClick={() => setMinimized(false)}
           className="rounded-full border border-white/15 bg-white/8 p-2 text-slate-200 hover:bg-white/15"
-          title="Expand Nebula panel"
+          title="Expand Real-Talk Liz panel"
         >
           <Maximize2 className="h-3.5 w-3.5" />
         </button>
@@ -678,7 +678,7 @@ export function NebulaVoiceInterview({
   // Non-blocking floating glass companion panel anchored bottom-right
   return (
     <aside
-      aria-label="Voice Nebula live companion"
+      aria-label="Real-Talk Liz live voice coach"
       className="modal-enter fixed right-4 bottom-4 z-40 flex max-h-[82vh] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#050816]/94 text-slate-100 shadow-[0_24px_70px_-12px_rgba(5,8,22,0.85)] backdrop-blur-xl sm:right-5 sm:bottom-5"
     >
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
@@ -689,7 +689,7 @@ export function NebulaVoiceInterview({
           <span className="nebula-dot h-2.5 w-2.5 rounded-full" />
           <div>
             <div className="font-display text-xs font-bold text-white">
-              Voice Nebula Companion
+              Real-Talk Liz
             </div>
             <div className="flex items-center gap-1 text-[10px] text-cyan-300/90">
               <Eye className="h-3 w-3" />
@@ -719,27 +719,27 @@ export function NebulaVoiceInterview({
               onClose();
             }}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-            title="Close Voice Nebula"
+            title="Close Real-Talk Liz"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Volumetric Nebula Orb Stage (screen stays visible behind & beside!) */}
+      {/* Volumetric Voice Orb Stage (screen stays visible behind & beside!) */}
       <div className="relative flex flex-col items-center bg-[radial-gradient(circle_at_center,rgba(29,78,216,0.22)_0%,rgba(5,8,22,0.96)_72%)] px-4 pt-3 pb-4">
         <div className="text-[11px] font-medium text-slate-300">
-          {status === "idle" && "Pull me up anytime while viewing your resume or jobs"}
+          {status === "idle" && "Straight talk on your resume, knockouts, or jobs"}
           {status === "connecting" && (
             <span className="inline-flex items-center gap-1.5 text-cyan-300">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Connecting Gemini Live WebRTC...
+              Connecting to Real-Talk Liz...
             </span>
           )}
           {status === "connected" && speakerState === "ai_speaking" && (
             <span className="inline-flex items-center gap-1.5 text-cyan-300">
               <Volume2 className="h-3 w-3" />
-              Strategist speaking
+              Liz speaking
             </span>
           )}
           {status === "connected" && speakerState === "user_speaking" && (
@@ -761,7 +761,7 @@ export function NebulaVoiceInterview({
           <canvas
             ref={canvasRef}
             className="h-full w-full"
-            aria-label="Audio-reactive AI Nebula"
+            aria-label="Audio-reactive Real-Talk Liz voice orb"
           />
         </div>
 
@@ -783,12 +783,12 @@ export function NebulaVoiceInterview({
               {status === "connecting" ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Awakening...
+                  Connecting...
                 </>
               ) : (
                 <>
                   <Mic className="h-3.5 w-3.5" />
-                  {status === "error" ? "Retry Voice" : "Start Live Voice"}
+                  {status === "error" ? "Retry Voice" : "Talk to Liz"}
                 </>
               )}
             </button>
@@ -841,7 +841,7 @@ export function NebulaVoiceInterview({
         {transcripts.length === 0 ? (
           <p className="text-center text-slate-400">
             Your resume &amp; screen stay visible right beside me. Click{" "}
-            <strong className="text-slate-200">Start Live Voice</strong> to talk through wins, tighten bullets, or prep an interview.
+            <strong className="text-slate-200">Talk to Liz</strong> for zero-BS coaching on wins, bullets, knockouts, or interview prep.
           </p>
         ) : (
           transcripts.map((entry) => (
@@ -854,7 +854,7 @@ export function NebulaVoiceInterview({
               }`}
             >
               <span className="mr-1.5 font-bold text-slate-400">
-                {entry.source === "user" ? "You:" : "Nebula:"}
+                {entry.source === "user" ? "You:" : "Liz:"}
               </span>
               {entry.text}
             </div>

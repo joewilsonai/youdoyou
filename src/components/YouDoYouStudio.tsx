@@ -944,7 +944,7 @@ export function YouDoYouStudio() {
 
     const draftCard: Partial<BrainDumpCard> = {
       tag: "win",
-      title: "Voice Nebula Notes",
+      title: "Real-Talk Liz Notes",
       text: transcript.trim(),
     };
     const slot = findNonOverlappingSlot(boardCards, draftCard, 2);
@@ -952,7 +952,7 @@ export function YouDoYouStudio() {
     const voiceCard: BrainDumpCard = {
       id: `voice-${Date.now()}`,
       tag: "win",
-      title: "Voice Nebula Notes",
+      title: "Real-Talk Liz Notes",
       text: transcript.trim(),
       x: slot.x,
       y: slot.y,
@@ -968,7 +968,7 @@ export function YouDoYouStudio() {
     setRoom("board");
     showToast(
       "ok",
-      "Pinned your Voice Nebula notes onto YouDoYouCanvas—live on every job evaluation."
+      "Pinned your Real-Talk Liz notes onto YouDoYouCanvas—live on every job evaluation."
     );
   };
 
@@ -1195,10 +1195,10 @@ export function YouDoYouStudio() {
                   ? "border-cyan-300 bg-cyan-400/25 text-white"
                   : "border-cyan-400/35 bg-cyan-500/12 text-cyan-200 hover:bg-cyan-500/20"
               }`}
-              title="Pull up floating Voice Nebula anytime while viewing your screen"
+              title="Pull up Real-Talk Liz anytime while viewing your screen"
             >
               <span className="nebula-dot h-2 w-2 rounded-full" />
-              Voice Nebula
+              Real-Talk Liz
             </button>
 
             <button

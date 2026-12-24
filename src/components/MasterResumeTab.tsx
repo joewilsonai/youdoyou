@@ -387,7 +387,7 @@ export function MasterResumeTab({
 
               {master.experience.length === 0 ? (
                 <div className="studio-card rounded-2xl p-6 text-center text-xs text-slate-500">
-                  No roles yet. Upload your resume above, click Add Role, or talk through your experience with Voice Nebula.
+                  No roles yet. Upload your resume above, click Add Role, or talk through your experience with Real-Talk Liz.
                 </div>
               ) : (
                 master.experience.map((exp, expIdx) => (

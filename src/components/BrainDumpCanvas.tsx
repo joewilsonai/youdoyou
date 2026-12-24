@@ -424,10 +424,10 @@ export function BrainDumpCanvas({
             type="button"
             onClick={onLaunchVoice}
             className="flex flex-col items-center gap-1 rounded-xl bg-[#050816] p-2 text-[10px] font-semibold text-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.22)] hover:bg-slate-900"
-            title="Pull up Voice Nebula while viewing your canvas"
+            title="Pull up Real-Talk Liz while viewing your canvas"
           >
             <Mic className="h-4 w-4 text-cyan-400" />
-            <span>Nebula</span>
+            <span>Liz</span>
           </button>
         </div>
 
@@ -451,7 +451,7 @@ export function BrainDumpCanvas({
                 Your YouDoYouCanvas is a clean blank slate
               </h3>
               <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500">
-                Upload your existing resume above, drop any GitHub/project link into the bar to auto-summarize it, double-click anywhere on the grid, or open Voice Nebula to talk through your career wins.
+                Upload your existing resume above, drop any GitHub/project link into the bar to auto-summarize it, double-click anywhere on the grid, or open Real-Talk Liz to talk through your career wins.
               </p>
             </div>
           ) : (
