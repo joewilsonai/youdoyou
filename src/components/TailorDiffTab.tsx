@@ -8,9 +8,12 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Loader2,
   Mic,
   Printer,
+  RefreshCw,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { runAtsLint } from "@/lib/ats-lint";
 import { buildResumeFilename, renderAtsCvHtml } from "@/lib/cv-renderer";
@@ -18,26 +21,41 @@ import type {
   ApplicationWorkspace,
   CvTemplateId,
   MasterResume,
+  WorkspaceRefreshScope,
 } from "@/lib/types";
 
 interface TailorDiffTabProps {
   master: MasterResume;
   workspace: ApplicationWorkspace;
   template: CvTemplateId;
+  isMasterStale?: boolean;
+  isRefreshing?: boolean;
   onChangeTemplate: (t: CvTemplateId) => void;
   onGoApply: () => void;
   onReviewWithLiz?: () => void;
+  onRefreshWorkspace?: (
+    scope: WorkspaceRefreshScope,
+    userNote?: string
+  ) => Promise<void>;
 }
 
 export function TailorDiffTab({
   master,
   workspace,
   template,
+  isMasterStale = false,
+  isRefreshing = false,
   onChangeTemplate,
   onGoApply,
   onReviewWithLiz,
+  onRefreshWorkspace,
 }: TailorDiffTabProps) {
   const [showLintDetails, setShowLintDetails] = useState(false);
+  const [showRewriteBar, setShowRewriteBar] = useState(false);
+  const [steeringNote, setSteeringNote] = useState("");
+  const [activeScope, setActiveScope] = useState<WorkspaceRefreshScope | null>(
+    null
+  );
 
   const resumeFilename = useMemo(
     () =>
@@ -61,6 +79,18 @@ export function TailorDiffTab({
     () => runAtsLint(master, workspace.tailored, renderedHtml),
     [master, workspace.tailored, renderedHtml]
   );
+
+  const triggerRefresh = async (scope: WorkspaceRefreshScope) => {
+    if (!onRefreshWorkspace || isRefreshing) return;
+    setActiveScope(scope);
+    try {
+      await onRefreshWorkspace(scope, steeringNote.trim() || undefined);
+      setSteeringNote("");
+      setShowRewriteBar(false);
+    } finally {
+      setActiveScope(null);
+    }
+  };
 
   const handlePrintPdf = () => {
     const win = window.open("", "_blank", "width=920,height=1100");
@@ -125,10 +155,55 @@ export function TailorDiffTab({
 
   return (
     <div className="space-y-5">
+      {/* Stale Master Resume / Canvas Banner */}
+      {isMasterStale && onRefreshWorkspace && (
+        <section className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/90 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 text-xs text-amber-950">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <div className="font-bold">
+                Your Master Resume or YouDoYouCanvas changed since this resume was tailored
+              </div>
+              <p className="mt-0.5 text-amber-900/85">
+                Pull your new verified wins into this resume without re-running the full A–H evaluation.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => void triggerRefresh("resume_only")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+            >
+              {isRefreshing && activeScope === "resume_only" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Rewrite Resume Only
+            </button>
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => void triggerRefresh("delta_rescore")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {isRefreshing && activeScope === "delta_rescore" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Delta Rescore + Rewrite
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Integrity & ATS Audit Bar */}
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-bold text-[#0F766E]">
               <ShieldCheck className="h-4 w-4" />
               {workspace.tailored.integrityAudit.fabricatedSkillsCount} Fabricated
@@ -156,6 +231,16 @@ export function TailorDiffTab({
                 <ChevronDown className="h-3.5 w-3.5" />
               )}
             </button>
+            {onRefreshWorkspace && (
+              <button
+                type="button"
+                onClick={() => setShowRewriteBar((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                Refresh / Rewrite
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -209,6 +294,52 @@ export function TailorDiffTab({
             </button>
           </div>
         </div>
+
+        {/* Fast Incremental Rewrite / Delta Rescore drawer */}
+        {showRewriteBar && onRefreshWorkspace && (
+          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/40 p-3.5">
+            <div className="text-xs font-bold text-slate-900">
+              Incremental Refresh (No Full Re-Run)
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-600">
+              Weaves your latest Master Resume &amp; YouDoYouCanvas edits into this role. Optionally add a quick instruction below.
+            </p>
+            <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+              <input
+                value={steeringNote}
+                onChange={(e) => setSteeringNote(e.target.value)}
+                placeholder="Optional note (e.g., 'Lead with my new RAG architecture & Python production metrics')"
+                className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={isRefreshing}
+                onClick={() => void triggerRefresh("resume_only")}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+              >
+                {isRefreshing && activeScope === "resume_only" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                Rewrite Resume Only
+              </button>
+              <button
+                type="button"
+                disabled={isRefreshing}
+                onClick={() => void triggerRefresh("delta_rescore")}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                {isRefreshing && activeScope === "delta_rescore" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Delta Rescore + Rewrite
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <p>{workspace.tailored.integrityAudit.auditNote}</p>

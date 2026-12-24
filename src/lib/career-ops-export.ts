@@ -116,9 +116,15 @@ ${evaluation.blockH_application.outreachMessage}
 export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
   const date = ws.updatedAt.slice(0, 10);
   const slug = slugify(`${ws.job.company}-${ws.job.title}`);
+  const warmth = ws.relationship?.warmth
+    ? ws.relationship.warmth.replaceAll("_", " ")
+    : "cold";
+  const contacts = ws.relationship?.contacts?.length
+    ? ws.relationship.contacts.map((c) => c.name).join(", ")
+    : "—";
   return `| ${date} | ${ws.job.company} | ${ws.job.title} | ${ws.evaluation.overallScore.toFixed(
     1
-  )}/5 | ${ws.trackerStatus} | ${ws.job.salaryRange} | reports/${slug}-evaluation.md | ${
+  )}/5 | ${warmth} (${contacts}) | ${ws.trackerStatus} | ${ws.job.salaryRange} | reports/${slug}-evaluation.md | ${
     ws.job.directApplyUrl || ws.job.url || "manual"
   } |`;
 }
@@ -126,8 +132,8 @@ export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
 export function buildTrackerMarkdownTable(
   workspaces: ApplicationWorkspace[]
 ): string {
-  const header = `| Date | Company | Role | Score | Status | Compensation | Report | URL |
-| --- | --- | --- | --- | --- | --- | --- | --- |`;
+  const header = `| Date | Company | Role | Score | Warmth / Contacts | Status | Compensation | Report | URL |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |`;
   const rows = workspaces.map(buildCareerOpsTrackerRow).join("\n");
   return `# YouDoYou Application Pipeline (career-ops compatible)\n\n${header}\n${rows}\n`;
 }
@@ -174,9 +180,41 @@ export async function exportCareerOpsKitZip(
       )
       .join("\n\n")}\n`
   );
+  const contactsMd =
+    ws.relationship?.contacts?.length
+      ? ws.relationship.contacts
+          .map(
+            (c) =>
+              `- **${c.name}**${c.role ? ` (${c.role})` : ""}${
+                c.isRecruiter ? " [Recruiter]" : ""
+              } — ${c.relationship || "Contact"}${c.email ? ` | ${c.email}` : ""}${
+                c.linkedinUrl ? ` | ${c.linkedinUrl}` : ""
+              }`
+          )
+          .join("\n")
+      : "- None logged yet.";
+  const activityMd =
+    ws.activityLog?.length
+      ? ws.activityLog
+          .map(
+            (entry) =>
+              `### ${entry.date.slice(0, 10)} · ${entry.channel}${
+                entry.contactName ? ` (${entry.contactName})` : ""
+              }\n${entry.summary}${
+                entry.rawContent?.trim() ? `\n\n> ${entry.rawContent.trim().replaceAll("\n", "\n> ")}` : ""
+              }`
+          )
+          .join("\n\n")
+      : "No communication entries logged yet.";
+  zip.file(
+    `output/${slug}-contacts-and-journal.md`,
+    `# Contacts & Communication Log - ${ws.job.title} @ ${ws.job.company}\n\n- **Warmth:** ${
+      ws.relationship?.warmth || "cold"
+    }\n${ws.relationship?.routingNote ? `- **Routing Note:** ${ws.relationship.routingNote}\n` : ""}\n## Inside Contacts\n${contactsMd}\n\n## Activity Journal\n${activityMd}\n`
+  );
   zip.file(
     "data/applications-row.md",
-    `| Date | Company | Role | Score | Status | Compensation | Report | URL |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n${buildCareerOpsTrackerRow(
+    `| Date | Company | Role | Score | Warmth / Contacts | Status | Compensation | Report | URL |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${buildCareerOpsTrackerRow(
       ws
     )}\n`
   );
@@ -185,13 +223,14 @@ export async function exportCareerOpsKitZip(
     `YouDoYou Application Kit (compatible with MIT-licensed career-ops-hq/career-ops)
 
 Files included:
-- cv.md                         -> Your Master Resume (drop into career-ops root)
-- config/profile.yml            -> Target profile and zero-fabrication guardrails
-- reports/${slug}-evaluation-A-H.md -> Full A-H evaluation report
-- output/${slug}-tailored-cv.html   -> Single-column ATS-safe resume (open in browser -> Print -> Save as PDF)
-- output/${slug}-cover-letter.md    -> Grounded cover note and outreach draft
-- output/${slug}-interview-prep.md  -> STAR stories and red-flag questions
-- data/applications-row.md          -> Ready-to-append row for career-ops data/applications.md
+- cv.md                                   -> Your Master Resume (drop into career-ops root)
+- config/profile.yml                      -> Target profile and zero-fabrication guardrails
+- reports/${slug}-evaluation-A-H.md       -> Full A-H evaluation report
+- output/${resumeFilename}.html           -> Single-column ATS-safe resume (open in browser -> Print -> Save as PDF)
+- output/${slug}-cover-letter.md          -> Grounded cover note and outreach draft
+- output/${slug}-interview-prep.md        -> STAR stories and red-flag questions
+- output/${slug}-contacts-and-journal.md  -> Warm contacts, referral status, and pasted communication log
+- data/applications-row.md                -> Ready-to-append row for career-ops data/applications.md
 
 Remember: You always review and press Submit yourself.
 `

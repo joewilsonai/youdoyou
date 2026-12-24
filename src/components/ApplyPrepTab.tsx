@@ -29,6 +29,7 @@ import type {
   MasterResume,
   SubmitChecklist,
 } from "@/lib/types";
+import { JobRelationshipJournal } from "./JobRelationshipJournal";
 
 interface ApplyPrepTabProps {
   master: MasterResume;
@@ -612,6 +613,12 @@ export function ApplyPrepTab({
           </section>
         </div>
       </div>
+
+      {/* Relationship, Warm Intro & Communication Journal (always available even when gated) */}
+      <JobRelationshipJournal
+        workspace={workspace}
+        onUpdateWorkspace={onUpdateWorkspace}
+      />
     </div>
   );
 }

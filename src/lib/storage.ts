@@ -4,6 +4,7 @@ import type {
   ByokProvider,
   LizMemoryEntry,
   MasterResume,
+  ReasoningEffort,
   SavedLinkedInJob,
 } from "./types";
 
@@ -19,6 +20,7 @@ export interface StoredAiSettings {
   provider: ByokProvider;
   apiKey: string;
   model: string;
+  reasoningEffort?: ReasoningEffort;
 }
 
 export function loadMasterResume(fallback: MasterResume): MasterResume {
@@ -70,6 +72,7 @@ export function loadAiSettings(): StoredAiSettings {
     provider: "openrouter",
     apiKey: "",
     model: "",
+    reasoningEffort: "low",
   };
   if (typeof window === "undefined") return defaults;
   try {

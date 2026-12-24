@@ -7,9 +7,16 @@ import {
   isUnlimitedQuotaUser,
   resolveHostedAiConfig,
 } from "@/lib/rate-limit";
-import type { ByokProvider, JobPosting, MasterResume } from "@/lib/types";
+import type {
+  ByokProvider,
+  JobPosting,
+  MasterResume,
+  ReasoningEffort,
+} from "@/lib/types";
 
 export const maxDuration = 300;
+
+const VALID_EFFORTS = new Set<ReasoningEffort>(["minimal", "low", "medium", "high"]);
 
 export async function POST(request: Request) {
   try {
@@ -20,6 +27,7 @@ export async function POST(request: Request) {
       mode?: "free_hosted" | "byok";
       provider?: ByokProvider;
       model?: string;
+      reasoningEffort?: ReasoningEffort;
     };
 
     if (!body.masterResume || !body.job || !body.job.rawText?.trim()) {
@@ -68,6 +76,11 @@ export async function POST(request: Request) {
       model = hosted.model;
     }
 
+    const reasoningEffort =
+      body.reasoningEffort && VALID_EFFORTS.has(body.reasoningEffort)
+        ? body.reasoningEffort
+        : undefined;
+
     const result = await runCareerOpsEvaluationAndTailor({
       provider,
       apiKey,
@@ -75,6 +88,7 @@ export async function POST(request: Request) {
       masterResume: body.masterResume,
       liveBoardNotes: body.liveBoardNotes,
       job: body.job,
+      reasoningEffort,
     });
 
     const quota = useByok

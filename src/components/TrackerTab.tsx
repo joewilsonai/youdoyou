@@ -1,9 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
-import { Download, ExternalLink, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  MessageSquareText,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { buildTrackerMarkdownTable } from "@/lib/career-ops-export";
+import {
+  hasWarmRelationship,
+  WARMTH_META,
+} from "@/lib/workspace-utils";
 import type { ApplicationWorkspace, TrackerStatus } from "@/lib/types";
+import { JobRelationshipJournal } from "./JobRelationshipJournal";
 
 interface TrackerTabProps {
   workspaces: ApplicationWorkspace[];
@@ -28,14 +41,19 @@ export function TrackerTab({
   onDeleteWorkspace,
 }: TrackerTabProps) {
   const [filterStatus, setFilterStatus] = useState<TrackerStatus | "all">("all");
+  const [warmOnly, setWarmOnly] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const filtered =
-    filterStatus === "all"
-      ? workspaces
-      : workspaces.filter((w) => w.trackerStatus === filterStatus);
+  const filtered = workspaces.filter((w) => {
+    if (filterStatus !== "all" && w.trackerStatus !== filterStatus) return false;
+    if (warmOnly && !hasWarmRelationship(w)) return false;
+    return true;
+  });
 
   const countBy = (s: TrackerStatus) =>
     workspaces.filter((w) => w.trackerStatus === s).length;
+
+  const warmCount = workspaces.filter(hasWarmRelationship).length;
 
   const avgApplied = (() => {
     const list = workspaces.filter(
@@ -68,26 +86,42 @@ export function TrackerTab({
       "Role",
       "Score",
       "Verdict",
+      "Warmth",
+      "Inside Contacts",
+      "Activity Count",
+      "Latest Activity",
       "Status",
       "Salary",
       "URL",
       "Notes",
     ];
-    const rows = workspaces.map((w) =>
-      [
+    const rows = workspaces.map((w) => {
+      const warmth = w.relationship?.warmth || "cold";
+      const contacts = (w.relationship?.contacts || [])
+        .map((c) => `${c.name}${c.role ? ` (${c.role})` : ""}`)
+        .join("; ");
+      const log = w.activityLog || [];
+      const latestActivity = log[0]
+        ? `${log[0].date.slice(0, 10)} [${log[0].channel}]: ${log[0].summary}`
+        : "";
+      return [
         w.updatedAt.slice(0, 10),
         w.job.company,
         w.job.title,
         w.evaluation.overallScore.toFixed(1),
         w.evaluation.verdict,
+        WARMTH_META[warmth].label,
+        contacts,
+        String(log.length),
+        latestActivity,
         w.trackerStatus,
         w.job.salaryRange,
-        w.job.url || "",
+        w.job.directApplyUrl || w.job.url || "",
         w.notes,
       ]
         .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
-        .join(",")
-    );
+        .join(",");
+    });
     const csv = [headers.join(","), ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -104,7 +138,7 @@ export function TrackerTab({
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           { label: "Total Evaluated", value: String(workspaces.length) },
-          { label: "Shortlisted", value: String(countBy("shortlisted")) },
+          { label: "Warm / Inside", value: String(warmCount) },
           { label: "Applied", value: String(countBy("applied")) },
           { label: "Interviewing", value: String(countBy("interviewing")) },
           { label: "Skipped (Saved Time)", value: String(countBy("skipped")) },
@@ -152,6 +186,18 @@ export function TrackerTab({
               {opt.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setWarmOnly((v) => !v)}
+            className={`ml-1 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              warmOnly
+                ? "border-teal-600 bg-teal-600 text-white"
+                : "border-teal-200 bg-teal-50/70 text-[#0F766E] hover:bg-teal-100"
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            Warm / Inside ({warmCount})
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -181,7 +227,8 @@ export function TrackerTab({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
                 <th className="px-4 py-3 font-semibold">Fit</th>
-                <th className="px-4 py-3 font-semibold">Role & Company</th>
+                <th className="px-4 py-3 font-semibold">Warmth &amp; Inside</th>
+                <th className="px-4 py-3 font-semibold">Role &amp; Company</th>
                 <th className="px-4 py-3 font-semibold">Comp / Location</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Notes</th>
@@ -196,88 +243,140 @@ export function TrackerTab({
                     : ws.evaluation.overallScore >= 3.3
                     ? "bg-blue-50 text-[#1D4ED8] border-blue-200"
                     : "bg-rose-50 text-[#BE123C] border-rose-200";
+                const warmthKey = ws.relationship?.warmth || "cold";
+                const warmthMeta = WARMTH_META[warmthKey];
+                const contactsCount = ws.relationship?.contacts?.length || 0;
+                const logCount = ws.activityLog?.length || 0;
+                const isExpanded = expandedId === ws.id;
+                const applyHref = ws.job.directApplyUrl || ws.job.url;
+
                 return (
-                  <tr key={ws.id} className="align-middle hover:bg-slate-50/70">
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex rounded-md border px-2 py-1 font-mono font-bold tabular-nums ${scoreColor}`}
-                      >
-                        {ws.evaluation.overallScore.toFixed(1)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => onSelectWorkspace(ws.id)}
-                        className="text-left font-semibold text-slate-900 hover:text-[#1D4ED8] hover:underline"
-                      >
-                        {ws.job.title}
-                      </button>
-                      <div className="text-slate-500">{ws.job.company}</div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      <div>{ws.job.salaryRange}</div>
-                      <div className="text-[11px] text-slate-400">
-                        {ws.job.location}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <select
-                        value={ws.trackerStatus}
-                        onChange={(e) =>
-                          onUpdateWorkspace({
-                            ...ws,
-                            trackerStatus: e.target.value as TrackerStatus,
-                            updatedAt: new Date().toISOString(),
-                          })
-                        }
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#1D4ED8] focus:outline-none"
-                      >
-                        {STATUS_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-4 py-3">
-                      <input
-                        value={ws.notes}
-                        onChange={(e) =>
-                          onUpdateWorkspace({
-                            ...ws,
-                            notes: e.target.value,
-                            updatedAt: new Date().toISOString(),
-                          })
-                        }
-                        placeholder="Add personal note..."
-                        className="w-full min-w-[200px] rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-slate-700 hover:border-slate-200 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        {ws.job.url && (
-                          <a
-                            href={ws.job.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
-                            title="Open posting"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        )}
+                  <React.Fragment key={ws.id}>
+                    <tr className="align-middle hover:bg-slate-50/70">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex rounded-md border px-2 py-1 font-mono font-bold tabular-nums ${scoreColor}`}
+                        >
+                          {ws.evaluation.overallScore.toFixed(1)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => onDeleteWorkspace(ws.id)}
-                          className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          title="Delete evaluation"
+                          onClick={() =>
+                            setExpandedId(isExpanded ? null : ws.id)
+                          }
+                          className="group flex flex-col items-start gap-1 text-left"
+                          title="Click to manage inside contacts, referral status, and email/DM journal"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${warmthMeta.badgeClass}`}
+                          >
+                            {warmthMeta.shortLabel}
+                            {contactsCount > 0 ? ` (${contactsCount})` : ""}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 group-hover:text-[#1D4ED8]">
+                            <MessageSquareText className="h-3 w-3" />
+                            {logCount > 0
+                              ? `${logCount} logged`
+                              : "Contacts & log"}
+                            {isExpanded ? (
+                              <ChevronUp className="h-3 w-3" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3" />
+                            )}
+                          </span>
                         </button>
-                      </div>
-                    </td>
-                  </tr>
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => onSelectWorkspace(ws.id)}
+                          className="text-left font-semibold text-slate-900 hover:text-[#1D4ED8] hover:underline"
+                        >
+                          {ws.job.title}
+                        </button>
+                        <div className="text-slate-500">{ws.job.company}</div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        <div>{ws.job.salaryRange}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {ws.job.location}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          value={ws.trackerStatus}
+                          onChange={(e) =>
+                            onUpdateWorkspace({
+                              ...ws,
+                              trackerStatus: e.target.value as TrackerStatus,
+                              updatedAt: new Date().toISOString(),
+                            })
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#1D4ED8] focus:outline-none"
+                        >
+                          {STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        <input
+                          value={ws.notes}
+                          onChange={(e) =>
+                            onUpdateWorkspace({
+                              ...ws,
+                              notes: e.target.value,
+                              updatedAt: new Date().toISOString(),
+                            })
+                          }
+                          placeholder="Add quick note..."
+                          className="w-full min-w-[180px] rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-slate-700 hover:border-slate-200 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {applyHref && (
+                            <a
+                              href={applyHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
+                              title={
+                                ws.job.directApplyUrl
+                                  ? "Open direct company apply page"
+                                  : "Open posting"
+                              }
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteWorkspace(ws.id)}
+                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            title="Delete evaluation"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr className="bg-slate-50/90">
+                        <td colSpan={7} className="p-4">
+                          <JobRelationshipJournal
+                            workspace={ws}
+                            onUpdateWorkspace={onUpdateWorkspace}
+                            compact
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })}
             </tbody>

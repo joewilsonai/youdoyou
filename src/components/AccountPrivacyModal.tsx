@@ -522,6 +522,59 @@ export function AccountPrivacyModal({
                   </div>
                 </div>
               )}
+
+              {/* Reasoning Effort A/B Toggle (applies to hosted OpenRouter and BYOK) */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      Reasoning Effort (Speed vs. Depth)
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Controls OpenRouter / Gemini thinking budget on full evaluations and delta rescores. Default is{" "}
+                      <strong>Low</strong> (~20–30s); try <strong>Minimal</strong> for fastest runs.
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { id: "minimal", label: "Minimal", sub: "Fastest" },
+                      { id: "low", label: "Low", sub: "Default" },
+                      { id: "medium", label: "Medium", sub: "Deep" },
+                      { id: "high", label: "High", sub: "Max" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (settings.reasoningEffort || "low") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeSettings({
+                            ...settings,
+                            reasoningEffort: opt.id,
+                          })
+                        }
+                        className={`rounded-lg border px-2 py-2 text-center transition ${
+                          active
+                            ? "border-[#1D4ED8] bg-[#1D4ED8] text-white shadow-2xs"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div
+                          className={`text-[10px] ${
+                            active ? "text-blue-100" : "text-slate-400"
+                          }`}
+                        >
+                          {opt.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
         </div>

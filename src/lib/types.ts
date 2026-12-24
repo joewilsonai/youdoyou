@@ -210,6 +210,50 @@ export interface SubmitChecklist {
   readyToPressSubmitMyself: boolean;
 }
 
+export type ReasoningEffort = "minimal" | "low" | "medium" | "high";
+export type WorkspaceRefreshScope = "resume_only" | "delta_rescore";
+
+export type RelationshipWarmth =
+  | "cold"
+  | "warm_contact"
+  | "referral_requested"
+  | "referral_submitted"
+  | "recruiter_active"
+  | "hiring_manager_direct";
+
+export interface JobContact {
+  id: string;
+  name: string;
+  role: string;
+  relationship: string;
+  email?: string;
+  linkedinUrl?: string;
+  isRecruiter?: boolean;
+}
+
+export interface JobRelationship {
+  warmth: RelationshipWarmth;
+  contacts: JobContact[];
+  routingNote?: string;
+}
+
+export type ActivityChannel =
+  | "email"
+  | "linkedin_dm"
+  | "recruiter_call"
+  | "interview"
+  | "referral"
+  | "note";
+
+export interface JobActivityEntry {
+  id: string;
+  date: string; // ISO date or timestamp
+  channel: ActivityChannel;
+  contactName?: string;
+  summary: string;
+  rawContent?: string;
+}
+
 export interface ApplicationWorkspace {
   id: string;
   isDemo?: boolean;
@@ -220,6 +264,11 @@ export interface ApplicationWorkspace {
   checklist: SubmitChecklist;
   notes: string;
   updatedAt: string;
+  evaluatedMasterHash?: string;
+  previousOverallScore?: number;
+  lastRefreshedAt?: string;
+  relationship?: JobRelationship;
+  activityLog?: JobActivityEntry[];
   aiMeta?: {
     provider: string;
     model: string;

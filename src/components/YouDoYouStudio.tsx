@@ -38,6 +38,11 @@ import {
   type StoredAiSettings,
 } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import {
+  computeMasterFingerprint,
+  formatRelationshipAndJournalForLiz,
+  WARMTH_META,
+} from "@/lib/workspace-utils";
 import type {
   ApplicationWorkspace,
   ByokProvider,
@@ -48,6 +53,7 @@ import type {
   MasterResume,
   SavedLinkedInJob,
   TailoredResumeResult,
+  WorkspaceRefreshScope,
 } from "@/lib/types";
 import {
   AccountPrivacyModal,
@@ -155,6 +161,7 @@ export function YouDoYouStudio() {
     provider: "openrouter",
     apiKey: "",
     model: "",
+    reasoningEffort: "low",
   });
 
   const [newJobOpen, setNewJobOpen] = useState(false);
@@ -173,6 +180,7 @@ export function YouDoYouStudio() {
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [lizMemory, setLizMemory] = useState<LizMemoryEntry[]>([]);
   const [isEvaluating, setIsEvaluating] = useState(false);
+  const [isRefreshingWorkspace, setIsRefreshingWorkspace] = useState(false);
   const [isBuildingMaster, setIsBuildingMaster] = useState(false);
   const [toast, setToast] = useState<{
     kind: "ok" | "error";
@@ -637,6 +645,11 @@ export function YouDoYouStudio() {
     [boardCards]
   );
 
+  const currentMasterHash = useMemo(
+    () => computeMasterFingerprint(master, liveBoardNotes),
+    [master, liveBoardNotes]
+  );
+
   // Live screen context + active Job Description passed straight to Real-Talk Liz
   const { activeScreenLabel, activeScreenContext, activeJobDescription } =
     useMemo(() => {
@@ -651,12 +664,18 @@ export function YouDoYouStudio() {
         return {
           activeScreenLabel: `Pipeline Tracker (${workspaces.length} jobs)`,
           activeScreenContext: workspaces
-            .map(
-              (w) =>
-                `- ${w.job.company} | ${w.job.title} | ${w.evaluation.overallScore.toFixed(
-                  1
-                )}/5 | ${w.trackerStatus}`
-            )
+            .map((w) => {
+              const warmth = WARMTH_META[w.relationship?.warmth || "cold"].shortLabel;
+              const contacts = w.relationship?.contacts?.length
+                ? ` (${w.relationship.contacts.map((c) => c.name).join(", ")})`
+                : "";
+              const logCount = w.activityLog?.length || 0;
+              return `- ${w.job.company} | ${w.job.title} | ${w.evaluation.overallScore.toFixed(
+                1
+              )}/5 | ${warmth}${contacts} | ${w.trackerStatus}${
+                logCount > 0 ? ` | ${logCount} comms logged` : ""
+              }`;
+            })
             .join("\n"),
           activeJobDescription: "",
         };
@@ -675,6 +694,8 @@ export function YouDoYouStudio() {
         `Location: ${activeWorkspace.job.location} | Salary: ${activeWorkspace.job.salaryRange}`,
         `Fit Score: ${activeWorkspace.evaluation.overallScore.toFixed(1)}/5 (${activeWorkspace.evaluation.verdict} — ${activeWorkspace.evaluation.verdictHeadline})`,
       ].join("\n");
+
+      const relationshipBlock = formatRelationshipAndJournalForLiz(activeWorkspace);
 
       const gapsSummary = activeWorkspace.evaluation.blockC_gaps.length
         ? activeWorkspace.evaluation.blockC_gaps
@@ -704,7 +725,9 @@ export function YouDoYouStudio() {
             activeWorkspace.evaluation.verdictSummary
           }\nAxes:\n${activeWorkspace.evaluation.axes
             .map((a) => `- ${a.label}: ${a.score.toFixed(1)}/5 (${a.note})`)
-            .join("\n")}\nGaps:\n${gapsSummary}`,
+            .join("\n")}\nGaps:\n${gapsSummary}${
+            relationshipBlock ? `\n\n${relationshipBlock}` : ""
+          }`,
           activeJobDescription: jdText,
         };
       }
@@ -739,7 +762,9 @@ export function YouDoYouStudio() {
             activeWorkspace.tailored.summary
           }\nCore Competencies: ${activeWorkspace.tailored.coreCompetencies.join(
             ", "
-          )}\n\nTailored Experience:\n${tailoredExperienceText}\n\nSide-by-Side Diffs:\n${tailoredDiffsText}\n\nKnown Gaps to Watch:\n${gapsSummary}\nDo NOT Claim (unverified in Master CV): ${doNotClaim}`,
+          )}\n\nTailored Experience:\n${tailoredExperienceText}\n\nSide-by-Side Diffs:\n${tailoredDiffsText}\n\nKnown Gaps to Watch:\n${gapsSummary}\nDo NOT Claim (unverified in Master CV): ${doNotClaim}${
+            relationshipBlock ? `\n\n${relationshipBlock}` : ""
+          }`,
           activeJobDescription: jdText,
         };
       }
@@ -761,7 +786,9 @@ export function YouDoYouStudio() {
           "; "
         )}\nQuestions to Ask: ${activeWorkspace.evaluation.blockF_interview.redFlagQuestionsToAsk.join(
           "; "
-        )}\nGaps:\n${gapsSummary}`,
+        )}\nGaps:\n${gapsSummary}${
+          relationshipBlock ? `\n\n${relationshipBlock}` : ""
+        }`,
         activeJobDescription: jdText,
       };
     }, [
@@ -938,6 +965,7 @@ export function YouDoYouStudio() {
           mode: useByok ? "byok" : "free_hosted",
           provider: aiSettings.provider,
           model: aiSettings.model,
+          reasoningEffort: aiSettings.reasoningEffort || "low",
         }),
       });
 
@@ -956,7 +984,7 @@ export function YouDoYouStudio() {
       } catch {
         throw new Error(
           res.status === 504
-            ? "Evaluation timed out on the server (504). Try re-running or switching to google/gemini-helium in Account → AI Settings."
+            ? "Evaluation timed out on the server (504). Try re-running or switching Reasoning Effort to Minimal in Account → AI Settings."
             : `Evaluation failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
         );
       }
@@ -995,6 +1023,7 @@ export function YouDoYouStudio() {
         },
         notes: "",
         updatedAt: new Date().toISOString(),
+        evaluatedMasterHash: currentMasterHash,
         aiMeta: {
           provider: json.providerUsed || "openrouter",
           model: json.modelUsed || "google/gemini-4-neon",
@@ -1020,6 +1049,186 @@ export function YouDoYouStudio() {
     } finally {
       setIsEvaluating(false);
     }
+  };
+
+  const handleRefreshWorkspace = async (
+    ws: ApplicationWorkspace,
+    scope: WorkspaceRefreshScope,
+    userNote?: string,
+    overrideMaster?: MasterResume,
+    overrideLiveBoardNotes?: string[]
+  ): Promise<void> => {
+    const masterToUse = overrideMaster || master;
+    const notesToUse = overrideLiveBoardNotes || liveBoardNotes;
+    const hashAfter = computeMasterFingerprint(masterToUse, notesToUse);
+
+    setIsRefreshingWorkspace(true);
+    try {
+      const useByok =
+        aiSettings.mode === "byok" && Boolean(aiSettings.apiKey.trim());
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (useByok) headers["x-byok-key"] = aiSettings.apiKey.trim();
+
+      const res = await fetch("/api/refresh-workspace", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          scope,
+          masterResume: masterToUse,
+          liveBoardNotes: notesToUse,
+          job: ws.job,
+          existingEvaluation: ws.evaluation,
+          existingTailored: ws.tailored,
+          userNote,
+          mode: useByok ? "byok" : "free_hosted",
+          provider: aiSettings.provider,
+          model: aiSettings.model,
+          reasoningEffort:
+            scope === "resume_only"
+              ? "minimal"
+              : aiSettings.reasoningEffort || "low",
+        }),
+      });
+
+      const rawBody = await res.text();
+      let json: {
+        evaluation?: EvaluationReport;
+        tailored?: TailoredResumeResult;
+        changeSummary?: string;
+        modelUsed?: string;
+        providerUsed?: string;
+        quota?: typeof quota;
+        error?: string;
+      } = {};
+      try {
+        json = JSON.parse(rawBody) as typeof json;
+      } catch {
+        throw new Error(
+          res.status === 504
+            ? "Refresh timed out (504). Try Rewrite Resume Only or Minimal reasoning in AI Settings."
+            : `Refresh failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
+        );
+      }
+
+      if (json.quota) setQuota(json.quota);
+
+      if (!res.ok || !json.evaluation || !json.tailored) {
+        if (res.status === 429 || res.status === 503) {
+          setAccountInitialTab("ai");
+          setAccountModalOpen(true);
+        }
+        throw new Error(json.error || `Refresh failed (HTTP ${res.status}).`);
+      }
+
+      const prevScore = ws.evaluation.overallScore;
+      const nextScore = json.evaluation.overallScore;
+      const nowIso = new Date().toISOString();
+
+      const updatedWs: ApplicationWorkspace = {
+        ...ws,
+        evaluation: json.evaluation,
+        tailored: json.tailored,
+        previousOverallScore:
+          scope === "delta_rescore" ? prevScore : ws.previousOverallScore,
+        evaluatedMasterHash: hashAfter,
+        lastRefreshedAt: nowIso,
+        updatedAt: nowIso,
+        aiMeta: {
+          provider: json.providerUsed || ws.aiMeta?.provider || "openrouter",
+          model: json.modelUsed || ws.aiMeta?.model || "google/gemini-4-neon",
+          mode: useByok ? "byok" : "free_hosted",
+        },
+      };
+
+      setWorkspaces((prev) =>
+        prev.map((item) => (item.id === ws.id ? updatedWs : item))
+      );
+
+      if (scope === "delta_rescore") {
+        const delta = Math.round((nextScore - prevScore) * 10) / 10;
+        const deltaText =
+          delta === 0
+            ? `${nextScore.toFixed(1)}/5`
+            : `${prevScore.toFixed(1)} → ${nextScore.toFixed(1)}/5 (${
+                delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)
+              })`;
+        showToast(
+          "ok",
+          `Delta rescore done (${deltaText}): ${json.changeSummary || "Resume & gaps updated."}`
+        );
+      } else {
+        showToast(
+          "ok",
+          json.changeSummary || "Tailored resume rewritten from your updated Master Resume."
+        );
+      }
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Could not refresh workspace."
+      );
+    } finally {
+      setIsRefreshingWorkspace(false);
+    }
+  };
+
+  const handleAddProofAndRescore = async (
+    ws: ApplicationWorkspace,
+    gapLabel: string,
+    proofText: string
+  ): Promise<void> => {
+    const cleanProof = proofText.trim();
+    if (!cleanProof) return;
+
+    const draftCard: Partial<BrainDumpCard> = {
+      tag: "win",
+      title: `Proof: ${gapLabel.slice(0, 60)}`,
+      text: cleanProof,
+    };
+    const slot = findNonOverlappingSlot(boardCards, draftCard, 2);
+
+    const newCard: BrainDumpCard = {
+      id: `proof-${Date.now()}`,
+      tag: "win",
+      title: `Proof: ${gapLabel.slice(0, 60)}`,
+      text: cleanProof,
+      x: slot.x,
+      y: slot.y,
+      z: boardCards.reduce((acc, c) => Math.max(acc, c.z || 1), 1) + 1,
+      createdAt: new Date().toISOString(),
+      source: "user_note",
+      folded: false,
+    };
+
+    const nextCards = [...boardCards, newCard];
+    setBoardCards(nextCards);
+
+    // Also add concise skill name to Master Resume competencies if not already present
+    let nextMaster = master;
+    const shortGap = gapLabel.trim();
+    if (
+      shortGap.length <= 42 &&
+      !master.coreCompetencies.some(
+        (c) => c.toLowerCase() === shortGap.toLowerCase()
+      )
+    ) {
+      nextMaster = {
+        ...master,
+        coreCompetencies: [...master.coreCompetencies, shortGap],
+      };
+      setMaster(nextMaster);
+    }
+
+    const nextLiveBoardNotes = serializeLiveBoardNotes(nextCards);
+    await handleRefreshWorkspace(
+      ws,
+      "delta_rescore",
+      `Candidate just added verified proof for gap "${gapLabel}": ${cleanProof}`,
+      nextMaster,
+      nextLiveBoardNotes
+    );
   };
 
   const pendingLinkedInCount = useMemo(
@@ -1790,8 +1999,25 @@ export function YouDoYouStudio() {
                 {jobStage === "scorecard" && (
                   <ScorecardTab
                     workspace={activeWorkspace}
+                    isMasterStale={Boolean(
+                      !activeWorkspace.isDemo &&
+                        activeWorkspace.evaluatedMasterHash &&
+                        activeWorkspace.evaluatedMasterHash !== currentMasterHash
+                    )}
+                    isRefreshing={isRefreshingWorkspace}
                     onGoTailor={() => setJobStage("tailor")}
+                    onGoApply={() => setJobStage("apply")}
                     onFindDirectLink={handleFindDirectLink}
+                    onRefreshWorkspace={(scope, userNote) =>
+                      handleRefreshWorkspace(activeWorkspace, scope, userNote)
+                    }
+                    onAddProofAndRescore={(gapLabel, proofText) =>
+                      handleAddProofAndRescore(
+                        activeWorkspace,
+                        gapLabel,
+                        proofText
+                      )
+                    }
                     onMarkSkipped={() => {
                       handleUpdateWorkspace({
                         ...activeWorkspace,
@@ -1811,9 +2037,18 @@ export function YouDoYouStudio() {
                     master={master}
                     workspace={activeWorkspace}
                     template={template}
+                    isMasterStale={Boolean(
+                      !activeWorkspace.isDemo &&
+                        activeWorkspace.evaluatedMasterHash &&
+                        activeWorkspace.evaluatedMasterHash !== currentMasterHash
+                    )}
+                    isRefreshing={isRefreshingWorkspace}
                     onChangeTemplate={setTemplate}
                     onGoApply={() => setJobStage("apply")}
                     onReviewWithLiz={() => setVoiceModalOpen(true)}
+                    onRefreshWorkspace={(scope, userNote) =>
+                      handleRefreshWorkspace(activeWorkspace, scope, userNote)
+                    }
                   />
                 )}
 

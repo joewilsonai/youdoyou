@@ -10,9 +10,13 @@ import {
   ExternalLink,
   Globe,
   Loader2,
+  Plus,
+  RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
+  Users,
   XCircle,
 } from "lucide-react";
 import {
@@ -20,15 +24,27 @@ import {
   needsDirectApplyLookup,
   type DirectApplySearchResult,
 } from "@/lib/direct-apply-utils";
-import type { ApplicationWorkspace } from "@/lib/types";
+import { WARMTH_META } from "@/lib/workspace-utils";
+import type {
+  ApplicationWorkspace,
+  WorkspaceRefreshScope,
+} from "@/lib/types";
 
 interface ScorecardTabProps {
   workspace: ApplicationWorkspace;
+  isMasterStale?: boolean;
+  isRefreshing?: boolean;
   onGoTailor: () => void;
+  onGoApply?: () => void;
   onMarkSkipped: () => void;
   onFindDirectLink?: (
     ws: ApplicationWorkspace
   ) => Promise<DirectApplySearchResult | null>;
+  onRefreshWorkspace?: (
+    scope: WorkspaceRefreshScope,
+    userNote?: string
+  ) => Promise<void>;
+  onAddProofAndRescore?: (gapLabel: string, proofText: string) => Promise<void>;
 }
 
 function RadialScoreGauge({
@@ -99,16 +115,45 @@ function RadialScoreGauge({
 
 export function ScorecardTab({
   workspace,
+  isMasterStale = false,
+  isRefreshing = false,
   onGoTailor,
+  onGoApply,
   onMarkSkipped,
   onFindDirectLink,
+  onRefreshWorkspace,
+  onAddProofAndRescore,
 }: ScorecardTabProps) {
   const { job, evaluation } = workspace;
   const [findingDirect, setFindingDirect] = useState(false);
+  const [activeRefreshScope, setActiveRefreshScope] =
+    useState<WorkspaceRefreshScope | null>(null);
+  const [claimingGapIdx, setClaimingGapIdx] = useState<number | null>(null);
+  const [gapProofText, setGapProofText] = useState("");
   const isSkip = evaluation.verdict === "skip" || evaluation.overallScore < 2.6;
   const isStrong = evaluation.verdict === "strong_apply";
   const needsDirect = needsDirectApplyLookup(job.url);
   const directDomain = getDisplayDomain(job.directApplyUrl);
+  const warmthKey = workspace.relationship?.warmth || "cold";
+  const warmthMeta = WARMTH_META[warmthKey];
+  const contactsCount = workspace.relationship?.contacts?.length || 0;
+  const scoreDelta =
+    typeof workspace.previousOverallScore === "number" &&
+    Math.abs(evaluation.overallScore - workspace.previousOverallScore) >= 0.05
+      ? Math.round(
+          (evaluation.overallScore - workspace.previousOverallScore) * 10
+        ) / 10
+      : null;
+
+  const triggerRefresh = async (scope: WorkspaceRefreshScope) => {
+    if (!onRefreshWorkspace || isRefreshing) return;
+    setActiveRefreshScope(scope);
+    try {
+      await onRefreshWorkspace(scope);
+    } finally {
+      setActiveRefreshScope(null);
+    }
+  };
 
   const stageBg = isSkip
     ? "bg-[radial-gradient(ellipse_at_top_left,rgba(190,18,60,0.34)_0%,#090D1D_56%,#050814_100%)] border-rose-500/35"
@@ -124,6 +169,51 @@ export function ScorecardTab({
 
   return (
     <div className="space-y-6">
+      {/* Stale Master Resume / Canvas Banner */}
+      {isMasterStale && onRefreshWorkspace && (
+        <section className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/95 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 text-xs text-amber-950">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <div className="font-bold">
+                Your Master Resume or YouDoYouCanvas changed since this job was scored
+              </div>
+              <p className="mt-0.5 text-amber-900/85">
+                Run a fast Delta Rescore to re-check your gaps &amp; update the tailored resume without re-running the full evaluation.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => void triggerRefresh("resume_only")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+            >
+              {isRefreshing && activeRefreshScope === "resume_only" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Rewrite Resume Only
+            </button>
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => void triggerRefresh("delta_rescore")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {isRefreshing && activeRefreshScope === "delta_rescore" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Delta Rescore + Rewrite
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Signature Sculpted Obsidian Verdict Stage (Block A) */}
       <section
         className={`relative overflow-hidden rounded-2xl border p-6 text-white shadow-[0_24px_60px_-24px_rgba(5,8,22,0.75)] ${stageBg}`}
@@ -147,6 +237,32 @@ export function ScorecardTab({
                     ? "Strong Apply"
                     : "Tailor & Apply"}
                 </span>
+                {scoreDelta !== null && workspace.previousOverallScore !== undefined && (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                      scoreDelta > 0
+                        ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                        : "border-amber-400/50 bg-amber-500/20 text-amber-200"
+                    }`}
+                  >
+                    {workspace.previousOverallScore.toFixed(1)} →{" "}
+                    {evaluation.overallScore.toFixed(1)} (
+                    {scoreDelta > 0 ? `+${scoreDelta.toFixed(1)}` : scoreDelta.toFixed(1)}
+                    )
+                  </span>
+                )}
+                {onGoApply && (
+                  <button
+                    type="button"
+                    onClick={onGoApply}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition hover:opacity-90 ${warmthMeta.darkBadgeClass}`}
+                    title="Manage inside contacts, referrals, and communication log in Step 3"
+                  >
+                    <Users className="h-3 w-3" />
+                    {warmthMeta.shortLabel}
+                    {contactsCount > 0 ? ` (${contactsCount})` : ""}
+                  </button>
+                )}
                 <span className="font-semibold text-white">{job.company}</span>
                 <span className="text-slate-500">/</span>
                 <span>{job.location}</span>
@@ -210,6 +326,24 @@ export function ScorecardTab({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            {onRefreshWorkspace && (
+              <button
+                type="button"
+                disabled={isRefreshing}
+                onClick={() => void triggerRefresh("delta_rescore")}
+                title="Fast delta rescore + resume rewrite using your latest Master Resume & YouDoYouCanvas"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-60"
+              >
+                {isRefreshing && activeRefreshScope === "delta_rescore" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                {isRefreshing && activeRefreshScope === "delta_rescore"
+                  ? "Rescoring..."
+                  : "Delta Rescore"}
+              </button>
+            )}
             {isSkip ? (
               <button
                 type="button"
@@ -365,30 +499,98 @@ export function ScorecardTab({
             </p>
           ) : (
             <div className="mt-3 space-y-3">
-              {evaluation.blockC_gaps.map((g, i) => (
-                <div
-                  key={i}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">{g.gap}</span>
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                        g.severity === "high"
-                          ? "bg-rose-100 text-[#BE123C]"
-                          : g.severity === "medium"
-                          ? "bg-amber-100 text-[#B45309]"
-                          : "bg-slate-200 text-slate-700"
-                      }`}
-                    >
-                      {g.severity} gap
-                    </span>
+              {evaluation.blockC_gaps.map((g, i) => {
+                const isClaiming = claimingGapIdx === i;
+                return (
+                  <div
+                    key={i}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">
+                        {g.gap}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            g.severity === "high"
+                              ? "bg-rose-100 text-[#BE123C]"
+                              : g.severity === "medium"
+                              ? "bg-amber-100 text-[#B45309]"
+                              : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {g.severity} gap
+                        </span>
+                        {onAddProofAndRescore && (
+                          <button
+                            type="button"
+                            disabled={isRefreshing}
+                            onClick={() => {
+                              setClaimingGapIdx(isClaiming ? null : i);
+                              setGapProofText("");
+                            }}
+                            className="inline-flex items-center gap-0.5 rounded-md border border-teal-300 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#0F766E] hover:bg-teal-100 disabled:opacity-50"
+                            title="Pin real experience you forgot on your resume and immediately delta-rescore"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Actually, I have this
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-slate-600">
+                      {g.honestStrategy}
+                    </p>
+                    {isClaiming && onAddProofAndRescore && (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (!gapProofText.trim() || isRefreshing) return;
+                          const proof = gapProofText.trim();
+                          setClaimingGapIdx(null);
+                          setGapProofText("");
+                          await onAddProofAndRescore(g.gap, proof);
+                        }}
+                        className="mt-2.5 space-y-2 rounded-lg border border-teal-200 bg-white p-2.5"
+                      >
+                        <label className="block text-[11px] font-semibold text-slate-800">
+                          Describe your real experience with &ldquo;{g.gap}&rdquo; (saved to YouDoYouCanvas &amp; Master Resume, then delta-rescored):
+                        </label>
+                        <textarea
+                          rows={2}
+                          required
+                          value={gapProofText}
+                          onChange={(e) => setGapProofText(e.target.value)}
+                          placeholder="e.g., Built production RAG pipelines on Vertex AI & FastAPI serving 40K queries/day at Acme Corp (2024)."
+                          className="w-full resize-none rounded-md border border-slate-200 p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0F766E] focus:outline-none"
+                        />
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setClaimingGapIdx(null)}
+                            className="rounded-md px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={isRefreshing || !gapProofText.trim()}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] px-3 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                          >
+                            {isRefreshing ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Sparkles className="h-3 w-3" />
+                            )}
+                            Save Proof &amp; Delta Rescore
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
-                  <p className="mt-1.5 leading-relaxed text-slate-600">
-                    {g.honestStrategy}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
