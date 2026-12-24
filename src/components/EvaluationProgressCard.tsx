@@ -111,7 +111,7 @@ function EvaluationProgressCardContent({
       <div
         role="status"
         aria-live="polite"
-        className="modal-enter relative w-full max-w-md overflow-hidden rounded-2xl border border-slate-700/75 bg-slate-950/92 text-slate-100 shadow-[0_28px_72px_-16px_rgba(2,6,23,0.78)] ring-1 ring-white/10 backdrop-blur-xl"
+        className="ydy-nebula-hud modal-enter relative w-full max-w-md overflow-hidden rounded-[24px] text-slate-100"
       >
         {/* Subtle top hairline accent */}
         <div

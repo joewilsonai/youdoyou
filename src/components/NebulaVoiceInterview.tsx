@@ -1033,10 +1033,10 @@ export function NebulaVoiceInterview({
   const activeTurnIds = new Set(transcripts.map((tr) => tr.id));
   const priorMemory = memory.filter((entry) => !activeTurnIds.has(entry.id));
 
-  // Minimized floating living orb pill (keeps voice live while leaving 98% of screen free!)
+  // Minimized floating living Liquid Glass orb pill (keeps voice live while leaving 98% of screen free!)
   if (minimized) {
     return (
-      <div className="fixed right-4 bottom-4 z-40 flex items-center gap-1.5 rounded-full border border-white/15 bg-[#050816]/94 py-1 pr-2 pl-1 text-white shadow-[0_12px_36px_rgba(5,8,22,0.75)] ring-1 ring-cyan-400/25 backdrop-blur-xl">
+      <div className="ydy-nebula-hud fixed right-4 bottom-4 z-40 flex items-center gap-1.5 rounded-full py-1.5 pr-2.5 pl-1.5 text-white">
         <audio ref={audioElRef} autoPlay playsInline className="hidden" />
         <button
           type="button"
@@ -1084,11 +1084,11 @@ export function NebulaVoiceInterview({
     );
   }
 
-  // Non-blocking floating glass companion panel anchored bottom-right
+  // Non-blocking floating macOS 27 Liquid Glass companion HUD anchored bottom-right
   return (
     <aside
       aria-label="Real-Talk Liz live voice coach"
-      className="modal-enter fixed right-4 bottom-4 z-40 flex max-h-[min(86vh,700px)] w-[calc(100vw-2rem)] max-w-[388px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#050816]/94 text-slate-100 shadow-[0_24px_64px_-12px_rgba(5,8,22,0.85)] ring-1 ring-cyan-400/20 backdrop-blur-xl"
+      className="ydy-nebula-hud modal-enter fixed right-4 bottom-4 z-40 flex max-h-[min(86vh,700px)] w-[calc(100vw-2rem)] max-w-[392px] flex-col overflow-hidden rounded-[26px] text-slate-100"
     >
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
 
@@ -1377,7 +1377,7 @@ export function NebulaVoiceInterview({
               type="button"
               disabled={status === "connecting"}
               onClick={startVoiceInterview}
-              className="inline-flex items-center gap-2 rounded-full bg-[#2563EB] px-4.5 py-1.5 text-xs font-bold text-white shadow-[0_0_24px_rgba(37,99,235,0.5)] hover:bg-blue-500 disabled:opacity-60"
+              className="ydy-tint-btn inline-flex items-center gap-2 rounded-full px-5 py-1.5 text-xs font-bold text-white disabled:opacity-60"
             >
               {status === "connecting" ? (
                 <>

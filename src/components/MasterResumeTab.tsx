@@ -303,6 +303,7 @@ export function MasterResumeTab({
   const [view, setView] = useState<"board" | "cv">("board");
   const [exportOpen, setExportOpen] = useState(false);
   const [guideDismissed, setGuideDismissed] = useState(false);
+  const [guideForceOpen, setGuideForceOpen] = useState(false);
 
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>(
     {
@@ -439,6 +440,7 @@ export function MasterResumeTab({
 
   const dismissGuide = () => {
     setGuideDismissed(true);
+    setGuideForceOpen(false);
     try {
       window.localStorage.setItem(VAULT_GUIDE_STORAGE_KEY, "1");
     } catch {
@@ -448,12 +450,16 @@ export function MasterResumeTab({
 
   const restoreGuide = () => {
     setGuideDismissed(false);
+    setGuideForceOpen(true);
     try {
       window.localStorage.removeItem(VAULT_GUIDE_STORAGE_KEY);
     } catch {
       // Ignore storage errors
     }
   };
+
+  const showGuideBanner =
+    !guideDismissed && (boardCards.length === 0 || guideForceOpen);
 
   const toggleSection = (key: SectionKey) => {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -967,67 +973,45 @@ export function MasterResumeTab({
 
   const scorePillColor =
     clampedScore >= 80
-      ? view === "cv"
-        ? "bg-teal-500/20 text-teal-200 border-teal-400/30"
-        : "bg-teal-50 text-[#0F766E] border-teal-200"
+      ? "bg-teal-50 text-[#0F766E] border-teal-200"
       : clampedScore >= 60
-      ? view === "cv"
-        ? "bg-blue-500/20 text-blue-200 border-blue-400/30"
-        : "bg-blue-50 text-[#1D4ED8] border-blue-200"
-      : view === "cv"
-      ? "bg-amber-500/20 text-amber-200 border-amber-400/30"
+      ? "bg-blue-50 text-[#1D4ED8] border-blue-200"
       : "bg-amber-50 text-[#B45309] border-amber-200";
 
   return (
-    <div className="space-y-4">
-      {/* 1. UNMISTAKABLE 2-WAY CAREER VAULT SURFACE SWITCHER + TOOLBAR */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-3">
+      {/* 1. MACOS 27 LIQUID GLASS 2-WAY CAREER VAULT SWITCHER + TOOLBAR */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div
           role="tablist"
           aria-label="Career Vault surfaces"
-          className="inline-flex flex-wrap items-stretch gap-1 rounded-2xl border border-slate-200/90 bg-slate-100/80 p-1 shadow-2xs"
+          className="ydy-segmented inline-flex flex-wrap items-stretch gap-1 rounded-[18px] p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={view === "board"}
             onClick={() => setView("board")}
-            className={`flex flex-col items-start rounded-xl px-3.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/25 focus-visible:outline-none ${
+            className={`flex flex-col items-start rounded-[13px] px-3.5 py-2 text-left transition-colors focus-visible:outline-none ${
               view === "board"
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-700 hover:bg-white/75 hover:text-slate-900"
+                ? "ydy-segmented-active"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
             <span className="flex items-center gap-2 text-xs font-semibold">
               <Layers className="h-3.5 w-3.5 shrink-0" />
               <span>YouDoYouCanvas</span>
-              <span
-                className={`tabular-nums rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
-                  view === "board"
-                    ? "border-slate-700 bg-slate-800 text-slate-200"
-                    : "border-slate-200 bg-white text-slate-600"
-                }`}
-              >
+              <span className="tabular-nums rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-1.5 py-0.5 text-[10px] font-semibold">
                 {boardCards.length} {boardCards.length === 1 ? "card" : "cards"}
               </span>
               {liveUserNotes > 0 && (
-                <span
-                  className={`tabular-nums inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                    view === "board"
-                      ? "bg-teal-500/20 text-teal-200"
-                      : "bg-teal-50 text-[#0F766E]"
-                  }`}
-                >
+                <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E]">
                   <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
                   {liveUserNotes} live
                 </span>
               )}
             </span>
-            <span
-              className={`mt-0.5 pl-5 text-[11px] ${
-                view === "board" ? "text-slate-300" : "text-slate-500"
-              }`}
-            >
+            <span className="mt-0.5 pl-5 text-[11px] opacity-70">
               Brain Dump &amp; Proof Board
             </span>
           </button>
@@ -1037,10 +1021,10 @@ export function MasterResumeTab({
             role="tab"
             aria-selected={view === "cv"}
             onClick={() => setView("cv")}
-            className={`flex flex-col items-start rounded-xl px-3.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/25 focus-visible:outline-none ${
+            className={`flex flex-col items-start rounded-[13px] px-3.5 py-2 text-left transition-colors focus-visible:outline-none ${
               view === "cv"
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-700 hover:bg-white/75 hover:text-slate-900"
+                ? "ydy-segmented-active"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
             <span className="flex items-center gap-2 text-xs font-semibold">
@@ -1052,27 +1036,23 @@ export function MasterResumeTab({
                 {clampedScore}/100
               </span>
             </span>
-            <span
-              className={`mt-0.5 pl-5 text-[11px] ${
-                view === "cv" ? "text-slate-300" : "text-slate-500"
-              }`}
-            >
+            <span className="mt-0.5 pl-5 text-[11px] opacity-70">
               Structured Career Record
             </span>
           </button>
         </div>
 
-        {/* Clean Secondary Toolbar Actions (uniform h-9) */}
+        {/* Clean Secondary Glass Toolbar Actions */}
         <div className="flex flex-wrap items-center gap-2">
           {saveStatus === "saving" && (
-            <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-600">
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3 text-[11px] font-semibold text-[var(--ink-secondary)] backdrop-blur-xl">
               <Loader2 className="h-3 w-3 animate-spin text-[#1D4ED8]" />
               Saving…
             </span>
           )}
           {saveStatus === "saved" && (
             <span
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-200/80 bg-teal-50/70 px-2.5 text-[11px] font-semibold text-[#0F766E]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-teal-200/80 bg-teal-50/70 px-3 text-[11px] font-semibold text-[#0F766E] backdrop-blur-xl"
               title={
                 isSignedIn
                   ? "All edits synced to your private cloud vault"
@@ -1087,7 +1067,7 @@ export function MasterResumeTab({
             <button
               type="button"
               onClick={onSaveNow}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2.5 text-[11px] font-semibold text-[#BE123C] hover:bg-rose-100"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-3 text-[11px] font-semibold text-[#BE123C] hover:bg-rose-100"
             >
               <RefreshCw className="h-3 w-3" />
               Save failed — Retry
@@ -1097,7 +1077,7 @@ export function MasterResumeTab({
           <button
             type="button"
             onClick={onOpenUploader}
-            className={TOOLBAR_BTN_CLS}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] shadow-[inset_0_1px_0_var(--glass-specular)] backdrop-blur-xl hover:border-[var(--glass-border-strong)]"
           >
             <Upload className="h-3.5 w-3.5 text-[#1D4ED8]" />
             Upload Resume
@@ -1107,9 +1087,9 @@ export function MasterResumeTab({
             <button
               type="button"
               onClick={tidyBoard}
-              className={TOOLBAR_BTN_CLS}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] shadow-[inset_0_1px_0_var(--glass-specular)] backdrop-blur-xl hover:border-[var(--glass-border-strong)]"
             >
-              <LayoutGrid className="h-3.5 w-3.5 text-slate-500" />
+              <LayoutGrid className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
               Tidy
             </button>
           )}
@@ -1117,73 +1097,73 @@ export function MasterResumeTab({
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className={TOOLBAR_BTN_CLS}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] shadow-[inset_0_1px_0_var(--glass-specular)] backdrop-blur-xl hover:border-[var(--glass-border-strong)]"
             title="Preview & export career-ops compatible cv.md and profile.yml"
           >
-            <FileCode2 className="h-3.5 w-3.5 text-slate-500" />
+            <FileCode2 className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
             Export / cv.md
           </button>
 
-          {guideDismissed && (
+          {!showGuideBanner && (
             <button
               type="button"
               onClick={restoreGuide}
-              className={TOOLBAR_BTN_CLS}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               title="Show 3-step Career Vault guide"
             >
-              <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
+              <HelpCircle className="h-3.5 w-3.5" />
               Guide
             </button>
           )}
         </div>
       </div>
 
-      {/* 2. DISMISSIBLE 3-STEP MICRO-GUIDE BANNER */}
-      {!guideDismissed && (
-        <div className="rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3.5 shadow-2xs">
+      {/* 2. DISMISSIBLE 3-STEP MICRO-GUIDE BANNER (auto-collapsed once Canvas has cards so Canvas owns the viewport) */}
+      {showGuideBanner && (
+        <div className="studio-card rounded-[20px] px-4 py-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-              How Your Career Vault Works
+            <span className="text-[11px] font-semibold tracking-wide text-[var(--ink-muted)]">
+              How your Career Vault works
             </span>
             <button
               type="button"
               onClick={dismissGuide}
               aria-label="Dismiss Career Vault guide"
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none"
+              className="rounded-full p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="mt-2.5 grid gap-3 md:grid-cols-3">
-            <div className="flex items-start gap-2.5">
+            <div className="flex min-w-0 items-start gap-2.5">
               <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
                 1
               </span>
-              <div className="text-xs leading-relaxed text-slate-600">
-                <span className="font-semibold text-slate-900">
+              <div className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">
                   Brain-dump on YouDoYouCanvas
                 </span>{" "}
                 — Raw wins, links, voice notes &amp; dealbreakers. No formatting
                 pressure.
               </div>
             </div>
-            <div className="flex items-start gap-2.5">
+            <div className="flex min-w-0 items-start gap-2.5">
               <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
                 2
               </span>
-              <div className="text-xs leading-relaxed text-slate-600">
-                <span className="font-semibold text-slate-900">
+              <div className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">
                   Fold into Master Resume
                 </span>{" "}
                 — Structured career record (not limited to 1 page).
               </div>
             </div>
-            <div className="flex items-start gap-2.5">
+            <div className="flex min-w-0 items-start gap-2.5">
               <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
                 3
               </span>
-              <div className="text-xs leading-relaxed text-slate-600">
-                <span className="font-semibold text-slate-900">
+              <div className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">
                   Tailor with zero fabrication
                 </span>{" "}
                 — Every job selects only verified proof from both surfaces.
@@ -1193,39 +1173,40 @@ export function MasterResumeTab({
         </div>
       )}
 
-      {/* 3. PLAIN-ENGLISH BRIDGE STRIP (YouDoYouCanvas <-> Master Resume) */}
+      {/* 3. SINGLE-LINE FROSTED BRIDGE RIBBON (YouDoYouCanvas <-> Master Resume) */}
       {liveUserNotes > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-2xs">
-          <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#0F766E] sm:mt-0" />
-            <p className="text-xs leading-relaxed text-slate-600">
-              <strong className="tabular-nums font-semibold text-slate-900">
+        <div className="studio-card flex flex-col gap-2.5 rounded-[18px] px-4 py-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#0F766E] shadow-[0_0_8px_rgba(20,184,166,0.65)]" />
+            <p className="min-w-0 text-xs leading-snug text-[var(--ink-secondary)]">
+              <strong className="tabular-nums font-semibold text-[var(--ink-primary)]">
                 {liveUserNotes} new Canvas{" "}
                 {liveUserNotes === 1 ? "note" : "notes"}
               </strong>{" "}
-              · Already included in every job score. Click{" "}
-              <strong className="text-slate-800">Fold Canvas into Master Resume</strong>{" "}
-              anytime to merge them into structured Master bullets in ~5 seconds.
+              · Already included in every job score. Fold into Master Resume
+              bullets anytime (~5s).
             </p>
           </div>
           <button
             type="button"
             disabled={isBuilding}
             onClick={() => void onSyncBoardToMaster()}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:outline-none disabled:opacity-50"
+            className="ydy-tint-btn inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold disabled:opacity-50"
           >
             {isBuilding ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Sparkles className="h-3.5 w-3.5" />
             )}
-            {isBuilding
-              ? "Folding into Master Resume..."
-              : "Fold Canvas into Master Resume"}
+            <span className="whitespace-nowrap">
+              {isBuilding
+                ? "Folding into Master..."
+                : "Fold Canvas into Master Resume"}
+            </span>
           </button>
         </div>
       ) : lastFoldSummary ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200/90 bg-teal-50/70 px-4 py-2.5 text-xs text-teal-950">
+        <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-teal-200/90 bg-teal-50/70 px-4 py-2.5 text-xs text-teal-950">
           <div className="flex min-w-0 items-center gap-2">
             <Check className="h-4 w-4 shrink-0 text-[#0F766E]" />
             <span className="leading-snug">
@@ -1236,7 +1217,7 @@ export function MasterResumeTab({
             <button
               type="button"
               onClick={() => setView("cv")}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#0F766E] px-3 text-xs font-semibold text-white hover:bg-teal-800"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#0F766E] px-3.5 text-xs font-semibold text-white hover:bg-teal-800"
             >
               Inspect Master Resume →
             </button>
@@ -2431,7 +2412,7 @@ export function MasterResumeTab({
             if (e.target === e.currentTarget) setExportOpen(false);
           }}
         >
-          <div className="modal-enter flex h-full w-full max-w-2xl flex-col border-l border-slate-200 bg-white shadow-2xl">
+          <div className="slide-over-enter studio-card flex h-full w-full max-w-2xl flex-col rounded-l-[24px] bg-white/95 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-sm font-bold text-slate-900">

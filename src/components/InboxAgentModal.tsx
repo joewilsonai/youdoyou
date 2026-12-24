@@ -735,11 +735,11 @@ function InboxAgentModalContent({
       onClick={() => {
         if (!isBusy) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-md sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="modal-enter flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_28px_72px_-20px_rgba(15,23,42,0.38)]"
+        className="modal-enter studio-card flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-[24px] bg-white/95 shadow-[0_32px_84px_-20px_rgba(2,6,23,0.48)]"
       >
         {/* Obsidian Header */}
         <div className="border-b border-slate-800/80 bg-[#060A17] px-6 pt-5 pb-4 text-white">

@@ -36,9 +36,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-theme="airy"
       className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#F7F8FA] text-[#0F172A] font-sans selection:bg-[#1D4ED8]/15 selection:text-[#1D4ED8]">
+      <body className="min-h-full font-sans selection:bg-blue-500/20 selection:text-blue-700">
         {children}
       </body>
     </html>

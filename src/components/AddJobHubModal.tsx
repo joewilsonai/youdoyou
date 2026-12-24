@@ -276,11 +276,11 @@ function AddJobHubModalContent({
       onClick={() => {
         if (!isEvaluating) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="modal-enter max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200/90 bg-white shadow-[0_28px_72px_-20px_rgba(15,23,42,0.32)]"
+        className="modal-enter studio-card max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[24px] bg-white/95 shadow-[0_32px_84px_-20px_rgba(2,6,23,0.42)]"
       >
         {/* Top header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 pt-5 pb-4">

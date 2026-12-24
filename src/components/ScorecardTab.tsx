@@ -160,9 +160,13 @@ export function ScorecardTab({
         ) / 10
       : null;
 
-  const metadataItems = [job.location, job.salaryRange]
-    .map((val) => val?.trim())
-    .filter((val): val is string => Boolean(val));
+  const metadataItems = Array.from(
+    new Set(
+      [job.location, job.salaryRange]
+        .map((val) => val?.trim())
+        .filter((val): val is string => Boolean(val))
+    )
+  );
 
   const verifiedCount = evaluation.blockB_matches.filter(
     (m) => m.status === "verified"
@@ -269,9 +273,9 @@ export function ScorecardTab({
         </section>
       )}
 
-      {/* Signature Sculpted Obsidian Verdict Hero (Block A — 3 Clean Tiers) */}
+      {/* Signature Sculpted Liquid Glass Verdict Hero (Block A — 3 Clean Tiers) */}
       <section
-        className={`relative overflow-hidden rounded-2xl border p-6 text-white shadow-[0_24px_60px_-24px_rgba(5,8,22,0.75)] sm:p-7 ${stageBg}`}
+        className={`relative overflow-hidden rounded-[26px] border p-6 text-white shadow-[0_28px_68px_-24px_rgba(5,8,22,0.78),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl sm:p-7 ${stageBg}`}
       >
         {/* Tier 1: Role Metadata Strip */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-white/10 pb-4">
@@ -463,7 +467,7 @@ export function ScorecardTab({
               <button
                 type="button"
                 onClick={onMarkSkipped}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#E11D48] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(225,29,72,0.4)] hover:bg-rose-500"
+                className="inline-flex items-center gap-2 rounded-full bg-[#E11D48] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_28px_-6px_rgba(225,29,72,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-rose-500"
               >
                 <Ban className="h-4 w-4 shrink-0" />
                 Save My Time (Mark Skipped)
@@ -472,7 +476,7 @@ export function ScorecardTab({
               <button
                 type="button"
                 onClick={onGoTailor}
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-slate-950 shadow-md hover:bg-slate-100"
+                className="ydy-keep-light-cta inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-slate-950 shadow-[0_12px_30px_-6px_rgba(255,255,255,0.28)] hover:bg-slate-100"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
                 Verify {flaggedTermsCount} Flagged Term
@@ -483,7 +487,7 @@ export function ScorecardTab({
               <button
                 type="button"
                 onClick={onGoTailor}
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-slate-950 shadow-md hover:bg-slate-100"
+                className="ydy-keep-light-cta inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-slate-950 shadow-[0_12px_30px_-6px_rgba(255,255,255,0.28)] hover:bg-slate-100"
               >
                 Review Tailored Resume &amp; PDF
                 <ArrowRight className="h-4 w-4 shrink-0" />

@@ -136,7 +136,7 @@ export function OnboardingWizard({
       aria-labelledby="onboarding-wizard-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
     >
-      <div className="modal-enter relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#070B18] text-white shadow-[0_32px_96px_-24px_rgba(2,6,23,0.92)] ring-1 ring-white/[0.05]">
+      <div className="ydy-nebula-hud modal-enter relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[26px] text-white">
         {/* Progress Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.015] px-6 py-4">
           <div className="flex items-center gap-3.5">

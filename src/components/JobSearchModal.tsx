@@ -114,8 +114,8 @@ export function JobSearchModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-      <div className="modal-enter flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md">
+      <div className="modal-enter studio-card flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[24px] bg-white/95 shadow-[0_32px_84px_-20px_rgba(2,6,23,0.45)]">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
           <div>

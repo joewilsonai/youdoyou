@@ -775,14 +775,14 @@ export function BrainDumpCanvas({
 
   return (
     <div className="space-y-3">
-      {/* Smart Quick-Drop Bar + 1-Click Guided Capture Starters */}
-      <div className="studio-card rounded-2xl p-3">
-        <div className="flex flex-col gap-2 sm:flex-row">
+      {/* Smart macOS Spotlight Quick-Drop Bar + 1-Click Guided Capture Starters */}
+      <div className="studio-card rounded-[20px] p-2.5 sm:p-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <select
             aria-label="Card category"
             value={selectedTag}
             onChange={(e) => setSelectedTag(e.target.value as DumpTag)}
-            className="rounded-xl border border-slate-200/90 bg-slate-50/90 px-3 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-300 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+            className="h-9 shrink-0 whitespace-nowrap rounded-xl border border-[var(--glass-border)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--glass-border-strong)] focus:border-[#1D4ED8] focus:outline-none"
           >
             {(
               [
@@ -809,22 +809,22 @@ export function BrainDumpCanvas({
               }
             }}
             placeholder="Pin any win, metric, or paste a GitHub/project URL (auto-fetches & summarizes proof!)..."
-            className="w-full rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+            className="h-9 min-w-0 w-full flex-1 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-well)] px-3.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors focus:border-[#1D4ED8] focus:bg-[var(--bg-surface-strong)] focus:outline-none"
           />
           <button
             type="button"
             disabled={!draft.trim()}
             onClick={addQuickCapture}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+            className="ydy-tint-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-semibold disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" />
-            Pin to Canvas
+            <span className="whitespace-nowrap">Pin to Canvas</span>
           </button>
         </div>
 
         {/* 1-Click Guided Capture Starters */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
-          <span className="mr-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--glass-border)] pt-2">
+          <span className="mr-1 text-[11px] font-medium text-[var(--ink-muted)]">
             Quick add
           </span>
           {GUIDED_STARTERS.map((starter) => {
@@ -834,10 +834,10 @@ export function BrainDumpCanvas({
                 key={starter.id}
                 type="button"
                 onClick={() => spawnFromStarter(starter)}
-                className="group inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1 text-[11.5px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-slate-300 hover:bg-slate-50/90 hover:text-slate-950"
+                className="group inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--ink-secondary)] shadow-[inset_0_1px_0_var(--glass-specular)] hover:border-[var(--glass-border-strong)] hover:text-[var(--ink-primary)]"
               >
                 <Icon
-                  className={`h-3.5 w-3.5 text-slate-400 transition-colors ${starter.iconHoverClass}`}
+                  className={`h-3.5 w-3.5 text-[var(--ink-muted)] transition-colors ${starter.iconHoverClass}`}
                 />
                 <span>{starter.chipLabel}</span>
               </button>
@@ -846,94 +846,96 @@ export function BrainDumpCanvas({
         </div>
       </div>
 
-      {/* Full-Width Spatial YouDoYouCanvas */}
+      {/* Full-Width Spatial Liquid Glass YouDoYouCanvas */}
       <div
         id="vault-canvas"
-        className="flex scroll-mt-4 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_18px_48px_-24px_rgba(15,23,42,0.16)] md:flex-row"
+        className="ydy-canvas-surface relative flex scroll-mt-4 flex-col overflow-hidden rounded-[24px] border border-[var(--glass-border)] shadow-[var(--glass-shadow)] md:flex-row"
       >
-        {/* Left Vertical Dock */}
-        <div className="flex shrink-0 flex-row items-center gap-1.5 overflow-x-auto border-b border-slate-200/90 bg-slate-50/90 p-2 md:w-[70px] md:flex-col md:border-r md:border-b-0 md:py-4">
-          <button
-            type="button"
-            onClick={() => spawnCard("raw", "", { autoFocus: true })}
-            className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-xs"
-            title="Pin Quick Note"
-          >
-            <StickyNote className="h-4 w-4 text-amber-600" />
-            <span>Note</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              spawnCard("metric", "", {
-                title: "Big Metric / Scale",
-                metricValue: "",
-                focusField: "metric",
-                autoFocus: true,
-              })
-            }
-            className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-xs"
-            title="Pin Big Metric"
-          >
-            <BarChart3 className="h-4 w-4 text-[#0F766E]" />
-            <span>Metric</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              spawnCard("project", "", {
-                title: "Shipped Proof",
-                linkUrl: "",
-                focusField: "link",
-                autoFocus: true,
-              })
-            }
-            className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-xs"
-            title="Pin Shipped Proof / Auto-Fetch Link"
-          >
-            <Link2 className="h-4 w-4 text-[#1D4ED8]" />
-            <span>Proof</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              spawnCard("role", "", {
-                title: "Role / Experience",
-                focusField: "title",
-                autoFocus: true,
-              })
-            }
-            className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-xs"
-            title="Pin Career Role"
-          >
-            <Briefcase className="h-4 w-4 text-slate-800" />
-            <span>Role</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              spawnCard("dealbreaker", "", {
-                title: "Hard Dealbreaker",
-                focusField: "text",
-                autoFocus: true,
-              })
-            }
-            className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-xs"
-            title="Pin Dealbreaker"
-          >
-            <Ban className="h-4 w-4 text-[#BE123C]" />
-            <span>No-Go</span>
-          </button>
-          <div className="hidden h-px w-7 bg-slate-200 md:my-2 md:block" />
-          <button
-            type="button"
-            onClick={() => onLaunchVoice()}
-            className="flex flex-col items-center gap-1 rounded-xl bg-[#050816] p-2 text-[10px] font-semibold text-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.22)] hover:bg-slate-900"
-            title="Pull up Real-Talk Liz while viewing your canvas"
-          >
-            <Mic className="h-4 w-4 text-cyan-400" />
-            <span>Liz</span>
-          </button>
+        {/* Detached Floating Liquid Glass Left Tool Dock */}
+        <div className="z-10 flex shrink-0 flex-row items-center gap-1 overflow-x-auto p-2 md:w-[76px] md:flex-col md:py-3 md:pl-3 md:pr-0">
+          <div className="ydy-canvas-dock flex flex-row items-center gap-1 rounded-[18px] p-1.5 md:flex-col md:py-2.5">
+            <button
+              type="button"
+              onClick={() => spawnCard("raw", "", { autoFocus: true })}
+              className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+              title="Pin Quick Note"
+            >
+              <StickyNote className="h-4 w-4 text-amber-500" />
+              <span>Note</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                spawnCard("metric", "", {
+                  title: "Big Metric / Scale",
+                  metricValue: "",
+                  focusField: "metric",
+                  autoFocus: true,
+                })
+              }
+              className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+              title="Pin Big Metric"
+            >
+              <BarChart3 className="h-4 w-4 text-[#0F766E]" />
+              <span>Metric</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                spawnCard("project", "", {
+                  title: "Shipped Proof",
+                  linkUrl: "",
+                  focusField: "link",
+                  autoFocus: true,
+                })
+              }
+              className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+              title="Pin Shipped Proof / Auto-Fetch Link"
+            >
+              <Link2 className="h-4 w-4 text-[#1D4ED8]" />
+              <span>Proof</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                spawnCard("role", "", {
+                  title: "Role / Experience",
+                  focusField: "title",
+                  autoFocus: true,
+                })
+              }
+              className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+              title="Pin Career Role"
+            >
+              <Briefcase className="h-4 w-4 text-[var(--ink-primary)]" />
+              <span>Role</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                spawnCard("dealbreaker", "", {
+                  title: "Hard Dealbreaker",
+                  focusField: "text",
+                  autoFocus: true,
+                })
+              }
+              className="flex flex-col items-center gap-1 rounded-xl p-2 text-[10px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+              title="Pin Dealbreaker"
+            >
+              <Ban className="h-4 w-4 text-[#BE123C]" />
+              <span>No-Go</span>
+            </button>
+            <div className="hidden h-px w-7 bg-[var(--glass-border)] md:my-1.5 md:block" />
+            <button
+              type="button"
+              onClick={() => onLaunchVoice()}
+              className="flex flex-col items-center gap-1 rounded-xl bg-gradient-to-br from-[#0b132b] to-[#050816] p-2 text-[10px] font-semibold text-cyan-300 shadow-[0_8px_20px_-6px_rgba(34,211,238,0.42),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110"
+              title="Pull up Real-Talk Liz while viewing your canvas"
+            >
+              <Mic className="h-4 w-4 text-cyan-400" />
+              <span>Liz</span>
+            </button>
+          </div>
         </div>
 
         {/* Dot-Grid Spatial Canvas */}
@@ -943,10 +945,6 @@ export function BrainDumpCanvas({
           className="relative flex-1 overflow-auto"
           style={{
             minHeight: "660px",
-            backgroundColor: "#F6F8FC",
-            backgroundImage:
-              "radial-gradient(circle, rgba(148,163,184,0.42) 1px, transparent 1px)",
-            backgroundSize: "22px 22px",
           }}
         >
           {cards.length === 0 ? (
@@ -1010,20 +1008,18 @@ export function BrainDumpCanvas({
               className="relative hidden md:block"
               style={{ width: `${boardWidth}px`, height: `${boardHeight}px` }}
             >
-              <div className="pointer-events-none absolute top-4 left-[28px] flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="pointer-events-none absolute top-4 left-[28px] flex items-center gap-2 whitespace-nowrap text-[11px] font-semibold text-[var(--ink-muted)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
                 <span>Career Roles · Synced from Master</span>
               </div>
-              <div className="pointer-events-none absolute top-4 left-[352px] flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="pointer-events-none absolute top-4 left-[352px] flex items-center gap-2 whitespace-nowrap text-[11px] font-semibold text-[var(--ink-muted)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#0F766E]" />
                 <span>Verified Metrics</span>
               </div>
-              <div className="pointer-events-none absolute top-4 left-[676px] flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="pointer-events-none absolute top-4 left-[676px] flex items-center gap-2 whitespace-nowrap text-[11px] font-semibold text-[var(--ink-muted)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#1D4ED8]" />
-                <span>
-                  Proof Links &amp; Live Brain-Dump Notes · Double-click blank
-                  grid to add
-                </span>
+                <span>Proof Links &amp; Live Notes</span>
+                <span className="font-normal opacity-65">· Double-click grid to add</span>
               </div>
 
               {cards.map((card) => {
@@ -1042,12 +1038,12 @@ export function BrainDumpCanvas({
                       zIndex: isDragging ? 999 : card.z || 1,
                       width: `${CARD_WIDTH}px`,
                     }}
-                    className={`absolute top-0 left-0 flex flex-col rounded-2xl border border-t-[3px] ${meta.accent} ${meta.bg} transition-[box-shadow,border-color] duration-200 ${
+                    className={`ydy-canvas-tile absolute top-0 left-0 flex flex-col rounded-[20px] border-t-2 ${meta.accent} transition-[box-shadow,border-color] duration-200 ${
                       isDragging
-                        ? "border-slate-300 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.26)] ring-2 ring-[#1D4ED8]/30"
+                        ? "shadow-[0_28px_58px_-14px_rgba(15,23,42,0.34)] ring-2 ring-[#2563EB]/35"
                         : isRecentlySpawned
-                        ? "border-[#2563EB]/45 shadow-[0_14px_34px_-10px_rgba(37,99,235,0.22)] ring-2 ring-[#2563EB]/30"
-                        : "border-slate-200/85 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_20px_-8px_rgba(15,23,42,0.08)] hover:border-slate-300/90 hover:shadow-[0_4px_12px_-2px_rgba(15,23,42,0.07),0_16px_32px_-12px_rgba(15,23,42,0.14)]"
+                        ? "ring-2 ring-[#2563EB]/40"
+                        : "hover:border-[var(--glass-border-strong)]"
                     }`}
                   >
                     <div
@@ -1055,7 +1051,7 @@ export function BrainDumpCanvas({
                       onPointerMove={(e) => handleDragMove(e, card.id)}
                       onPointerUp={(e) => handleDragEnd(e, card.id)}
                       onPointerCancel={(e) => handleDragEnd(e, card.id)}
-                      className="flex cursor-grab items-center justify-between gap-2 border-b border-slate-100/90 px-3 py-2 select-none active:cursor-grabbing"
+                      className="flex cursor-grab items-center justify-between gap-2 border-b border-[var(--glass-border)] px-3 py-2 select-none active:cursor-grabbing"
                     >
                       <div className="flex items-center gap-1.5">
                         <GripHorizontal className="h-3.5 w-3.5 text-slate-400" />
@@ -1098,10 +1094,8 @@ export function BrainDumpCanvas({
                   <article
                     key={card.id}
                     ref={(el) => registerCardNode(`mobile:${card.id}`, el)}
-                    className={`flex flex-col rounded-2xl border border-t-[3px] ${meta.accent} ${meta.bg} transition-[box-shadow,border-color] duration-200 ${
-                      isRecentlySpawned
-                        ? "border-[#2563EB]/45 shadow-[0_12px_28px_-10px_rgba(37,99,235,0.2)] ring-2 ring-[#2563EB]/30"
-                        : "border-slate-200/85 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-8px_rgba(15,23,42,0.08)]"
+                    className={`ydy-canvas-tile flex min-w-0 flex-col rounded-[20px] border-t-2 ${meta.accent} transition-[box-shadow,border-color] duration-200 ${
+                      isRecentlySpawned ? "ring-2 ring-[#2563EB]/40" : ""
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-slate-100/90 px-3 py-2">

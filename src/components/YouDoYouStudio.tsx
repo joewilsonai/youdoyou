@@ -111,6 +111,7 @@ import {
 } from "./TailorDiffTab";
 import { TrackerTab } from "./TrackerTab";
 import { WelcomeGate } from "./WelcomeGate";
+import { GlassStudioControl } from "./GlassStudioControl";
 
 type PrimaryRoom = "jobs" | "board" | "pipeline";
 type JobStage = "scorecard" | "tailor" | "apply";
@@ -2345,7 +2346,7 @@ export function YouDoYouStudio() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="ydy-studio-shell flex min-h-screen flex-col">
       {/* Modals & Non-blocking Floating Real-Talk Liz Voice Coach */}
       <OnboardingWizard
         open={onboardingOpen}
@@ -2497,46 +2498,48 @@ export function YouDoYouStudio() {
         onClose={() => setAccountModalOpen(false)}
       />
 
-      {/* Toast (z-[60] so errors remain visible above open modals) */}
+      {/* Floating macOS 27 Liquid Glass Toast */}
       {toast && (
         <button
           type="button"
           onClick={() => setToast(null)}
           title="Click to dismiss"
-          className={`modal-enter fixed left-5 bottom-5 z-[60] max-w-md rounded-xl border px-4 py-3 text-left text-xs font-semibold shadow-2xl ${
+          className={`modal-enter fixed left-5 bottom-5 z-[60] max-w-md rounded-2xl border px-4 py-3 text-left text-xs font-semibold shadow-2xl backdrop-blur-2xl ${
             toast.kind === "ok"
-              ? "border-teal-400/40 bg-[#050816] text-teal-200"
-              : "border-rose-400/40 bg-rose-950 text-rose-100"
+              ? "border-teal-400/35 bg-[#060c1d]/90 text-teal-200 shadow-[0_18px_40px_rgba(2,6,23,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]"
+              : "border-rose-400/40 bg-rose-950/92 text-rose-100 shadow-[0_18px_40px_rgba(76,5,25,0.5),inset_0_1px_0_rgba(255,255,255,0.15)]"
           }`}
         >
           {toast.text}
         </button>
       )}
 
-      {/* ONE Single Slim Obsidian Header (2-row responsive below md so 390px mobile has zero overflow) */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060A17]/95 text-white backdrop-blur-xl">
-        <div className="mx-auto max-w-[1440px] px-3 py-2.5 sm:px-6">
+      {/* Floating macOS 27 Liquid Glass Window Toolbar (content glides softly beneath!) */}
+      <header className="sticky top-2.5 z-30 mx-auto w-full max-w-[1440px] px-3 pt-2.5 sm:px-6">
+        <div className="ydy-glass-bar rounded-[22px] px-3 py-2 sm:px-4">
           <div className="flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex shrink-0 items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-400 font-display text-xs font-extrabold text-white shadow-[0_0_20px_rgba(37,99,235,0.45)]">
+            {/* macOS Squircle App Identity */}
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div className="ydy-app-icon flex h-8 w-8 items-center justify-center rounded-[10px] font-display text-[11.5px] font-extrabold tracking-tight text-white">
                 YDY
               </div>
-              <span className="font-display text-base font-extrabold tracking-tight text-white">
+              <span className="font-display text-[15.5px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
                 YouDoYou
               </span>
             </div>
 
+            {/* macOS Segmented Liquid Glass Room Switcher */}
             <nav
               aria-label="Primary studio rooms"
-              className="hidden items-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1 md:flex"
+              className="ydy-segmented hidden items-center gap-1 rounded-[14px] p-1 md:flex"
             >
               <button
                 type="button"
                 onClick={() => setRoom("board")}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold ${
                   room === "board"
-                    ? "bg-white text-slate-950 shadow-sm"
-                    : "text-slate-300 hover:text-white"
+                    ? "ydy-segmented-active"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 }`}
               >
                 <Layers className="h-3.5 w-3.5 shrink-0" />
@@ -2545,10 +2548,10 @@ export function YouDoYouStudio() {
               <button
                 type="button"
                 onClick={() => setRoom("jobs")}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold ${
                   room === "jobs"
-                    ? "bg-white text-slate-950 shadow-sm"
-                    : "text-slate-300 hover:text-white"
+                    ? "ydy-segmented-active"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 }`}
               >
                 <Briefcase className="h-3.5 w-3.5 shrink-0" />
@@ -2557,16 +2560,16 @@ export function YouDoYouStudio() {
               <button
                 type="button"
                 onClick={() => setRoom("pipeline")}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold ${
                   room === "pipeline"
-                    ? "bg-white text-slate-950 shadow-sm"
-                    : "text-slate-300 hover:text-white"
+                    ? "ydy-segmented-active"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 }`}
               >
                 <Kanban className="h-3.5 w-3.5 shrink-0" />
                 <span className="whitespace-nowrap">
                   Pipeline{" "}
-                  <span className="font-mono text-[11px] opacity-75 tabular-nums">
+                  <span className="font-mono text-[11px] opacity-70 tabular-nums">
                     ({workspaces.length})
                   </span>
                 </span>
@@ -2581,14 +2584,15 @@ export function YouDoYouStudio() {
               </button>
             </nav>
 
+            {/* Right Utility Cluster */}
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setVoiceModalOpen((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold sm:gap-2 sm:px-3 ${
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold sm:gap-2 sm:px-3.5 ${
                   voiceModalOpen
-                    ? "border-cyan-300 bg-cyan-400/25 text-white"
-                    : "border-cyan-400/35 bg-cyan-500/12 text-cyan-200 hover:bg-cyan-500/20"
+                    ? "border-cyan-400/60 bg-cyan-500/20 text-[var(--ink-primary)] shadow-[0_0_20px_rgba(6,182,212,0.28)]"
+                    : "border-[var(--glass-border)] bg-[var(--bg-well)] text-[var(--ink-primary)] hover:border-cyan-400/45"
                 }`}
                 title="Pull up Real-Talk Liz anytime while viewing your screen"
               >
@@ -2605,7 +2609,7 @@ export function YouDoYouStudio() {
                   postToExtension("YOUDOYOU_WEB_PING");
                   setNewJobOpen(true);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2563EB] px-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(37,99,235,0.38)] hover:bg-blue-500 sm:px-3"
+                className="ydy-tint-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold sm:px-4"
                 title="Paste a job URL/JD, search 17 live ATS boards, or open your LinkedIn Clipper queue"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
@@ -2614,11 +2618,13 @@ export function YouDoYouStudio() {
                 </span>
                 <span className="whitespace-nowrap sm:hidden">Add Job</span>
                 {pendingLinkedInCount > 0 && (
-                  <span className="rounded-full bg-teal-300 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950 tabular-nums">
+                  <span className="rounded-full bg-white/95 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950 tabular-nums">
                     {pendingLinkedInCount}
                   </span>
                 )}
               </button>
+
+              <GlassStudioControl />
 
               <button
                 type="button"
@@ -2626,7 +2632,7 @@ export function YouDoYouStudio() {
                   setAccountInitialTab("privacy");
                   setAccountModalOpen(true);
                 }}
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/6 px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/12"
+                className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--glass-border-strong)]"
                 title="Account, Privacy, Wipe Data & Delete Account"
               >
                 {user?.avatarUrl ? (
@@ -2634,10 +2640,10 @@ export function YouDoYouStudio() {
                   <img
                     src={user.avatarUrl}
                     alt={user.name}
-                    className="h-5 w-5 rounded-full"
+                    className="h-5 w-5 rounded-full ring-1 ring-black/10"
                   />
                 ) : (
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-teal-300" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-teal-500" />
                 )}
                 <span className="hidden whitespace-nowrap md:inline">
                   {user ? user.name.split(" ")[0] : "Demo · Sign In"}
@@ -2649,15 +2655,15 @@ export function YouDoYouStudio() {
           {/* Compact mobile room switcher (< md) */}
           <nav
             aria-label="Mobile studio rooms"
-            className="mt-2 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1 md:hidden"
+            className="ydy-segmented mt-2 grid grid-cols-3 gap-1 rounded-[13px] p-1 md:hidden"
           >
             <button
               type="button"
               onClick={() => setRoom("board")}
-              className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
+              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 text-[11px] font-semibold ${
                 room === "board"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-300 hover:text-white"
+                  ? "ydy-segmented-active"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
@@ -2666,10 +2672,10 @@ export function YouDoYouStudio() {
             <button
               type="button"
               onClick={() => setRoom("jobs")}
-              className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
+              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 text-[11px] font-semibold ${
                 room === "jobs"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-300 hover:text-white"
+                  ? "ydy-segmented-active"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               <Briefcase className="h-3.5 w-3.5 shrink-0" />
@@ -2678,10 +2684,10 @@ export function YouDoYouStudio() {
             <button
               type="button"
               onClick={() => setRoom("pipeline")}
-              className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
+              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 text-[11px] font-semibold ${
                 room === "pipeline"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-300 hover:text-white"
+                  ? "ydy-segmented-active"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               <Kanban className="h-3.5 w-3.5 shrink-0" />
@@ -2691,11 +2697,10 @@ export function YouDoYouStudio() {
             </button>
           </nav>
         </div>
-        <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-cyan-400/55 to-blue-600/55 opacity-75" />
       </header>
 
       {/* Main Content */}
-      <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
+      <div className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 sm:px-6">
         {/* ROOM 1: JOBS */}
         {room === "jobs" &&
           (!activeWorkspace ? (
@@ -2843,10 +2848,13 @@ export function YouDoYouStudio() {
                   </div>
                 )}
 
-                <div className="studio-card rounded-2xl p-3">
-                  <div className="mb-2.5 flex items-center justify-between px-1.5">
-                    <span className="text-xs font-bold text-slate-900">
-                      Evaluated Jobs ({workspaces.length})
+                <div className="ydy-glass-sidebar rounded-[22px] p-3">
+                  <div className="mb-2.5 flex items-center justify-between px-2">
+                    <span className="text-xs font-bold tracking-[-0.01em] text-[var(--ink-primary)]">
+                      Evaluated Jobs{" "}
+                      <span className="font-mono font-semibold text-[var(--ink-muted)] tabular-nums">
+                        ({workspaces.length})
+                      </span>
                     </span>
                     <button
                       type="button"
@@ -2854,7 +2862,7 @@ export function YouDoYouStudio() {
                         postToExtension("YOUDOYOU_WEB_PING");
                         setNewJobOpen(true);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-blue-100"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:border-blue-400/40"
                     >
                       <Plus className="h-3 w-3" />
                       Add / Find
@@ -2876,18 +2884,18 @@ export function YouDoYouStudio() {
                           key={ws.id}
                           type="button"
                           onClick={() => setActiveId(ws.id)}
-                          className={`w-full rounded-xl border p-3 text-left transition ${
+                          className={`w-full rounded-[15px] border px-3 py-2.5 text-left transition ${
                             selected
-                              ? "border-slate-900 bg-[#0A1022] text-white shadow-md"
-                              : "border-slate-100 bg-slate-50/70 text-slate-900 hover:border-slate-300 hover:bg-white"
+                              ? "border-white/15 bg-gradient-to-br from-[#0b132b] to-[#060a17] text-white shadow-[0_12px_28px_-12px_rgba(5,8,22,0.7),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                              : "border-transparent bg-transparent text-[var(--ink-primary)] hover:border-[var(--glass-border)] hover:bg-[var(--bg-surface)]"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="line-clamp-1 text-xs font-bold">
+                            <span className="line-clamp-1 text-[12.5px] font-semibold tracking-[-0.01em]">
                               {ws.job.company}
                             </span>
                             <span
-                              className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                              className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums ${
                                 selected
                                   ? "border-white/20 bg-white/12 text-white"
                                   : badge
@@ -2898,7 +2906,7 @@ export function YouDoYouStudio() {
                           </div>
                           <div
                             className={`mt-0.5 line-clamp-1 text-[11px] ${
-                              selected ? "text-slate-300" : "text-slate-600"
+                              selected ? "text-slate-300" : "text-[var(--ink-secondary)]"
                             }`}
                           >
                             {ws.job.title}
@@ -2906,7 +2914,7 @@ export function YouDoYouStudio() {
                           <div className="mt-1.5 flex items-center justify-between text-[10px]">
                             <span
                               className={`capitalize ${
-                                selected ? "text-cyan-300" : "text-slate-500"
+                                selected ? "text-cyan-300" : "text-[var(--ink-muted)]"
                               }`}
                             >
                               {ws.evaluation.verdict === "skip"
@@ -2915,7 +2923,7 @@ export function YouDoYouStudio() {
                             </span>
                             {ws.isDemo && (
                               <span
-                                className={`rounded px-1.5 py-0.5 font-mono ${
+                                className={`rounded-full px-1.5 py-0.5 font-mono ${
                                   selected
                                     ? "bg-white/12 text-slate-300"
                                     : "bg-slate-200/70 text-slate-600"
@@ -3075,8 +3083,8 @@ export function YouDoYouStudio() {
                   ];
 
                   return (
-                    <div className="space-y-2">
-                      <div className="studio-card flex flex-col gap-2 rounded-2xl p-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1.5">
+                      <div className="studio-card flex flex-col gap-2 rounded-[20px] p-1.5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="grid flex-1 grid-cols-1 gap-1.5 sm:grid-cols-3">
                           {railSteps.map((st) => {
                             const active = jobStage === st.id;
@@ -3085,19 +3093,19 @@ export function YouDoYouStudio() {
                                 key={st.id}
                                 type="button"
                                 onClick={() => setJobStage(st.id)}
-                                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                                className={`flex min-w-0 items-center justify-between gap-2 rounded-[14px] border px-3 py-2 text-left transition ${
                                   active
-                                    ? "border-slate-900 bg-slate-900 text-white shadow-xs"
-                                    : "border-transparent bg-slate-50/80 text-slate-700 hover:border-slate-200 hover:bg-white"
+                                    ? "border-white/15 bg-gradient-to-br from-[#0b132b] to-[#060a17] text-white shadow-[0_10px_24px_-10px_rgba(5,8,22,0.65),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                                    : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:border-[var(--glass-border)] hover:bg-[var(--bg-well)]"
                                 }`}
                               >
                                 <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                                  <div className="flex items-center gap-1.5 text-xs font-semibold">
                                     <span
                                       className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] ${
                                         active
                                           ? "bg-white/15 text-white"
-                                          : "bg-slate-200 text-slate-700"
+                                          : "bg-[var(--bg-well)] text-[var(--ink-secondary)]"
                                       }`}
                                     >
                                       {st.num}
@@ -3114,7 +3122,7 @@ export function YouDoYouStudio() {
                                 </div>
                                 <span className="shrink-0">
                                   {active ? (
-                                    <span className="inline-block h-2 w-2 rounded-full bg-cyan-300" />
+                                    <span className="inline-block h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.85)]" />
                                   ) : (
                                     st.icon
                                   )}
@@ -3128,7 +3136,7 @@ export function YouDoYouStudio() {
                           <button
                             type="button"
                             onClick={nextBestStep.onClick}
-                            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-bold text-white hover:bg-blue-700"
+                            className="ydy-tint-btn inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[14px] px-4 text-xs font-semibold"
                           >
                             <span className="whitespace-nowrap">
                               {nextBestStep.label}
@@ -3139,8 +3147,8 @@ export function YouDoYouStudio() {
                       </div>
 
                       {user && cloudSavedAt && (
-                        <div className="flex justify-end px-1">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                        <div className="flex justify-end px-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
                             <CloudCheck className="h-3.5 w-3.5 text-[#0F766E]" />
                             Synced to private Supabase vault
                           </span>
@@ -3321,16 +3329,16 @@ export function YouDoYouStudio() {
         )}
       </div>
 
-      {/* Minimal Footer */}
-      <footer className="border-t border-slate-200/80 bg-white/90">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      {/* Whisper-quiet Frosted Footer */}
+      <footer className="border-t border-[var(--glass-border)] bg-[var(--bg-chrome)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-3.5 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>
-            <strong className="text-slate-800">YouDoYou</strong> · Independent MIT studio based on{" "}
+            <strong className="font-semibold text-[var(--ink-primary)]">YouDoYou</strong> · Independent MIT studio based on{" "}
             <a
               href="https://github.com/career-ops-hq/career-ops"
               target="_blank"
               rel="noreferrer"
-              className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-[#1D4ED8]"
+              className="font-medium text-[var(--ink-secondary)] underline decoration-[var(--glass-border-strong)] underline-offset-2 hover:text-[var(--ink-primary)]"
             >
               career-ops
             </a>{" "}
@@ -3339,7 +3347,7 @@ export function YouDoYouStudio() {
               href="https://github.com/joewilsonai/d2h2"
               target="_blank"
               rel="noreferrer"
-              className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-[#1D4ED8]"
+              className="font-medium text-[var(--ink-secondary)] underline decoration-[var(--glass-border-strong)] underline-offset-2 hover:text-[var(--ink-primary)]"
             >
               Dumped2Hire
             </a>
@@ -3351,7 +3359,7 @@ export function YouDoYouStudio() {
               setAccountInitialTab("privacy");
               setAccountModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
           >
             <Sparkles className="h-3 w-3 text-[#0F766E]" />
             Privacy · Wipe / Blank Slate · Delete Account

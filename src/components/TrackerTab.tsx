@@ -982,7 +982,7 @@ export function TrackerTab({
       {/* Smooth Slide-Over Detail Drawer */}
       {drawerWorkspace && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-label={`${drawerWorkspace.job.title} at ${drawerWorkspace.job.company} details`}
@@ -992,7 +992,7 @@ export function TrackerTab({
             }
           }}
         >
-          <aside className="slide-over-enter flex h-full w-full max-w-2xl flex-col bg-[#F6F8FC] shadow-2xl">
+          <aside className="slide-over-enter flex h-full w-full max-w-2xl flex-col overflow-hidden rounded-l-[24px] border-l border-[var(--glass-border)] bg-[var(--bg-paper)] shadow-2xl">
             {/* Obsidian Sticky Drawer Header */}
             <div className="shrink-0 border-b border-slate-800 bg-[radial-gradient(ellipse_at_top_left,rgba(37,99,235,0.28)_0%,#0B1120_58%,#060913_100%)] px-5 py-4 text-white sm:px-6 sm:py-5">
               <div className="flex items-start justify-between gap-4">
