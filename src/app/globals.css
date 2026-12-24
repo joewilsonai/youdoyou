@@ -498,6 +498,8 @@ button:not(:disabled):active {
 [data-theme="obsidian"] .ydy-studio-shell [class^="bg-emerald-50/"],
 [data-theme="obsidian"] .ydy-studio-shell [class*=" bg-emerald-50/"],
 [data-theme="obsidian"] .ydy-studio-shell [class~="bg-emerald-100"],
+[data-theme="obsidian"] .ydy-studio-shell [class^="bg-emerald-100/"],
+[data-theme="obsidian"] .ydy-studio-shell [class*=" bg-emerald-100/"],
 [data-theme="obsidian"] .ydy-studio-shell [class~="bg-green-50"],
 [data-theme="obsidian"] .ydy-studio-shell [class~="bg-green-100"] {
   background-color: rgba(20, 184, 166, 0.10);
@@ -581,6 +583,16 @@ button:not(:disabled):active {
   color: #fda4af;
 }
 
+/* Soft hairline table/list dividers in Smoked Obsidian (Tailwind v4 uses > :not(:last-child), so > * covers row 1 too!) */
+[data-theme="obsidian"] .ydy-studio-shell [class*="divide-slate-"] > * {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Soft obsidian focus on inputs that use focus:bg-white (prevents white flash!) */
+[data-theme="obsidian"] .ydy-studio-shell .focus\:bg-white:focus {
+  background-color: rgba(11, 18, 36, 0.92);
+}
+
 /* Soft, understated dark-mode active buttons & selected pills (never glaring white!) */
 [data-theme="obsidian"] .ydy-studio-shell .bg-slate-900 {
   background-color: rgba(255, 255, 255, 0.11);
@@ -601,15 +613,84 @@ button:not(:disabled):active {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-slate-800:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-white:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-slate-50:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-slate-100:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-blue-100:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-amber-50:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-amber-100:hover,
-  [data-theme="obsidian"] .ydy-studio-shell .hover\:bg-rose-50:hover {
-    background-color: rgba(255, 255, 255, 0.09);
+  /* Whisper-soft glass hover on ALL light-mode hover:bg-* rows/buttons/chips (never touches *-500 primary CTAs) */
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-white"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-slate-50"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-slate-50/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-slate-100"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-slate-100/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-slate-200"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-slate-200/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-slate-800"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-slate-900"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-blue-50"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-blue-50/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-blue-100"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-blue-100/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-teal-50"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-teal-50/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-teal-100"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-teal-100/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-emerald-50"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-emerald-50/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-emerald-100"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-emerald-100/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-amber-50"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-amber-50/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-amber-100"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-amber-100/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-rose-50"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-rose-50/"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-rose-100"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:bg-rose-100/"]:hover {
+    background-color: rgba(255, 255, 255, 0.055);
+  }
+
+  /* Keep hovered text luminous in Smoked Obsidian */
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-slate-950:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-slate-900:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-slate-800:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-slate-700:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .group:hover .group-hover\:text-slate-950,
+  [data-theme="obsidian"] .ydy-studio-shell .group:hover .group-hover\:text-slate-900 {
+    color: #f8fafc;
+  }
+
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-slate-600:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .group:hover .group-hover\:text-slate-600 {
+    color: #cbd5e1;
+  }
+
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-blue-800:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .group:hover .group-hover\:text-\[\#1D4ED8\] {
+    color: #93c5fd;
+  }
+
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-teal-950:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .group:hover .group-hover\:text-\[\#0F766E\] {
+    color: #5eead4;
+  }
+
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-rose-600:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .hover\:text-rose-700:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .group:hover .group-hover\:text-\[\#BE123C\] {
+    color: #fda4af;
+  }
+
+  /* Soft obsidian hover rims instead of bright gray borders */
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:border-slate-200"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:border-slate-300"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:border-slate-400"]:hover,
+  [data-theme="obsidian"] .ydy-studio-shell .group:hover .group-hover\:border-slate-300 {
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:border-blue-300"]:hover {
+    border-color: rgba(var(--ydy-tint-rgb), 0.48);
+  }
+
+  [data-theme="obsidian"] .ydy-studio-shell [class*="hover:border-rose-200"]:hover {
+    border-color: rgba(251, 113, 133, 0.38);
   }
 }
 
