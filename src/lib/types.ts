@@ -285,9 +285,25 @@ export interface AtsLintFinding {
   detail: string;
 }
 
+export interface FlaggedTermLocation {
+  section: "competency" | "headline" | "summary" | "experience" | "project";
+  label: string;
+  expId?: string;
+  bulletIdx?: number;
+  projId?: string;
+  competencyIdx?: number;
+  excerpt: string;
+}
+
+export interface FlaggedResumeTerm {
+  term: string;
+  locations: FlaggedTermLocation[];
+}
+
 export interface AtsLintResult {
   score: number; // 0 - 100
   passed: number;
   total: number;
   findings: AtsLintFinding[];
+  flaggedItems?: FlaggedResumeTerm[];
 }

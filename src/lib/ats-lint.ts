@@ -1,6 +1,8 @@
 import type {
   AtsLintFinding,
   AtsLintResult,
+  FlaggedResumeTerm,
+  FlaggedTermLocation,
   MasterResume,
   TailoredResumeResult,
 } from "./types";
@@ -15,14 +17,79 @@ const STANDARD_HEADERS = [
   "Skills",
 ];
 
+function findTermLocations(
+  term: string,
+  tailored: TailoredResumeResult
+): FlaggedTermLocation[] {
+  const needle = term.toLowerCase().trim();
+  if (!needle) return [];
+  const locations: FlaggedTermLocation[] = [];
+
+  tailored.coreCompetencies.forEach((skill, idx) => {
+    if (skill.toLowerCase().includes(needle)) {
+      locations.push({
+        section: "competency",
+        label: "Core Competencies",
+        competencyIdx: idx,
+        excerpt: skill,
+      });
+    }
+  });
+
+  if ((tailored.headline || "").toLowerCase().includes(needle)) {
+    locations.push({
+      section: "headline",
+      label: "Headline",
+      excerpt: tailored.headline,
+    });
+  }
+
+  if ((tailored.summary || "").toLowerCase().includes(needle)) {
+    locations.push({
+      section: "summary",
+      label: "Professional Summary",
+      excerpt: tailored.summary,
+    });
+  }
+
+  tailored.experience.forEach((exp) => {
+    exp.bullets.forEach((bullet, bIdx) => {
+      if (bullet.toLowerCase().includes(needle)) {
+        locations.push({
+          section: "experience",
+          label: `${exp.role} @ ${exp.company} (Bullet #${bIdx + 1})`,
+          expId: exp.id,
+          bulletIdx: bIdx,
+          excerpt: bullet,
+        });
+      }
+    });
+  });
+
+  (tailored.projects || []).forEach((proj) => {
+    const combined = `${proj.name} ${proj.summary} ${proj.tech.join(" ")}`.toLowerCase();
+    if (combined.includes(needle)) {
+      locations.push({
+        section: "project",
+        label: `Project: ${proj.name}`,
+        projId: proj.id,
+        excerpt: proj.summary || proj.tech.join(", "),
+      });
+    }
+  });
+
+  return locations;
+}
+
 /**
  * Real ATS lint rules ported from career-ops templates/ats-rules.yml + modes/pdf.md
- * plus a zero-fabrication token integrity audit against the Master Resume.
+ * plus a zero-fabrication token integrity audit against the Master Resume & YouDoYouCanvas.
  */
 export function runAtsLint(
   master: MasterResume,
   tailored: TailoredResumeResult,
-  renderedHtml: string
+  renderedHtml: string,
+  liveBoardNotes: string[] = []
 ): AtsLintResult {
   const findings: AtsLintFinding[] = [];
 
@@ -129,7 +196,7 @@ export function runAtsLint(
     }.`,
   });
 
-  // 8. Zero-fabrication skill check against Master Resume
+  // 8. Zero-fabrication skill check against Master Resume + YouDoYouCanvas live notes
   const masterCorpus = [
     master.headline,
     master.summary,
@@ -138,30 +205,60 @@ export function runAtsLint(
     ...master.projects.flatMap((p) => [p.name, p.summary, ...p.tech]),
     ...master.certifications,
     ...master.education.map((ed) => `${ed.school} ${ed.degree}`),
+    ...liveBoardNotes,
   ]
     .join(" ")
     .toLowerCase();
 
-  const missingCompetencies = tailored.coreCompetencies.filter((skill) => {
-    const clean = skill.toLowerCase().trim();
-    if (!clean) return false;
-    // Check direct inclusion or main token match against master corpus
-    if (masterCorpus.includes(clean)) return false;
+  const isInMasterCorpus = (term: string): boolean => {
+    const clean = term.toLowerCase().trim();
+    if (!clean) return true;
+    if (masterCorpus.includes(clean)) return true;
     const tokens = clean.split(/[\s/,-]+/).filter((t) => t.length >= 3);
-    if (tokens.length === 0) return false;
-    return !tokens.every((t) => masterCorpus.includes(t));
-  });
+    if (tokens.length === 0) return true;
+    return tokens.every((t) => masterCorpus.includes(t));
+  };
+
+  const missingCompetencies = tailored.coreCompetencies.filter(
+    (skill) => !isInMasterCorpus(skill)
+  );
+
+  // Also include any model-flagged terms that are still present in the tailored resume and absent from Master
+  const flaggedTermSet = new Map<string, string>();
+  for (const term of missingCompetencies) {
+    flaggedTermSet.set(term.toLowerCase().trim(), term.trim());
+  }
+  for (const extra of tailored.integrityAudit.unverifiedTermsFlagged || []) {
+    const clean = extra.trim();
+    if (!clean || isInMasterCorpus(clean)) continue;
+    if (findTermLocations(clean, tailored).length > 0) {
+      flaggedTermSet.set(clean.toLowerCase(), clean);
+    }
+  }
+
+  const flaggedItems: FlaggedResumeTerm[] = Array.from(
+    flaggedTermSet.values()
+  ).map((term) => ({
+    term,
+    locations: findTermLocations(term, tailored),
+  }));
 
   const hasFabrication =
-    tailored.integrityAudit.fabricatedSkillsCount > 0 ||
-    missingCompetencies.length > 0;
+    flaggedItems.length > 0 ||
+    (tailored.integrityAudit.fabricatedSkillsCount > 0 &&
+      (tailored.integrityAudit.unverifiedTermsFlagged || []).some(
+        (t) => !isInMasterCorpus(t)
+      ));
+
   findings.push({
     id: "zero-fabrication-audit",
     rule: "Zero-fabrication Master Resume check",
     status: hasFabrication ? "warn" : "pass",
     detail: hasFabrication
-      ? `Flagged terms not directly found in Master Resume: ${missingCompetencies.join(", ")}. Verify before exporting.`
-      : "Every competency and experience claim traces back to your Master Resume.",
+      ? `Flagged terms not directly found in Master Resume: ${flaggedItems
+          .map((item) => item.term)
+          .join(", ")}. Verify, edit live, or save to Master before exporting.`
+      : "Every competency and experience claim traces back to your Master Resume or YouDoYouCanvas.",
   });
 
   const passed = findings.filter((f) => f.status === "pass").length;
@@ -172,5 +269,6 @@ export function runAtsLint(
     passed,
     total: findings.length,
     findings,
+    flaggedItems,
   };
 }

@@ -70,7 +70,10 @@ import {
 import { NewJobModal } from "./NewJobModal";
 import { OnboardingWizard } from "./OnboardingWizard";
 import { ScorecardTab } from "./ScorecardTab";
-import { TailorDiffTab } from "./TailorDiffTab";
+import {
+  TailorDiffTab,
+  type LiveEditMasterSyncPayload,
+} from "./TailorDiffTab";
 import { TrackerTab } from "./TrackerTab";
 import { WelcomeGate } from "./WelcomeGate";
 
@@ -1231,6 +1234,253 @@ export function YouDoYouStudio() {
     );
   };
 
+  const appendVerifiedCanvasNote = (
+    cards: BrainDumpCard[],
+    line: string
+  ): BrainDumpCard[] => {
+    const clean = line.trim();
+    if (!clean) return cards;
+    const CARD_TITLE = "Verified Skills & Live Resume Edits";
+    const existingIdx = cards.findIndex((c) => c.title === CARD_TITLE);
+    if (existingIdx !== -1) {
+      const existing = cards[existingIdx];
+      if (existing.text.toLowerCase().includes(clean.toLowerCase())) {
+        return cards;
+      }
+      return cards.map((c, idx) =>
+        idx === existingIdx
+          ? {
+              ...c,
+              text: c.text.trim() ? `${c.text.trim()}\n• ${clean}` : `• ${clean}`,
+            }
+          : c
+      );
+    }
+
+    const draft: Partial<BrainDumpCard> = {
+      tag: "win",
+      title: CARD_TITLE,
+      text: `• ${clean}`,
+    };
+    const slot = findNonOverlappingSlot(cards, draft, 2);
+    return [
+      ...cards,
+      {
+        id: `verified-edits-${Date.now()}`,
+        tag: "win",
+        title: CARD_TITLE,
+        text: `• ${clean}`,
+        x: slot.x,
+        y: slot.y,
+        z: cards.reduce((acc, c) => Math.max(acc, c.z || 1), 1) + 1,
+        createdAt: new Date().toISOString(),
+        source: "user_note",
+        folded: false,
+      },
+    ];
+  };
+
+  const handleApproveTermToMaster = (
+    ws: ApplicationWorkspace,
+    term: string
+  ) => {
+    const clean = term.trim();
+    if (!clean) return;
+
+    const alreadySkill = master.coreCompetencies.some(
+      (c) => c.toLowerCase().trim() === clean.toLowerCase()
+    );
+    const nextMaster: MasterResume = alreadySkill
+      ? master
+      : {
+          ...master,
+          coreCompetencies: [...master.coreCompetencies, clean],
+        };
+    setMaster(nextMaster);
+
+    const nextCards = appendVerifiedCanvasNote(
+      boardCards,
+      `Verified skill (${ws.job.company}): ${clean}`
+    );
+    setBoardCards(nextCards);
+
+    const nextHash = computeMasterFingerprint(
+      nextMaster,
+      serializeLiveBoardNotes(nextCards)
+    );
+    const cleanedUnverified = (
+      ws.tailored.integrityAudit.unverifiedTermsFlagged || []
+    ).filter((t) => t.toLowerCase().trim() !== clean.toLowerCase());
+
+    handleUpdateWorkspace({
+      ...ws,
+      evaluatedMasterHash: nextHash,
+      tailored: {
+        ...ws.tailored,
+        integrityAudit: {
+          ...ws.tailored.integrityAudit,
+          fabricatedSkillsCount: 0,
+          unverifiedTermsFlagged: cleanedUnverified,
+        },
+      },
+      updatedAt: new Date().toISOString(),
+    });
+
+    showToast(
+      "ok",
+      `Verified "${clean}" — saved to Master Resume & YouDoYouCanvas (no AI rerun needed).`
+    );
+  };
+
+  const handleSaveLiveEditToMaster = (
+    ws: ApplicationWorkspace,
+    payload: LiveEditMasterSyncPayload
+  ) => {
+    let nextMaster = master;
+    let nextCards = boardCards;
+    let addedBulletsCount = 0;
+    let addedSkillsCount = 0;
+
+    if (payload.section === "summary" && payload.text?.trim()) {
+      nextCards = appendVerifiedCanvasNote(
+        nextCards,
+        `Summary angle (${ws.job.company}): ${payload.text.trim()}`
+      );
+    } else if (payload.section === "bullet" && payload.text?.trim()) {
+      const bulletText = payload.text.trim();
+      const targetIdx = nextMaster.experience.findIndex(
+        (e) =>
+          (payload.expId && e.id === payload.expId) ||
+          (payload.company &&
+            payload.role &&
+            e.company.toLowerCase() === payload.company.toLowerCase() &&
+            e.role.toLowerCase() === payload.role.toLowerCase()) ||
+          (payload.company &&
+            e.company.toLowerCase() === payload.company.toLowerCase())
+      );
+
+      if (targetIdx !== -1) {
+        const targetRole = nextMaster.experience[targetIdx];
+        const exists = targetRole.bullets.some(
+          (b) => b.trim().toLowerCase() === bulletText.toLowerCase()
+        );
+        if (!exists) {
+          nextMaster = {
+            ...nextMaster,
+            experience: nextMaster.experience.map((e, idx) =>
+              idx === targetIdx
+                ? { ...e, bullets: [...e.bullets, bulletText] }
+                : e
+            ),
+          };
+          addedBulletsCount = 1;
+        }
+      }
+
+      nextCards = appendVerifiedCanvasNote(
+        nextCards,
+        `${payload.role ? `${payload.role} @ ${payload.company}` : ws.job.company}: ${bulletText}`
+      );
+    } else if (payload.section === "all") {
+      // Merge any new competencies into Master Resume
+      const existingSkills = new Set(
+        nextMaster.coreCompetencies.map((c) => c.toLowerCase().trim())
+      );
+      const newSkills: string[] = [];
+      for (const skill of payload.tailored.coreCompetencies) {
+        const clean = skill.trim();
+        if (!clean || existingSkills.has(clean.toLowerCase())) continue;
+        existingSkills.add(clean.toLowerCase());
+        newSkills.push(clean);
+      }
+      addedSkillsCount = newSkills.length;
+
+      // Merge any new/edited bullets into matching Master Resume roles (preserving existing master bullets)
+      const updatedExperience = nextMaster.experience.map((masterExp) => {
+        const matchingTailored = payload.tailored.experience.find(
+          (te) =>
+            te.id === masterExp.id ||
+            (te.company.toLowerCase() === masterExp.company.toLowerCase() &&
+              te.role.toLowerCase() === masterExp.role.toLowerCase())
+        );
+        if (!matchingTailored) return masterExp;
+
+        const existingBulletSet = new Set(
+          masterExp.bullets.map((b) => b.trim().toLowerCase())
+        );
+        const additions: string[] = [];
+        for (const b of matchingTailored.bullets) {
+          const clean = b.trim();
+          if (!clean || existingBulletSet.has(clean.toLowerCase())) continue;
+          existingBulletSet.add(clean.toLowerCase());
+          additions.push(clean);
+        }
+        addedBulletsCount += additions.length;
+        return additions.length > 0
+          ? { ...masterExp, bullets: [...masterExp.bullets, ...additions] }
+          : masterExp;
+      });
+
+      nextMaster = {
+        ...nextMaster,
+        coreCompetencies: [...nextMaster.coreCompetencies, ...newSkills],
+        experience: updatedExperience,
+      };
+
+      const noteParts: string[] = [];
+      if (newSkills.length > 0) {
+        noteParts.push(`Skills: ${newSkills.join(", ")}`);
+      }
+      if (addedBulletsCount > 0) {
+        noteParts.push(`${addedBulletsCount} updated bullet(s) folded into Master Resume`);
+      }
+      if (noteParts.length > 0) {
+        nextCards = appendVerifiedCanvasNote(
+          nextCards,
+          `Live resume edits (${ws.job.company}) — ${noteParts.join(" · ")}`
+        );
+      }
+    }
+
+    setMaster(nextMaster);
+    setBoardCards(nextCards);
+
+    const nextHash = computeMasterFingerprint(
+      nextMaster,
+      serializeLiveBoardNotes(nextCards)
+    );
+    handleUpdateWorkspace({
+      ...ws,
+      tailored: payload.tailored,
+      evaluatedMasterHash: nextHash,
+      updatedAt: new Date().toISOString(),
+    });
+
+    if (payload.section === "summary") {
+      showToast("ok", "Saved summary note to YouDoYouCanvas.");
+    } else if (payload.section === "bullet") {
+      showToast(
+        "ok",
+        addedBulletsCount > 0
+          ? "Saved bullet to your Master Resume & YouDoYouCanvas."
+          : "Saved bullet note to YouDoYouCanvas."
+      );
+    } else {
+      const summary = [
+        addedSkillsCount > 0 ? `${addedSkillsCount} skill(s)` : "",
+        addedBulletsCount > 0 ? `${addedBulletsCount} bullet(s)` : "",
+      ]
+        .filter(Boolean)
+        .join(" and ");
+      showToast(
+        "ok",
+        summary
+          ? `Synced ${summary} back to Master Resume & YouDoYouCanvas (no AI rerun needed).`
+          : "Live edits synced — Master Resume & Canvas are already up to date."
+      );
+    }
+  };
+
   const pendingLinkedInCount = useMemo(
     () => linkedInQueue.filter((j) => !j.evaluatedWorkspaceId).length,
     [linkedInQueue]
@@ -2034,9 +2284,11 @@ export function YouDoYouStudio() {
 
                 {jobStage === "tailor" && (
                   <TailorDiffTab
+                    key={activeWorkspace.id}
                     master={master}
                     workspace={activeWorkspace}
                     template={template}
+                    liveBoardNotes={liveBoardNotes}
                     isMasterStale={Boolean(
                       !activeWorkspace.isDemo &&
                         activeWorkspace.evaluatedMasterHash &&
@@ -2048,6 +2300,19 @@ export function YouDoYouStudio() {
                     onReviewWithLiz={() => setVoiceModalOpen(true)}
                     onRefreshWorkspace={(scope, userNote) =>
                       handleRefreshWorkspace(activeWorkspace, scope, userNote)
+                    }
+                    onUpdateTailored={(nextTailored) =>
+                      handleUpdateWorkspace({
+                        ...activeWorkspace,
+                        tailored: nextTailored,
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    onApproveTermToMaster={(term) =>
+                      handleApproveTermToMaster(activeWorkspace, term)
+                    }
+                    onSaveLiveEditToMaster={(payload) =>
+                      handleSaveLiveEditToMaster(activeWorkspace, payload)
                     }
                   />
                 )}

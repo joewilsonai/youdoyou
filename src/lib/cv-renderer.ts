@@ -77,6 +77,30 @@ export function buildResumeFilename(
   return parts.length > 1 ? parts.join("_") : "Tailored_Resume";
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function escapeAndHighlight(text: string, highlightTerms?: string[]): string {
+  const escaped = escapeHtml(text);
+  const terms = (highlightTerms || [])
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+  if (terms.length === 0) return escaped;
+
+  const pattern = terms
+    .sort((a, b) => b.length - a.length)
+    .map((t) => escapeRegex(escapeHtml(t)))
+    .join("|");
+  if (!pattern) return escaped;
+
+  return escaped.replace(
+    new RegExp(pattern, "gi"),
+    (match) =>
+      `<mark class="ydy-flag" title="Flagged by Zero-Fabrication Audit — verify, edit live, or save to Master Resume">${match}</mark>`
+  );
+}
+
 /**
  * Generates an ATS-safe single-column HTML document faithfully matching
  * career-ops's PDF discipline (static fonts, ligatures disabled, standard headers,
@@ -86,8 +110,11 @@ export function renderAtsCvHtml(
   master: MasterResume,
   tailored: TailoredResumeResult,
   template: CvTemplateId = "modern",
-  job?: { title?: string; company?: string }
+  job?: { title?: string; company?: string },
+  options?: { highlightTerms?: string[] }
 ): string {
+  const highlightTerms = options?.highlightTerms;
+  const renderText = (text: string) => escapeAndHighlight(text, highlightTerms);
   const documentTitle = buildResumeFilename(master.fullName, job);
   const accent =
     template === "modern"
@@ -122,7 +149,7 @@ export function renderAtsCvHtml(
       </div>
       <ul>
         ${exp.bullets
-          .map((b) => `<li>${escapeHtml(b)}</li>`)
+          .map((b) => `<li>${renderText(b)}</li>`)
           .join("\n        ")}
       </ul>
     </article>`
@@ -138,12 +165,12 @@ export function renderAtsCvHtml(
       .map(
         (p) => `
     <div class="project-item">
-      <div class="project-title"><strong>${escapeHtml(p.name)}</strong>${
+      <div class="project-title"><strong>${renderText(p.name)}</strong>${
           p.tech.length > 0
-            ? ` <span class="muted">(${escapeHtml(p.tech.join(", "))})</span>`
+            ? ` <span class="muted">(${renderText(p.tech.join(", "))})</span>`
             : ""
         }</div>
-      <p>${escapeHtml(p.summary)}</p>
+      <p>${renderText(p.summary)}</p>
     </div>`
       )
       .join("\n")}
@@ -183,7 +210,7 @@ export function renderAtsCvHtml(
   <section class="section">
     <h2>Core Competencies</h2>
     <p class="inline-list">${tailored.coreCompetencies
-      .map((c) => escapeHtml(c))
+      .map((c) => renderText(c))
       .join(" | ")}</p>
   </section>`
       : "";
@@ -333,20 +360,35 @@ export function renderAtsCvHtml(
     color: #64748B;
     font-size: 9.5px;
   }
+  mark.ydy-flag {
+    background: #FEF3C7;
+    color: #92400E;
+    padding: 0 3px;
+    border-radius: 3px;
+    box-shadow: inset 0 -1.5px 0 #F59E0B;
+  }
+  @media print {
+    mark.ydy-flag {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      box-shadow: none;
+    }
+  }
 </style>
 </head>
 <body>
 <main class="page">
   <header>
     <h1>${escapeHtml(master.fullName)}</h1>
-    <div class="headline">${escapeHtml(tailored.headline || master.headline)}</div>
+    <div class="headline">${renderText(tailored.headline || master.headline)}</div>
     <div class="accent-bar"></div>
     <div class="contact">${contacts.join(" | ")}</div>
   </header>
 
   <section class="section">
     <h2>Professional Summary</h2>
-    <p class="summary">${escapeHtml(tailored.summary)}</p>
+    <p class="summary">${renderText(tailored.summary)}</p>
   </section>
   ${competenciesHtml}
   <section class="section">
