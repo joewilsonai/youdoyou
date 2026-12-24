@@ -7,7 +7,7 @@ import type { JobPosting } from "@/lib/types";
 interface NewJobModalProps {
   open: boolean;
   onClose: () => void;
-  onEvaluateJob: (job: JobPosting) => Promise<void>;
+  onEvaluateJob: (job: JobPosting) => Promise<boolean>;
   onOpenLinkedInImport?: () => void;
   isEvaluating: boolean;
 }
@@ -107,8 +107,8 @@ export function NewJobModal({
       fetchedAt: new Date().toISOString(),
       livenessStatus: "active",
     };
-    await onEvaluateJob(job);
-    onClose();
+    const ok = await onEvaluateJob(job);
+    if (ok) onClose();
   };
 
   return (

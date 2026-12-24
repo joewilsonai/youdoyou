@@ -754,7 +754,7 @@ export function YouDoYouStudio() {
       } catch {
         throw new Error(
           res.status === 504
-            ? "Evaluation timed out on the server (504). Try switching to a faster model like openai/gpt-4.1-mini in Account → AI Settings."
+            ? "Evaluation timed out on the server (504). Try re-running or switching to google/gemini-helium in Account → AI Settings."
             : `Evaluation failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
         );
       }
@@ -1089,9 +1089,7 @@ export function YouDoYouStudio() {
         open={jobSearchOpen}
         master={master}
         onClose={() => setJobSearchOpen(false)}
-        onEvaluateHit={async (job) => {
-          await handleEvaluateJob(job);
-        }}
+        onEvaluateHit={async (job) => Boolean(await handleEvaluateJob(job))}
         onOpenLinkedInImport={() => {
           postToExtension("YOUDOYOU_WEB_PING");
           setLinkedInModalOpen(true);
@@ -1129,9 +1127,7 @@ export function YouDoYouStudio() {
       <NewJobModal
         open={newJobOpen}
         onClose={() => setNewJobOpen(false)}
-        onEvaluateJob={async (job) => {
-          await handleEvaluateJob(job);
-        }}
+        onEvaluateJob={async (job) => Boolean(await handleEvaluateJob(job))}
         onOpenLinkedInImport={() => {
           postToExtension("YOUDOYOU_WEB_PING");
           setLinkedInModalOpen(true);
@@ -1156,13 +1152,13 @@ export function YouDoYouStudio() {
         onClose={() => setAccountModalOpen(false)}
       />
 
-      {/* Toast */}
+      {/* Toast (z-[60] so errors remain visible above open modals) */}
       {toast && (
         <button
           type="button"
           onClick={() => setToast(null)}
           title="Click to dismiss"
-          className={`modal-enter fixed left-5 bottom-5 z-50 max-w-md rounded-xl border px-4 py-3 text-left text-xs font-semibold shadow-2xl ${
+          className={`modal-enter fixed left-5 bottom-5 z-[60] max-w-md rounded-xl border px-4 py-3 text-left text-xs font-semibold shadow-2xl ${
             toast.kind === "ok"
               ? "border-teal-400/40 bg-[#050816] text-teal-200"
               : "border-rose-400/40 bg-rose-950 text-rose-100"

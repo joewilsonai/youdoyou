@@ -686,6 +686,18 @@ Return a single JSON object with this EXACT shape:
   }
 }`;
 
+  const configuredEffort = process.env.OPENROUTER_REASONING_EFFORT?.trim() as
+    | "minimal"
+    | "low"
+    | "medium"
+    | "high"
+    | undefined;
+  const evalEffort =
+    configuredEffort &&
+    ["minimal", "low", "medium", "high"].includes(configuredEffort)
+      ? configuredEffort
+      : "medium";
+
   const { data, modelUsed, providerUsed } = await callStructuredJson<{
     jobParsed?: Partial<JobPosting>;
     evaluation?: Partial<EvaluationReport>;
@@ -696,8 +708,8 @@ Return a single JSON object with this EXACT shape:
     model: params.model,
     systemPrompt,
     userPrompt,
-    maxTokens: 32768,
-    reasoningEffort: "high",
+    maxTokens: 24576,
+    reasoningEffort: evalEffort,
   });
 
   const normalized = normalizeEvaluationPayload(
@@ -812,8 +824,8 @@ Return strict JSON:
     model: params.model,
     systemPrompt,
     userPrompt,
-    maxTokens: 24576,
-    reasoningEffort: "high",
+    maxTokens: 20480,
+    reasoningEffort: "medium",
   });
 
   return {

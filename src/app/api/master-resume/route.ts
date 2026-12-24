@@ -8,7 +8,7 @@ import {
 } from "@/lib/rate-limit";
 import type { ByokProvider, MasterResume } from "@/lib/types";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(request: Request) {
   try {
@@ -54,8 +54,9 @@ export async function POST(request: Request) {
       provider = body.provider || "openrouter";
       apiKey = byokKey;
     } else {
-      const check = consumeFreeQuota(ip);
-      if (!check.ok) {
+      const preCheck = getFreeQuotaStatus(ip);
+      if (!preCheck.allowed) {
+        const check = consumeFreeQuota(ip);
         return NextResponse.json(
           { error: check.reason, quota: check.status },
           { status: 429 }
@@ -88,9 +89,11 @@ export async function POST(request: Request) {
       },
     });
 
+    const quota = useByok ? getFreeQuotaStatus(ip) : consumeFreeQuota(ip).status;
+
     return NextResponse.json({
       ...result,
-      quota: getFreeQuotaStatus(ip),
+      quota,
     });
   } catch (err) {
     const message =

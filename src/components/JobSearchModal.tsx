@@ -21,7 +21,7 @@ interface JobSearchModalProps {
   open: boolean;
   master: MasterResume | null;
   onClose: () => void;
-  onEvaluateHit: (job: JobPosting) => Promise<void>;
+  onEvaluateHit: (job: JobPosting) => Promise<boolean>;
   onOpenLinkedInImport?: () => void;
   linkedInQueueCount?: number;
   isEvaluating: boolean;
@@ -93,8 +93,9 @@ export function JobSearchModal({
 
   const handleEvaluate = async (hit: LiveJobSearchHit) => {
     setEvaluatingId(hit.id);
+    setErrorMsg("");
     try {
-      await onEvaluateHit({
+      const ok = await onEvaluateHit({
         id: hit.id,
         title: hit.title,
         company: hit.company,
@@ -106,7 +107,7 @@ export function JobSearchModal({
         fetchedAt: new Date().toISOString(),
         livenessStatus: "active",
       });
-      onClose();
+      if (ok) onClose();
     } finally {
       setEvaluatingId(null);
     }

@@ -8,8 +8,8 @@ interface RateBucket {
 const ipBuckets = new Map<string, RateBucket>();
 let globalBucket: RateBucket = { day: "", count: 0 };
 
-const MAX_FREE_PER_IP_PER_DAY = Number(process.env.FREE_RUNS_PER_IP_DAY || 3);
-const MAX_GLOBAL_PER_DAY = Number(process.env.FREE_RUNS_GLOBAL_DAY || 180);
+const MAX_FREE_PER_IP_PER_DAY = Number(process.env.FREE_RUNS_PER_IP_DAY || 15);
+const MAX_GLOBAL_PER_DAY = Number(process.env.FREE_RUNS_GLOBAL_DAY || 250);
 
 export const DEFAULT_OPENROUTER_MODEL =
   process.env.OPENROUTER_MODEL?.trim() || "google/gemini-4-neon";
