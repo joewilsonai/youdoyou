@@ -620,22 +620,46 @@ export function BrainDumpCanvas({
     spawnCard("raw", "", { coords: { x, y }, autoFocus: true });
   };
 
-  const renderSourceBadge = (card: BrainDumpCard) =>
-    card.source === "master_sync" ? (
-      <span
-        className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide text-slate-500"
-        title="Synced from your Master Resume"
-      >
-        Master
-      </span>
-    ) : (
+  const renderSourceBadge = (card: BrainDumpCard) => {
+    if (card.source === "master_sync") {
+      return (
+        <span
+          className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide text-slate-500"
+          title="Synced from your Master Resume"
+        >
+          Master
+        </span>
+      );
+    }
+    if (card.tag === "dealbreaker") {
+      return (
+        <span
+          className="rounded-md border border-rose-200/80 bg-rose-50 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide text-[#BE123C]"
+          title="Active dealbreaker checked on every job score"
+        >
+          Boundary
+        </span>
+      );
+    }
+    if (card.folded) {
+      return (
+        <span
+          className="rounded-md border border-emerald-200/80 bg-emerald-50/80 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide text-emerald-700"
+          title="Folded into your Master Resume (edit anytime to re-fold)"
+        >
+          Folded ✓
+        </span>
+      );
+    }
+    return (
       <span
         className="rounded-md border border-teal-200/75 bg-teal-50/80 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide text-[#0F766E]"
-        title="Live note included in every job score"
+        title="Live note included in every job score — ready to fold into Master Resume"
       >
         Live Note
       </span>
     );
+  };
 
   const renderCardBody = (card: BrainDumpCard) => {
     const isFetchingThis = fetchingCardId === card.id;

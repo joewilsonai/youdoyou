@@ -20,10 +20,13 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Unlock,
   Users,
+  Zap,
 } from "lucide-react";
 import { exportCareerOpsKitZip } from "@/lib/career-ops-export";
+import { buildResumeFilename } from "@/lib/cv-renderer";
 import {
   getDisplayDomain,
   needsDirectApplyLookup,
@@ -43,10 +46,14 @@ interface ApplyPrepTabProps {
   workspace: ApplicationWorkspace;
   template: CvTemplateId;
   isFindingDirectAuto?: boolean;
+  extensionConnected?: boolean;
+  applyPacketSyncedId?: string | null;
   onUpdateWorkspace: (next: ApplicationWorkspace) => void;
   onFindDirectLink: (
     ws: ApplicationWorkspace
   ) => Promise<DirectApplySearchResult | null>;
+  onSyncApplyPacket?: (ws: ApplicationWorkspace) => void;
+  onOpenExtensionModal?: () => void;
   onGoTracker: () => void;
 }
 
@@ -109,8 +116,12 @@ export function ApplyPrepTab({
   workspace,
   template,
   isFindingDirectAuto = false,
+  extensionConnected = false,
+  applyPacketSyncedId = null,
   onUpdateWorkspace,
   onFindDirectLink,
+  onSyncApplyPacket,
+  onOpenExtensionModal,
   onGoTracker,
 }: ApplyPrepTabProps) {
   const { job, evaluation, checklist } = workspace;
@@ -137,6 +148,12 @@ export function ApplyPrepTab({
   const effectiveDirectUrl =
     job.directApplyUrl || (!sourceNeedsDirectLookup ? job.url || "" : "");
   const effectiveDirectDomain = getDisplayDomain(effectiveDirectUrl);
+  const resumeFilename = buildResumeFilename(master.fullName, {
+    title: job.title,
+    company: job.company,
+  });
+  const resumePdfFilename = `${resumeFilename}.pdf`;
+  const isPacketSynced = applyPacketSyncedId === workspace.id;
 
   const warmth = workspace.relationship?.warmth || "cold";
   const warmthMeta = WARMTH_META[warmth];
@@ -348,6 +365,7 @@ export function ApplyPrepTab({
                       href={effectiveDirectUrl}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={() => onSyncApplyPacket?.(workspace)}
                       className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-800"
                     >
                       <Globe className="h-4 w-4" />
@@ -442,6 +460,7 @@ export function ApplyPrepTab({
                                 href={cand.url}
                                 target="_blank"
                                 rel="noreferrer"
+                                onClick={() => onSyncApplyPacket?.(workspace)}
                                 className="min-w-0 flex-1 truncate font-semibold text-[#1D4ED8] hover:underline"
                                 title={cand.url}
                               >
@@ -492,12 +511,95 @@ export function ApplyPrepTab({
                     href={job.url}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={() => onSyncApplyPacket?.(workspace)}
                     className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                   >
                     Open Original {getDisplayDomain(job.url) || "Source"}{" "}
                     Posting
                     <ExternalLink className="h-3 w-3" />
                   </a>
+                )}
+              </div>
+
+              {/* ATS Autofill Sidekick Strip (fills verified fields only — never submits) */}
+              <div className="space-y-2.5 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-blue-200/80 bg-blue-50 text-[#1D4ED8]">
+                      <Zap className="h-3 w-3" />
+                    </span>
+                    <span className="text-[11px] font-bold tracking-tight text-slate-900">
+                      ATS Autofill Sidekick
+                    </span>
+                  </div>
+
+                  {extensionConnected &&
+                    onSyncApplyPacket &&
+                    (isPacketSynced ? (
+                      <button
+                        type="button"
+                        onClick={() => onSyncApplyPacket(workspace)}
+                        title="Apply Packet loaded in Chrome Sidekick — click to refresh"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100/80"
+                      >
+                        ✓ Loaded in Chrome Sidekick
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onSyncApplyPacket(workspace)}
+                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white transition hover:bg-slate-800"
+                      >
+                        <Zap className="h-3 w-3 text-cyan-300" />
+                        Send Apply Packet to Sidekick
+                      </button>
+                    ))}
+                </div>
+
+                <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span
+                      className="truncate font-mono text-[11px] font-medium text-slate-800"
+                      title={resumePdfFilename}
+                    >
+                      {resumePdfFilename}
+                    </span>
+                  </div>
+                  <CopyPillButton
+                    copied={copiedId === "resume-filename"}
+                    onClick={() =>
+                      void copyText("resume-filename", resumePdfFilename)
+                    }
+                  />
+                </div>
+
+                {extensionConnected && onSyncApplyPacket ? (
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Pre-fills contact info, links, cover note &amp; Q&amp;A on
+                    Greenhouse, Lever, Ashby, Workday &amp; more. Never clicks
+                    Submit.
+                  </p>
+                ) : !extensionConnected && onOpenExtensionModal ? (
+                  <button
+                    type="button"
+                    onClick={onOpenExtensionModal}
+                    className="group flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-left text-[11px] transition hover:border-blue-300 hover:bg-blue-50/40"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#1D4ED8] group-hover:underline">
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                      Install Chrome Sidekick v2.0
+                    </span>
+                    <span className="text-[10.5px] text-slate-500">
+                      1-click verified field fill on ATS forms — never
+                      auto-submits
+                    </span>
+                  </button>
+                ) : (
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Copy your verified PDF filename for quick ATS file upload —
+                    YouDoYou never auto-submits.
+                  </p>
                 )}
               </div>
 

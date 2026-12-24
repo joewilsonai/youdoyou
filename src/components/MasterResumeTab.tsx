@@ -34,6 +34,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  getUnfoldedCanvasNotes,
   layoutNonOverlappingBoard,
   type BrainDumpCard,
 } from "@/lib/board-sync";
@@ -60,6 +61,10 @@ interface MasterResumeTabProps {
   onChangeBoardCards: (next: BrainDumpCard[]) => void;
   onSyncBoardToMaster: () => Promise<boolean>;
   isBuilding: boolean;
+  saveStatus?: "idle" | "saving" | "saved" | "error";
+  isSignedIn?: boolean;
+  lastFoldSummary?: string | null;
+  onSaveNow?: () => void;
   onOpenUploader: () => void;
   onLaunchVoice: (focusPrompt?: string) => void;
   onNotify?: (kind: "ok" | "error", text: string) => void;
@@ -287,6 +292,10 @@ export function MasterResumeTab({
   onChangeBoardCards,
   onSyncBoardToMaster,
   isBuilding,
+  saveStatus = "idle",
+  isSignedIn = false,
+  lastFoldSummary = null,
+  onSaveNow,
   onOpenUploader,
   onLaunchVoice,
   onNotify,
@@ -392,7 +401,7 @@ export function MasterResumeTab({
   );
 
   const liveUserNotes = useMemo(
-    () => boardCards.filter((c) => c.source !== "master_sync").length,
+    () => getUnfoldedCanvasNotes(boardCards).length,
     [boardCards]
   );
 
@@ -1055,6 +1064,36 @@ export function MasterResumeTab({
 
         {/* Clean Secondary Toolbar Actions (uniform h-9) */}
         <div className="flex flex-wrap items-center gap-2">
+          {saveStatus === "saving" && (
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-600">
+              <Loader2 className="h-3 w-3 animate-spin text-[#1D4ED8]" />
+              Saving…
+            </span>
+          )}
+          {saveStatus === "saved" && (
+            <span
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-200/80 bg-teal-50/70 px-2.5 text-[11px] font-semibold text-[#0F766E]"
+              title={
+                isSignedIn
+                  ? "All edits synced to your private cloud vault"
+                  : "All edits saved in this browser"
+              }
+            >
+              <Check className="h-3 w-3" />
+              {isSignedIn ? "Saved to Cloud" : "Saved"}
+            </span>
+          )}
+          {saveStatus === "error" && (
+            <button
+              type="button"
+              onClick={onSaveNow}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2.5 text-[11px] font-semibold text-[#BE123C] hover:bg-rose-100"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Save failed — Retry
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenUploader}
@@ -1072,23 +1111,6 @@ export function MasterResumeTab({
             >
               <LayoutGrid className="h-3.5 w-3.5 text-slate-500" />
               Tidy
-            </button>
-          )}
-
-          {liveUserNotes === 0 && boardCards.length > 0 && (
-            <button
-              type="button"
-              disabled={isBuilding}
-              onClick={() => void onSyncBoardToMaster()}
-              className={TOOLBAR_BTN_CLS}
-              title="Re-sync Canvas cards into your structured Master Resume"
-            >
-              {isBuilding ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D4ED8]" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
-              )}
-              Re-sync Canvas → Master
             </button>
           )}
 
@@ -1172,17 +1194,18 @@ export function MasterResumeTab({
       )}
 
       {/* 3. PLAIN-ENGLISH BRIDGE STRIP (YouDoYouCanvas <-> Master Resume) */}
-      {liveUserNotes > 0 && (
+      {liveUserNotes > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-2xs">
           <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
             <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#0F766E] sm:mt-0" />
             <p className="text-xs leading-relaxed text-slate-600">
               <strong className="tabular-nums font-semibold text-slate-900">
-                {liveUserNotes} live Canvas{" "}
+                {liveUserNotes} new Canvas{" "}
                 {liveUserNotes === 1 ? "note" : "notes"}
               </strong>{" "}
-              · Already included in every job score. Fold into your Master
-              Resume anytime to turn rough notes into structured bullets.
+              · Already included in every job score. Click{" "}
+              <strong className="text-slate-800">Fold Canvas into Master Resume</strong>{" "}
+              anytime to merge them into structured Master bullets in ~5 seconds.
             </p>
           </div>
           <button
@@ -1201,7 +1224,25 @@ export function MasterResumeTab({
               : "Fold Canvas into Master Resume"}
           </button>
         </div>
-      )}
+      ) : lastFoldSummary ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200/90 bg-teal-50/70 px-4 py-2.5 text-xs text-teal-950">
+          <div className="flex min-w-0 items-center gap-2">
+            <Check className="h-4 w-4 shrink-0 text-[#0F766E]" />
+            <span className="leading-snug">
+              <strong>Folded into Master Resume:</strong> {lastFoldSummary}
+            </span>
+          </div>
+          {view === "board" && (
+            <button
+              type="button"
+              onClick={() => setView("cv")}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#0F766E] px-3 text-xs font-semibold text-white hover:bg-teal-800"
+            >
+              Inspect Master Resume →
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {/* SURFACE 1: YOUDOYOUCANVAS */}
       {view === "board" && (

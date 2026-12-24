@@ -1,14 +1,27 @@
 {
   "manifest_version": 3,
-  "name": "YouDoYou — LinkedIn Job Clipper",
-  "version": "1.1.0",
-  "description": "Save jobs while browsing LinkedIn and import them straight into YouDoYou for honest 1–5 fit scoring and zero-fabrication resume tailoring.",
-  "permissions": ["storage", "tabs", "scripting"],
+  "name": "YouDoYou — LinkedIn Clipper & ATS Apply Sidekick",
+  "version": "2.0.0",
+  "description": "Clip LinkedIn jobs with inside-contact capture, autofill ATS applications without auto-submitting, and send opt-in LinkedIn DMs to YouDoYou Inbox Agent.",
+  "permissions": ["storage", "tabs", "scripting", "activeTab"],
   "host_permissions": [
     "https://www.linkedin.com/*",
     "https://linkedin.com/*",
     "https://youdoyou.joewilson.ai/*",
-    "http://localhost:3000/*"
+    "http://localhost:3000/*",
+    "https://*.greenhouse.io/*",
+    "https://*.lever.co/*",
+    "https://*.ashbyhq.com/*",
+    "https://*.myworkdayjobs.com/*",
+    "https://*.icims.com/*",
+    "https://*.smartrecruiters.com/*",
+    "https://*.workable.com/*",
+    "https://*.bamboohr.com/*",
+    "https://*.jobvite.com/*",
+    "https://*.rippling.com/*",
+    "https://*.breezy.hr/*",
+    "https://*.recruitee.com/*",
+    "https://*.dover.com/*"
   ],
   "icons": {
     "16": "icons/icon16.png",
@@ -17,7 +30,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "YouDoYou — Save LinkedIn Jobs",
+    "default_title": "YouDoYou — LinkedIn Clipper & ATS Apply Sidekick",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -39,6 +52,25 @@
         "http://localhost:3000/*"
       ],
       "js": ["content-youdoyou.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.greenhouse.io/*",
+        "https://*.lever.co/*",
+        "https://*.ashbyhq.com/*",
+        "https://*.myworkdayjobs.com/*",
+        "https://*.icims.com/*",
+        "https://*.smartrecruiters.com/*",
+        "https://*.workable.com/*",
+        "https://*.bamboohr.com/*",
+        "https://*.jobvite.com/*",
+        "https://*.rippling.com/*",
+        "https://*.breezy.hr/*",
+        "https://*.recruitee.com/*",
+        "https://*.dover.com/*"
+      ],
+      "js": ["content-ats.js"],
       "run_at": "document_idle"
     }
   ]

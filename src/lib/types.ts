@@ -81,6 +81,15 @@ export interface JobPosting {
   livenessStatus: "active" | "closed" | "unknown";
 }
 
+export interface LinkedInCapturedContact {
+  name: string;
+  role: string;
+  relationship: string;
+  linkedinUrl?: string;
+  isRecruiter?: boolean;
+  degree?: string;
+}
+
 export interface SavedLinkedInJob {
   id: string;
   linkedinJobId?: string;
@@ -94,6 +103,10 @@ export interface SavedLinkedInJob {
   savedAt: string;
   importedAt?: string;
   evaluatedWorkspaceId?: string;
+  connectionsCount?: number;
+  alumniCount?: number;
+  connectionsSummary?: string;
+  contacts?: LinkedInCapturedContact[];
 }
 
 export interface LizMemoryEntry {
@@ -329,3 +342,86 @@ export interface AtsLintResult {
   findings: AtsLintFinding[];
   flaggedItems?: FlaggedResumeTerm[];
 }
+
+export interface ApplyPacket {
+  workspaceId: string;
+  company: string;
+  title: string;
+  directApplyUrl?: string;
+  resumeFilename: string;
+  fullName: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  location: string;
+  linkedin?: string;
+  github?: string;
+  website?: string;
+  currentRole?: string;
+  currentCompany?: string;
+  summary: string;
+  coverNote: string;
+  outreachMessage: string;
+  applicationQuestions: Array<{ question: string; answer: string }>;
+  updatedAt: string;
+}
+
+export interface CapturedInboxMessage {
+  id: string;
+  source: "linkedin_dm" | "linkedin_notification" | "email" | "pasted";
+  senderName?: string;
+  senderRole?: string;
+  senderLinkedinUrl?: string;
+  subject?: string;
+  companyHint?: string;
+  url?: string;
+  rawText: string;
+  capturedAt: string;
+  processed?: boolean;
+}
+
+export type InboxParsedKind =
+  | "recruiter_outreach"
+  | "interview_invite"
+  | "application_update"
+  | "rejection"
+  | "offer"
+  | "referral_update"
+  | "job_alert"
+  | "scam_warning"
+  | "other";
+
+export interface InboxParsedItem {
+  id: string;
+  kind: InboxParsedKind;
+  channel: ActivityChannel;
+  company: string;
+  roleTitle?: string;
+  matchedWorkspaceId?: string;
+  matchedWorkspaceLabel?: string;
+  contact?: {
+    name: string;
+    role: string;
+    email?: string;
+    linkedinUrl?: string;
+    isRecruiter?: boolean;
+    relationship?: string;
+  };
+  summary: string;
+  nextAction?: string;
+  suggestedStatus?: TrackerStatus;
+  suggestedWarmth?: RelationshipWarmth;
+  jobLead?: {
+    title: string;
+    company: string;
+    location: string;
+    salaryRange: string;
+    url?: string;
+    rawText: string;
+  };
+  scamSignals?: string[];
+  rawExcerpt: string;
+  receivedAt?: string;
+}
+

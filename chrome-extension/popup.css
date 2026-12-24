@@ -5,9 +5,9 @@
 }
 
 body {
-  width: 390px;
+  width: 396px;
   min-height: 440px;
-  max-height: 580px;
+  max-height: 600px;
   background: #060a17;
   color: #f8fafc;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
@@ -19,22 +19,40 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
-  max-height: 580px;
+  max-height: 600px;
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
+  padding: 11px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   background: radial-gradient(circle at top left, rgba(37, 99, 235, 0.25), transparent 60%);
+  flex-shrink: 0;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ver-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 999px;
+  padding: 1px 6px;
+  line-height: 1.3;
 }
 
 .logo {
@@ -50,6 +68,7 @@ body {
   letter-spacing: -0.02em;
   color: #ffffff;
   box-shadow: 0 0 18px rgba(37, 99, 235, 0.5);
+  flex-shrink: 0;
 }
 
 .brand-name {
@@ -104,6 +123,7 @@ body {
   padding: 10px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(15, 23, 42, 0.85);
+  flex-shrink: 0;
 }
 
 .settings-label {
@@ -157,6 +177,7 @@ body {
   background: rgba(15, 118, 110, 0.25);
   color: #99f6e4;
   border: 1px solid rgba(45, 212, 191, 0.35);
+  flex-shrink: 0;
 }
 
 .banner.error {
@@ -169,8 +190,15 @@ body {
   display: none !important;
 }
 
+.content-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 10px;
+}
+
 .section {
-  padding: 12px 14px 0;
+  padding: 11px 14px 0;
 }
 
 .section-label {
@@ -180,6 +208,114 @@ body {
   letter-spacing: 0.06em;
   color: #94a3b8;
   margin-bottom: 7px;
+}
+
+/* ATS Apply Sidekick Card */
+.apply-card {
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: linear-gradient(
+    160deg,
+    rgba(30, 58, 138, 0.26) 0%,
+    rgba(15, 23, 42, 0.72) 100%
+  );
+  border-radius: 12px;
+  padding: 11px;
+}
+
+.apply-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apply-filename-row {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filename-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  border-radius: 7px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: rgba(15, 118, 110, 0.24);
+  color: #99f6e4;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-autofill {
+  margin-top: 9px;
+  width: 100%;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #2563eb, #4f46e5, #0891b2);
+  color: #ffffff;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.85);
+}
+
+.btn-autofill:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-autofill:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.copy-chips {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.copy-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.copy-chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #ffffff;
+}
+
+.copy-chip.copied {
+  background: rgba(15, 118, 110, 0.32);
+  border-color: rgba(45, 212, 191, 0.55);
+  color: #5eead4;
+}
+
+.copy-chip:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 .active-card {
@@ -224,11 +360,17 @@ body {
 .badge.teal {
   background: rgba(15, 118, 110, 0.26);
   color: #5eead4;
+  border: 1px solid rgba(45, 212, 191, 0.3);
 }
 
 .badge.blue {
   background: rgba(37, 99, 235, 0.28);
   color: #93c5fd;
+}
+
+.badge.mini {
+  padding: 1px 6px;
+  font-size: 9.5px;
 }
 
 .action-row {
@@ -260,7 +402,7 @@ body {
 
 .btn-primary.full {
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   font-size: 12px;
 }
 
@@ -291,10 +433,8 @@ body {
 }
 
 .queue-section {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 0;
 }
 
 .queue-header {
@@ -332,13 +472,10 @@ body {
 }
 
 .queue-list {
-  flex: 1;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding-bottom: 10px;
-  max-height: 225px;
+  padding-bottom: 4px;
 }
 
 .queue-item {
@@ -377,6 +514,13 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.queue-badges {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .queue-actions {
@@ -425,20 +569,56 @@ body {
 .empty-state {
   border: 1px dashed rgba(255, 255, 255, 0.14);
   border-radius: 10px;
-  padding: 18px 12px;
+  padding: 16px 12px;
   text-align: center;
   color: #94a3b8;
   font-size: 11px;
 }
 
 .footer {
-  padding: 10px 14px 12px;
+  padding: 10px 14px 11px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(2, 6, 23, 0.65);
+  background: rgba(2, 6, 23, 0.85);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.inbox-pill {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid rgba(45, 212, 191, 0.42);
+  background: rgba(15, 118, 110, 0.24);
+  color: #99f6e4;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inbox-pill:hover {
+  background: rgba(15, 118, 110, 0.38);
+  color: #ccfbf1;
+}
+
+.inbox-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2dd4bf;
+  box-shadow: 0 0 8px #2dd4bf;
+}
+
+.inbox-arrow {
+  font-weight: 800;
 }
 
 .footer-note {
-  margin-top: 6px;
   text-align: center;
   font-size: 10px;
   color: #64748b;

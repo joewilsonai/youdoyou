@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Inbox,
   MessageSquareText,
   PanelRightOpen,
   Search,
@@ -35,9 +36,11 @@ import { JobRelationshipJournal } from "./JobRelationshipJournal";
 
 interface TrackerTabProps {
   workspaces: ApplicationWorkspace[];
+  pendingInboxCount?: number;
   onSelectWorkspace: (id: string) => void;
   onUpdateWorkspace: (next: ApplicationWorkspace) => void;
   onDeleteWorkspace: (id: string) => void;
+  onOpenInboxAgent?: () => void;
 }
 
 type SortKey = "fit" | "warmth" | "status" | "timeline";
@@ -160,9 +163,11 @@ function matchesSearch(ws: ApplicationWorkspace, rawQuery: string): boolean {
 
 export function TrackerTab({
   workspaces,
+  pendingInboxCount,
   onSelectWorkspace,
   onUpdateWorkspace,
   onDeleteWorkspace,
+  onOpenInboxAgent,
 }: TrackerTabProps) {
   const [filterStatus, setFilterStatus] = useState<TrackerStatus | "all">("all");
   const [warmOnly, setWarmOnly] = useState(false);
@@ -540,11 +545,31 @@ export function TrackerTab({
                 Showing {filteredAndSorted.length} of {workspaces.length}
               </span>
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenInboxAgent && (
+                <button
+                  type="button"
+                  onClick={onOpenInboxAgent}
+                  title="Ingest recruiter emails, LinkedIn DMs, or job alerts into your Pipeline"
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    pendingInboxCount && pendingInboxCount > 0
+                      ? "border-teal-300 bg-teal-50 text-[#0F766E] hover:bg-teal-100/80"
+                      : "border-slate-900 bg-slate-900 text-white hover:bg-slate-800"
+                  }`}
+                >
+                  <Inbox className="h-3.5 w-3.5 shrink-0" />
+                  <span>Inbox Agent</span>
+                  {pendingInboxCount && pendingInboxCount > 0 ? (
+                    <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0F766E] px-1.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                      {pendingInboxCount}
+                    </span>
+                  ) : null}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={exportMarkdown}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-slate-700 transition-colors hover:bg-slate-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 applications.md
@@ -552,7 +577,7 @@ export function TrackerTab({
               <button
                 type="button"
                 onClick={exportCsv}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-slate-700 transition-colors hover:bg-slate-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 CSV

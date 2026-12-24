@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>YouDoYou — LinkedIn Clipper</title>
+    <title>YouDoYou — Clipper &amp; ATS Apply Sidekick</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -12,8 +12,11 @@
         <div class="brand">
           <div class="logo">YDY</div>
           <div>
-            <div class="brand-name">YouDoYou</div>
-            <div class="brand-sub">LinkedIn Job Clipper</div>
+            <div class="brand-row">
+              <span class="brand-name">YouDoYou</span>
+              <span class="ver-pill">v2.0.0</span>
+            </div>
+            <div class="brand-sub">Clipper &amp; ATS Apply Sidekick</div>
           </div>
         </div>
         <div class="header-actions">
@@ -48,39 +51,57 @@
 
       <div id="status-banner" class="banner hidden"></div>
 
-      <!-- Current LinkedIn Tab Capture Card -->
-      <section class="section">
-        <div class="section-label">Active Tab</div>
-        <div id="active-job-card" class="active-card">
-          <div class="muted">Checking current tab...</div>
-        </div>
-      </section>
-
-      <!-- Saved LinkedIn Jobs Queue -->
-      <section class="section queue-section">
-        <div class="queue-header">
-          <div class="section-label">
-            Saved LinkedIn Queue (<span id="queue-count">0</span>)
-          </div>
-          <div class="queue-tools">
-            <button id="btn-export-json" class="text-btn" title="Download JSON backup to import anywhere">
-              Export JSON
-            </button>
-            <button id="btn-clear-all" class="text-btn danger" title="Clear all saved jobs">
-              Clear
+      <div class="content-scroll">
+        <!-- ATS Apply Sidekick Card (shown when an active ApplyPacket is loaded) -->
+        <section id="apply-packet-section" class="section hidden">
+          <div class="queue-header">
+            <div class="section-label">ATS Apply Sidekick</div>
+            <button id="btn-clear-packet" class="text-btn" title="Dismiss active Apply Packet">
+              Dismiss
             </button>
           </div>
-        </div>
+          <div id="apply-packet-card" class="apply-card"></div>
+        </section>
 
-        <div id="queue-list" class="queue-list"></div>
-      </section>
+        <!-- Current Tab Capture Card (LinkedIn Jobs / Messaging / Notifications) -->
+        <section class="section">
+          <div class="section-label">Active Tab</div>
+          <div id="active-job-card" class="active-card">
+            <div class="muted">Checking current tab...</div>
+          </div>
+        </section>
+
+        <!-- Saved LinkedIn Jobs Queue -->
+        <section class="section queue-section">
+          <div class="queue-header">
+            <div class="section-label">
+              Saved LinkedIn Queue (<span id="queue-count">0</span>)
+            </div>
+            <div class="queue-tools">
+              <button id="btn-export-json" class="text-btn" title="Download JSON backup to import anywhere">
+                Export JSON
+              </button>
+              <button id="btn-clear-all" class="text-btn danger" title="Clear all saved jobs">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div id="queue-list" class="queue-list"></div>
+        </section>
+      </div>
 
       <footer class="footer">
+        <button id="btn-inbox-agent" class="inbox-pill hidden" title="Open captured LinkedIn DMs &amp; alerts in YouDoYou Inbox Agent">
+          <span class="inbox-dot"></span>
+          <span>Inbox Agent (<span id="inbox-count">0</span>)</span>
+          <span class="inbox-arrow">→</span>
+        </button>
         <button id="btn-import-all" class="btn-primary full" disabled>
           Import Saved Jobs to YouDoYou
         </button>
         <p class="footer-note">
-          Never auto-submits. Scores fit honestly 1–5 against your Master Resume.
+          Never auto-submits. Review every score &amp; field — You Press Submit.
         </p>
       </footer>
     </div>

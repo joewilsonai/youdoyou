@@ -7,9 +7,16 @@ import {
   isUnlimitedQuotaUser,
   resolveHostedAiConfig,
 } from "@/lib/rate-limit";
-import type { ByokProvider, MasterResume } from "@/lib/types";
+import type { ByokProvider, MasterResume, ReasoningEffort } from "@/lib/types";
 
 export const maxDuration = 300;
+
+const VALID_REASONING_EFFORTS: ReasoningEffort[] = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+];
 
 export async function POST(request: Request) {
   try {
@@ -26,6 +33,7 @@ export async function POST(request: Request) {
       mode?: "free_hosted" | "byok";
       provider?: ByokProvider;
       model?: string;
+      reasoningEffort?: ReasoningEffort;
     };
 
     const rawLen = (body.rawResumeText || "").trim().length;
@@ -76,6 +84,12 @@ export async function POST(request: Request) {
       model = hosted.model;
     }
 
+    const reasoningEffort =
+      body.reasoningEffort &&
+      VALID_REASONING_EFFORTS.includes(body.reasoningEffort)
+        ? body.reasoningEffort
+        : undefined;
+
     const result = await buildMasterResumeWithAi({
       provider,
       apiKey,
@@ -83,6 +97,7 @@ export async function POST(request: Request) {
       rawResumeText: body.rawResumeText || "",
       existingMaster: body.existingMaster,
       brainDumpNotes: body.brainDumpNotes,
+      reasoningEffort,
       interviewAnswers: body.interviewAnswers || {
         proudestWin: "",
         hardestProblem: "",

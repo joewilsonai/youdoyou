@@ -1,8 +1,11 @@
 import type {
   ByokProvider,
+  EducationItem,
   EvaluationReport,
+  ExperienceItem,
   JobPosting,
   MasterResume,
+  ProjectItem,
   ReasoningEffort,
   TailoredResumeResult,
   VerdictLevel,
@@ -1112,6 +1115,1121 @@ Return strict JSON with ONLY the updated candidate-dependent fields + rewritten 
   };
 }
 
+export interface MasterFoldAddedStats {
+  bullets: number;
+  roles: number;
+  skills: number;
+  projects: number;
+  other: number;
+}
+
+export interface MasterFoldPatch {
+  bulletsToAppend?: Array<{
+    expId?: string;
+    company?: string;
+    bullets: string[];
+  }>;
+  newRoles?: Array<{
+    company: string;
+    role: string;
+    location?: string;
+    dates?: string;
+    bullets: string[];
+  }>;
+  skillsToAdd?: string[];
+  projectsToAdd?: Array<{
+    name: string;
+    link?: string;
+    summary: string;
+    tech?: string[];
+  }>;
+  targetRolesToAdd?: string[];
+  certificationsToAdd?: string[];
+  educationToAdd?: Array<{
+    school: string;
+    degree: string;
+    year?: string;
+  }>;
+  summaryAppend?: string;
+  weakBulletTipsToAdd?: Array<{
+    role: string;
+    original: string;
+    question: string;
+  }>;
+  changeSummary?: string;
+}
+
+function safeTrim(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function cleanBulletString(value: unknown): string {
+  return safeTrim(value).replace(/^[•▪◦●‣]\s*/, "").trim();
+}
+
+function normalizeMatchKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/^[•▪◦●‣]\s*/, "")
+    .replace(/\s+/g, " ")
+    .replace(/[.]+$/, "")
+    .trim();
+}
+
+function dedupeStrings(items: unknown, stripBullet = false): string[] {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const cleaned = stripBullet ? cleanBulletString(item) : safeTrim(item);
+    if (!cleaned) continue;
+    const key = normalizeMatchKey(cleaned);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+function ensureUniqueId(
+  candidate: string,
+  used: Set<string>,
+  fallbackPrefix: string,
+  index: number
+): string {
+  const base = candidate.trim() || `${fallbackPrefix}-${index + 1}`;
+  if (!used.has(base)) {
+    used.add(base);
+    return base;
+  }
+  let suffix = 2;
+  while (used.has(`${base}-${suffix}`)) {
+    suffix += 1;
+  }
+  const unique = `${base}-${suffix}`;
+  used.add(unique);
+  return unique;
+}
+
+function parseTechList(tech: unknown, fallback?: string[]): string[] {
+  if (Array.isArray(tech)) {
+    return dedupeStrings(tech);
+  }
+  if (typeof tech === "string" && tech.trim()) {
+    return dedupeStrings(tech.split(/[,;]+/));
+  }
+  return dedupeStrings(fallback || []);
+}
+
+export function normalizeMasterResume(
+  raw: Partial<MasterResume>,
+  fallback?: MasterResume
+): MasterResume {
+  const safeRaw: Partial<MasterResume> =
+    raw && typeof raw === "object" ? raw : {};
+
+  const fallbackExp = Array.isArray(fallback?.experience)
+    ? fallback.experience
+    : [];
+  const rawExpSource =
+    Array.isArray(safeRaw.experience) && safeRaw.experience.length > 0
+      ? safeRaw.experience
+      : fallbackExp;
+
+  const usedExpIds = new Set<string>();
+  const matchedFallbackExpIndices = new Set<number>();
+
+  const experience: ExperienceItem[] = [];
+  rawExpSource.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const rawId = safeTrim(entry.id);
+    const rawCompany = safeTrim(entry.company);
+    const rawRole = safeTrim(entry.role);
+
+    let fallbackMatch: ExperienceItem | undefined;
+    if (fallbackExp.length > 0) {
+      let matchIdx = -1;
+      if (rawId) {
+        matchIdx = fallbackExp.findIndex(
+          (f, i) => !matchedFallbackExpIndices.has(i) && f.id === rawId
+        );
+      }
+      if (matchIdx === -1 && rawCompany && rawRole) {
+        const compKey = normalizeMatchKey(rawCompany);
+        const roleKey = normalizeMatchKey(rawRole);
+        matchIdx = fallbackExp.findIndex(
+          (f, i) =>
+            !matchedFallbackExpIndices.has(i) &&
+            normalizeMatchKey(f.company || "") === compKey &&
+            normalizeMatchKey(f.role || "") === roleKey
+        );
+      }
+      if (matchIdx === -1 && rawCompany) {
+        const compKey = normalizeMatchKey(rawCompany);
+        matchIdx = fallbackExp.findIndex(
+          (f, i) =>
+            !matchedFallbackExpIndices.has(i) &&
+            normalizeMatchKey(f.company || "") === compKey
+        );
+      }
+      if (matchIdx !== -1) {
+        matchedFallbackExpIndices.add(matchIdx);
+        fallbackMatch = fallbackExp[matchIdx];
+      }
+    }
+
+    const company = rawCompany || safeTrim(fallbackMatch?.company);
+    const role = rawRole || safeTrim(fallbackMatch?.role);
+    const location = safeTrim(entry.location) || safeTrim(fallbackMatch?.location);
+    const dates = safeTrim(entry.dates) || safeTrim(fallbackMatch?.dates);
+    const cleanedBullets = dedupeStrings(entry.bullets, true);
+    const bullets =
+      cleanedBullets.length > 0
+        ? cleanedBullets
+        : dedupeStrings(fallbackMatch?.bullets || [], true);
+
+    if (!company && !role && bullets.length === 0) return;
+
+    const id = ensureUniqueId(
+      rawId || safeTrim(fallbackMatch?.id) || `exp-${idx + 1}`,
+      usedExpIds,
+      "exp",
+      experience.length
+    );
+
+    experience.push({
+      id,
+      company,
+      role,
+      location,
+      dates,
+      bullets,
+    });
+  });
+
+  if (experience.length === 0 && fallbackExp.length > 0 && rawExpSource !== fallbackExp) {
+    fallbackExp.forEach((entry, idx) => {
+      if (!entry || typeof entry !== "object") return;
+      const company = safeTrim(entry.company);
+      const role = safeTrim(entry.role);
+      const bullets = dedupeStrings(entry.bullets, true);
+      if (!company && !role && bullets.length === 0) return;
+      const id = ensureUniqueId(
+        safeTrim(entry.id) || `exp-${idx + 1}`,
+        usedExpIds,
+        "exp",
+        experience.length
+      );
+      experience.push({
+        id,
+        company,
+        role,
+        location: safeTrim(entry.location),
+        dates: safeTrim(entry.dates),
+        bullets,
+      });
+    });
+  }
+
+  const fallbackProjects = Array.isArray(fallback?.projects)
+    ? fallback.projects
+    : [];
+  const rawProjectsSource =
+    Array.isArray(safeRaw.projects) && safeRaw.projects.length > 0
+      ? safeRaw.projects
+      : fallbackProjects;
+
+  const usedProjIds = new Set<string>();
+  const projects: ProjectItem[] = [];
+  rawProjectsSource.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const rawId = safeTrim(entry.id);
+    const rawName = safeTrim(entry.name);
+    const fallbackMatch = fallbackProjects.find(
+      (f) =>
+        (rawId && f.id === rawId) ||
+        (rawName && normalizeMatchKey(f.name || "") === normalizeMatchKey(rawName))
+    );
+
+    const name = rawName || safeTrim(fallbackMatch?.name);
+    const summary = safeTrim(entry.summary) || safeTrim(fallbackMatch?.summary);
+    const link = safeTrim(entry.link) || safeTrim(fallbackMatch?.link);
+    const tech = parseTechList(entry.tech, fallbackMatch?.tech);
+
+    if (!name && !summary) return;
+
+    const id = ensureUniqueId(
+      rawId || safeTrim(fallbackMatch?.id) || `proj-${idx + 1}`,
+      usedProjIds,
+      "proj",
+      projects.length
+    );
+
+    projects.push({
+      id,
+      name: name || `Project ${projects.length + 1}`,
+      ...(link ? { link } : {}),
+      summary,
+      tech,
+    });
+  });
+
+  if (
+    projects.length === 0 &&
+    fallbackProjects.length > 0 &&
+    rawProjectsSource !== fallbackProjects
+  ) {
+    fallbackProjects.forEach((entry, idx) => {
+      if (!entry || typeof entry !== "object") return;
+      const name = safeTrim(entry.name);
+      const summary = safeTrim(entry.summary);
+      if (!name && !summary) return;
+      const link = safeTrim(entry.link);
+      const id = ensureUniqueId(
+        safeTrim(entry.id) || `proj-${idx + 1}`,
+        usedProjIds,
+        "proj",
+        projects.length
+      );
+      projects.push({
+        id,
+        name: name || `Project ${projects.length + 1}`,
+        ...(link ? { link } : {}),
+        summary,
+        tech: parseTechList(entry.tech),
+      });
+    });
+  }
+
+  const fallbackEdu = Array.isArray(fallback?.education)
+    ? fallback.education
+    : [];
+  const rawEduSource =
+    Array.isArray(safeRaw.education) && safeRaw.education.length > 0
+      ? safeRaw.education
+      : fallbackEdu;
+
+  const education: EducationItem[] = [];
+  const seenEdu = new Set<string>();
+  for (const entry of rawEduSource) {
+    if (!entry || typeof entry !== "object") continue;
+    const school = safeTrim(entry.school);
+    const degree = safeTrim(entry.degree);
+    const year = safeTrim(entry.year);
+    if (!school && !degree) continue;
+    const key = `${normalizeMatchKey(school)}|${normalizeMatchKey(degree)}`;
+    if (seenEdu.has(key)) continue;
+    seenEdu.add(key);
+    education.push({ school, degree, year });
+  }
+
+  if (
+    education.length === 0 &&
+    fallbackEdu.length > 0 &&
+    rawEduSource !== fallbackEdu
+  ) {
+    for (const entry of fallbackEdu) {
+      if (!entry || typeof entry !== "object") continue;
+      const school = safeTrim(entry.school);
+      const degree = safeTrim(entry.degree);
+      const year = safeTrim(entry.year);
+      if (!school && !degree) continue;
+      const key = `${normalizeMatchKey(school)}|${normalizeMatchKey(degree)}`;
+      if (seenEdu.has(key)) continue;
+      seenEdu.add(key);
+      education.push({ school, degree, year });
+    }
+  }
+
+  const rawTargetRoles = dedupeStrings(safeRaw.targetRoles);
+  const targetRoles =
+    rawTargetRoles.length > 0
+      ? rawTargetRoles
+      : dedupeStrings(fallback?.targetRoles || []);
+
+  const rawCompetencies = dedupeStrings(safeRaw.coreCompetencies);
+  const coreCompetencies =
+    rawCompetencies.length > 0
+      ? rawCompetencies
+      : dedupeStrings(fallback?.coreCompetencies || []);
+
+  const rawCerts = dedupeStrings(safeRaw.certifications);
+  const certifications =
+    rawCerts.length > 0
+      ? rawCerts
+      : dedupeStrings(fallback?.certifications || []);
+
+  const rawTipsSource = Array.isArray(safeRaw.weakBulletTips)
+    ? safeRaw.weakBulletTips
+    : Array.isArray(fallback?.weakBulletTips)
+      ? fallback.weakBulletTips
+      : [];
+
+  const weakBulletTips: NonNullable<MasterResume["weakBulletTips"]> = [];
+  const seenTips = new Set<string>();
+  for (const tip of rawTipsSource) {
+    if (!tip || typeof tip !== "object") continue;
+    const question = safeTrim(tip.question);
+    const original = safeTrim(tip.original);
+    const role = safeTrim(tip.role) || "Experience";
+    if (!question) continue;
+    const key = `${normalizeMatchKey(original)}|${normalizeMatchKey(question)}`;
+    if (seenTips.has(key)) continue;
+    seenTips.add(key);
+    weakBulletTips.push({ role, original, question });
+  }
+
+  return {
+    fullName: safeTrim(safeRaw.fullName) || safeTrim(fallback?.fullName),
+    headline: safeTrim(safeRaw.headline) || safeTrim(fallback?.headline),
+    email: safeTrim(safeRaw.email) || safeTrim(fallback?.email),
+    phone: safeTrim(safeRaw.phone) || safeTrim(fallback?.phone),
+    location: safeTrim(safeRaw.location) || safeTrim(fallback?.location),
+    linkedin: safeTrim(safeRaw.linkedin) || safeTrim(fallback?.linkedin),
+    github: safeTrim(safeRaw.github) || safeTrim(fallback?.github),
+    website: safeTrim(safeRaw.website) || safeTrim(fallback?.website),
+    targetRoles,
+    summary: safeTrim(safeRaw.summary) || safeTrim(fallback?.summary),
+    coreCompetencies,
+    experience,
+    projects,
+    education,
+    certifications,
+    weakBulletTips,
+  };
+}
+
+function preserveExistingMasterData(
+  normalized: MasterResume,
+  existing: MasterResume
+): MasterResume {
+  const merged: MasterResume = {
+    ...normalized,
+    targetRoles: dedupeStrings([
+      ...normalized.targetRoles,
+      ...existing.targetRoles,
+    ]),
+    coreCompetencies: dedupeStrings([
+      ...normalized.coreCompetencies,
+      ...existing.coreCompetencies,
+    ]),
+    certifications: dedupeStrings([
+      ...normalized.certifications,
+      ...existing.certifications,
+    ]),
+    experience: normalized.experience.map((e) => ({
+      ...e,
+      bullets: [...e.bullets],
+    })),
+    projects: normalized.projects.map((p) => ({
+      ...p,
+      tech: [...p.tech],
+    })),
+    education: normalized.education.map((ed) => ({ ...ed })),
+    weakBulletTips: [...(normalized.weakBulletTips || [])],
+  };
+
+  const usedExpIds = new Set(merged.experience.map((e) => e.id));
+  for (const prevRole of existing.experience) {
+    const prevComp = normalizeMatchKey(prevRole.company);
+    const prevTitle = normalizeMatchKey(prevRole.role);
+    const matched = merged.experience.find(
+      (cur) =>
+        cur.id === prevRole.id ||
+        (prevComp &&
+          normalizeMatchKey(cur.company) === prevComp &&
+          (normalizeMatchKey(cur.role) === prevTitle ||
+            (prevRole.dates &&
+              normalizeMatchKey(cur.dates) ===
+                normalizeMatchKey(prevRole.dates))))
+    );
+    if (!matched) {
+      merged.experience.push({
+        ...prevRole,
+        id: ensureUniqueId(prevRole.id, usedExpIds, "exp", merged.experience.length),
+        bullets: [...prevRole.bullets],
+      });
+    } else {
+      if (!matched.dates && prevRole.dates) matched.dates = prevRole.dates;
+      if (!matched.location && prevRole.location) {
+        matched.location = prevRole.location;
+      }
+      if (matched.bullets.length === 0 && prevRole.bullets.length > 0) {
+        matched.bullets = [...prevRole.bullets];
+      }
+    }
+  }
+
+  const usedProjIds = new Set(merged.projects.map((p) => p.id));
+  for (const prevProj of existing.projects) {
+    const prevNameKey = normalizeMatchKey(prevProj.name);
+    const matched = merged.projects.find(
+      (cur) =>
+        cur.id === prevProj.id ||
+        (prevNameKey && normalizeMatchKey(cur.name) === prevNameKey)
+    );
+    if (!matched) {
+      merged.projects.push({
+        ...prevProj,
+        id: ensureUniqueId(prevProj.id, usedProjIds, "proj", merged.projects.length),
+        tech: [...prevProj.tech],
+      });
+    } else {
+      if (!matched.link && prevProj.link) matched.link = prevProj.link;
+      matched.tech = dedupeStrings([...matched.tech, ...prevProj.tech]);
+    }
+  }
+
+  const seenEdu = new Set(
+    merged.education.map(
+      (ed) =>
+        `${normalizeMatchKey(ed.school)}|${normalizeMatchKey(ed.degree)}`
+    )
+  );
+  for (const prevEdu of existing.education) {
+    const key = `${normalizeMatchKey(prevEdu.school)}|${normalizeMatchKey(
+      prevEdu.degree
+    )}`;
+    if (!seenEdu.has(key)) {
+      seenEdu.add(key);
+      merged.education.push({ ...prevEdu });
+    }
+  }
+
+  return merged;
+}
+
+function capText(value: string, maxLen: number): string {
+  if (value.length <= maxLen) return value;
+  return `${value.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…`;
+}
+
+/**
+ * Serializes MasterResume to valid compact JSON without EVER slicing mid-JSON.
+ * Progressively compacts verbose fields only when exceeding `maxChars`.
+ */
+function serializeExistingMasterCompact(
+  master: MasterResume,
+  maxChars = 24000
+): string {
+  const full = JSON.stringify(master);
+  if (full.length <= maxChars) return full;
+
+  const withoutTips: Omit<MasterResume, "weakBulletTips"> = {
+    fullName: master.fullName,
+    headline: master.headline,
+    email: master.email,
+    phone: master.phone,
+    location: master.location,
+    linkedin: master.linkedin,
+    github: master.github,
+    website: master.website,
+    targetRoles: master.targetRoles,
+    summary: master.summary,
+    coreCompetencies: master.coreCompetencies,
+    experience: master.experience,
+    projects: master.projects,
+    education: master.education,
+    certifications: master.certifications,
+  };
+  const compactNoTips = JSON.stringify(withoutTips);
+  if (compactNoTips.length <= maxChars) return compactNoTips;
+
+  for (const bulletCap of [260, 180, 120, 80]) {
+    const trimmed = {
+      ...withoutTips,
+      summary: capText(withoutTips.summary, bulletCap * 2),
+      experience: withoutTips.experience.map((e) => ({
+        id: e.id,
+        company: e.company,
+        role: e.role,
+        location: e.location,
+        dates: e.dates,
+        bullets: e.bullets.map((b) => capText(b, bulletCap)),
+      })),
+      projects: withoutTips.projects.map((p) => ({
+        id: p.id,
+        name: p.name,
+        ...(p.link ? { link: p.link } : {}),
+        summary: capText(p.summary, bulletCap),
+        tech: p.tech,
+      })),
+    };
+    const serialized = JSON.stringify(trimmed);
+    if (serialized.length <= maxChars) return serialized;
+  }
+
+  return JSON.stringify({
+    ...withoutTips,
+    summary: capText(withoutTips.summary, 200),
+    experience: withoutTips.experience.map((e) => ({
+      id: e.id,
+      company: e.company,
+      role: e.role,
+      dates: e.dates,
+      bullets: e.bullets.slice(0, 6).map((b) => capText(b, 70)),
+    })),
+    projects: withoutTips.projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      ...(p.link ? { link: p.link } : {}),
+      summary: capText(p.summary, 80),
+      tech: p.tech.slice(0, 8),
+    })),
+  });
+}
+
+function serializeDeltaInventoryCompact(
+  master: MasterResume,
+  maxChars = 18000
+): string {
+  const buildInventory = (bulletCap?: number) => ({
+    headline: master.headline,
+    summary: bulletCap ? capText(master.summary, bulletCap * 2) : master.summary,
+    targetRoles: master.targetRoles,
+    coreCompetencies: master.coreCompetencies,
+    experience: master.experience.map((e) => ({
+      id: e.id,
+      company: e.company,
+      role: e.role,
+      dates: e.dates,
+      bullets: bulletCap
+        ? e.bullets.map((b) => capText(b, bulletCap))
+        : e.bullets,
+    })),
+    projects: master.projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      ...(p.link ? { link: p.link } : {}),
+    })),
+    education: master.education.map((ed) => ({
+      school: ed.school,
+      degree: ed.degree,
+      year: ed.year,
+    })),
+    certifications: master.certifications,
+  });
+
+  const full = JSON.stringify(buildInventory());
+  if (full.length <= maxChars) return full;
+
+  for (const cap of [220, 140, 90, 60]) {
+    const compact = JSON.stringify(buildInventory(cap));
+    if (compact.length <= maxChars) return compact;
+  }
+
+  return JSON.stringify({
+    headline: master.headline,
+    summary: capText(master.summary, 180),
+    targetRoles: master.targetRoles,
+    coreCompetencies: master.coreCompetencies,
+    experience: master.experience.map((e) => ({
+      id: e.id,
+      company: e.company,
+      role: e.role,
+      dates: e.dates,
+      bullets: e.bullets.slice(0, 5).map((b) => capText(b, 60)),
+    })),
+    projects: master.projects.map((p) => ({ id: p.id, name: p.name })),
+    education: master.education,
+    certifications: master.certifications,
+  });
+}
+
+function findMatchingRoleIndex(
+  experience: ExperienceItem[],
+  expId?: string,
+  company?: string
+): number {
+  const idClean = safeTrim(expId);
+  if (idClean) {
+    const exactIdIdx = experience.findIndex((e) => e.id === idClean);
+    if (exactIdIdx !== -1) return exactIdIdx;
+    const ciIdIdx = experience.findIndex(
+      (e) => e.id.toLowerCase() === idClean.toLowerCase()
+    );
+    if (ciIdIdx !== -1) return ciIdIdx;
+  }
+
+  const companyKey = normalizeMatchKey(safeTrim(company));
+  if (companyKey) {
+    const exactCompIdx = experience.findIndex(
+      (e) => normalizeMatchKey(e.company) === companyKey
+    );
+    if (exactCompIdx !== -1) return exactCompIdx;
+
+    if (companyKey.length >= 3) {
+      const subCompIdx = experience.findIndex((e) => {
+        const curKey = normalizeMatchKey(e.company);
+        return (
+          curKey.length >= 3 &&
+          (curKey.includes(companyKey) || companyKey.includes(curKey))
+        );
+      });
+      if (subCompIdx !== -1) return subCompIdx;
+    }
+  }
+
+  return -1;
+}
+
+function appendUniqueBulletsToRole(
+  role: ExperienceItem,
+  incomingBullets: string[]
+): number {
+  const existingKeys = new Set(role.bullets.map((b) => normalizeMatchKey(b)));
+  let added = 0;
+  for (const rawBullet of incomingBullets) {
+    const bullet = cleanBulletString(rawBullet);
+    if (!bullet) continue;
+    const key = normalizeMatchKey(bullet);
+    if (!key || existingKeys.has(key)) continue;
+    existingKeys.add(key);
+    role.bullets.push(bullet);
+    added += 1;
+  }
+  return added;
+}
+
+export function applyMasterFoldPatch(
+  existingMaster: MasterResume,
+  patch: MasterFoldPatch
+): {
+  masterResume: MasterResume;
+  addedStats: MasterFoldAddedStats;
+} {
+  const base = normalizeMasterResume(existingMaster);
+  const merged: MasterResume = {
+    ...base,
+    targetRoles: [...base.targetRoles],
+    coreCompetencies: [...base.coreCompetencies],
+    experience: base.experience.map((e) => ({ ...e, bullets: [...e.bullets] })),
+    projects: base.projects.map((p) => ({ ...p, tech: [...p.tech] })),
+    education: base.education.map((ed) => ({ ...ed })),
+    certifications: [...base.certifications],
+    weakBulletTips: [...(base.weakBulletTips || [])],
+  };
+
+  const addedStats: MasterFoldAddedStats = {
+    bullets: 0,
+    roles: 0,
+    skills: 0,
+    projects: 0,
+    other: 0,
+  };
+
+  const safePatch: MasterFoldPatch =
+    patch && typeof patch === "object" ? patch : {};
+
+  // 1. Add new roles (or merge bullets if company+role already exists)
+  const usedExpIds = new Set(merged.experience.map((e) => e.id));
+  if (Array.isArray(safePatch.newRoles)) {
+    for (const nr of safePatch.newRoles) {
+      if (!nr || typeof nr !== "object") continue;
+      const company = safeTrim(nr.company);
+      const roleTitle = safeTrim(nr.role);
+      const bullets = dedupeStrings(nr.bullets, true);
+      if (!company && !roleTitle) continue;
+
+      const existingIdx = merged.experience.findIndex(
+        (e) =>
+          normalizeMatchKey(e.company) === normalizeMatchKey(company) &&
+          (!roleTitle ||
+            normalizeMatchKey(e.role) === normalizeMatchKey(roleTitle))
+      );
+
+      if (existingIdx !== -1) {
+        addedStats.bullets += appendUniqueBulletsToRole(
+          merged.experience[existingIdx],
+          bullets
+        );
+      } else {
+        const id = ensureUniqueId(
+          `exp-${merged.experience.length + 1}`,
+          usedExpIds,
+          "exp",
+          merged.experience.length
+        );
+        merged.experience.push({
+          id,
+          company: company || "Experience",
+          role: roleTitle || "Contributor",
+          location: safeTrim(nr.location),
+          dates: safeTrim(nr.dates),
+          bullets,
+        });
+        addedStats.roles += 1;
+        addedStats.bullets += bullets.length;
+      }
+    }
+  }
+
+  // 2. Append bullets to matched existing role -> company match -> experience[0] -> new role only if empty
+  if (Array.isArray(safePatch.bulletsToAppend)) {
+    for (const entry of safePatch.bulletsToAppend) {
+      if (!entry || typeof entry !== "object") continue;
+      const incomingBullets = dedupeStrings(entry.bullets, true);
+      if (incomingBullets.length === 0) continue;
+
+      let targetIdx = findMatchingRoleIndex(
+        merged.experience,
+        entry.expId,
+        entry.company
+      );
+      if (targetIdx === -1 && merged.experience.length > 0) {
+        targetIdx = 0;
+      }
+
+      if (targetIdx === -1) {
+        const id = ensureUniqueId(
+          "exp-1",
+          usedExpIds,
+          "exp",
+          merged.experience.length
+        );
+        merged.experience.push({
+          id,
+          company: safeTrim(entry.company) || "Career Highlights",
+          role: merged.headline || "Experience",
+          location: merged.location || "",
+          dates: "",
+          bullets: [],
+        });
+        targetIdx = merged.experience.length - 1;
+        addedStats.roles += 1;
+      }
+
+      addedStats.bullets += appendUniqueBulletsToRole(
+        merged.experience[targetIdx],
+        incomingBullets
+      );
+    }
+  }
+
+  // 3. Skills
+  if (Array.isArray(safePatch.skillsToAdd)) {
+    const existingSkills = new Set(
+      merged.coreCompetencies.map((s) => normalizeMatchKey(s))
+    );
+    for (const rawSkill of safePatch.skillsToAdd) {
+      const skill = safeTrim(rawSkill);
+      const key = normalizeMatchKey(skill);
+      if (!skill || !key || existingSkills.has(key)) continue;
+      existingSkills.add(key);
+      merged.coreCompetencies.push(skill);
+      addedStats.skills += 1;
+    }
+  }
+
+  // 4. Projects (dedupe by name)
+  if (Array.isArray(safePatch.projectsToAdd)) {
+    const usedProjIds = new Set(merged.projects.map((p) => p.id));
+    for (const proj of safePatch.projectsToAdd) {
+      if (!proj || typeof proj !== "object") continue;
+      const name = safeTrim(proj.name);
+      const summary = safeTrim(proj.summary);
+      const link = safeTrim(proj.link);
+      const tech = parseTechList(proj.tech);
+      if (!name && !summary) continue;
+
+      const nameKey = normalizeMatchKey(name);
+      const existingProj = nameKey
+        ? merged.projects.find((p) => normalizeMatchKey(p.name) === nameKey)
+        : undefined;
+
+      if (existingProj) {
+        let updatedExisting = false;
+        if (!existingProj.link && link) {
+          existingProj.link = link;
+          updatedExisting = true;
+        }
+        if (!existingProj.summary && summary) {
+          existingProj.summary = summary;
+          updatedExisting = true;
+        }
+        const beforeTechLen = existingProj.tech.length;
+        existingProj.tech = dedupeStrings([...existingProj.tech, ...tech]);
+        if (existingProj.tech.length > beforeTechLen) {
+          updatedExisting = true;
+        }
+        if (updatedExisting) addedStats.other += 1;
+      } else {
+        const id = ensureUniqueId(
+          `proj-${merged.projects.length + 1}`,
+          usedProjIds,
+          "proj",
+          merged.projects.length
+        );
+        merged.projects.push({
+          id,
+          name: name || `Project ${merged.projects.length + 1}`,
+          ...(link ? { link } : {}),
+          summary,
+          tech,
+        });
+        addedStats.projects += 1;
+      }
+    }
+  }
+
+  // 5. Target roles
+  if (Array.isArray(safePatch.targetRolesToAdd)) {
+    const existingTargets = new Set(
+      merged.targetRoles.map((r) => normalizeMatchKey(r))
+    );
+    for (const rawTarget of safePatch.targetRolesToAdd) {
+      const target = safeTrim(rawTarget);
+      const key = normalizeMatchKey(target);
+      if (!target || !key || existingTargets.has(key)) continue;
+      existingTargets.add(key);
+      merged.targetRoles.push(target);
+      addedStats.other += 1;
+    }
+  }
+
+  // 6. Certifications
+  if (Array.isArray(safePatch.certificationsToAdd)) {
+    const existingCerts = new Set(
+      merged.certifications.map((c) => normalizeMatchKey(c))
+    );
+    for (const rawCert of safePatch.certificationsToAdd) {
+      const cert = safeTrim(rawCert);
+      const key = normalizeMatchKey(cert);
+      if (!cert || !key || existingCerts.has(key)) continue;
+      existingCerts.add(key);
+      merged.certifications.push(cert);
+      addedStats.other += 1;
+    }
+  }
+
+  // 7. Education
+  if (Array.isArray(safePatch.educationToAdd)) {
+    const existingEdu = new Set(
+      merged.education.map(
+        (ed) =>
+          `${normalizeMatchKey(ed.school)}|${normalizeMatchKey(ed.degree)}`
+      )
+    );
+    for (const ed of safePatch.educationToAdd) {
+      if (!ed || typeof ed !== "object") continue;
+      const school = safeTrim(ed.school);
+      const degree = safeTrim(ed.degree);
+      const year = safeTrim(ed.year);
+      if (!school && !degree) continue;
+      const key = `${normalizeMatchKey(school)}|${normalizeMatchKey(degree)}`;
+      if (existingEdu.has(key)) continue;
+      existingEdu.add(key);
+      merged.education.push({ school, degree, year });
+      addedStats.other += 1;
+    }
+  }
+
+  // 8. Summary append (never overwrite existing summary)
+  const summaryAppend = safeTrim(safePatch.summaryAppend);
+  if (summaryAppend) {
+    const existingSummaryNorm = normalizeMatchKey(merged.summary);
+    const appendNorm = normalizeMatchKey(summaryAppend);
+    if (appendNorm && !existingSummaryNorm.includes(appendNorm)) {
+      merged.summary = merged.summary
+        ? `${merged.summary.trim()} ${summaryAppend}`
+        : summaryAppend;
+      addedStats.other += 1;
+    }
+  }
+
+  // 9. Weak bullet tips (additive, not counted toward core fold so fallback still rescues empty patches)
+  if (Array.isArray(safePatch.weakBulletTipsToAdd)) {
+    const existingTips = new Set(
+      (merged.weakBulletTips || []).map(
+        (t) =>
+          `${normalizeMatchKey(t.original)}|${normalizeMatchKey(t.question)}`
+      )
+    );
+    for (const tip of safePatch.weakBulletTipsToAdd) {
+      if (!tip || typeof tip !== "object") continue;
+      const question = safeTrim(tip.question);
+      const original = safeTrim(tip.original);
+      const role = safeTrim(tip.role) || "Experience";
+      if (!question) continue;
+      const key = `${normalizeMatchKey(original)}|${normalizeMatchKey(question)}`;
+      if (existingTips.has(key)) continue;
+      existingTips.add(key);
+      merged.weakBulletTips = [
+        ...(merged.weakBulletTips || []),
+        { role, original, question },
+      ];
+    }
+  }
+
+  return { masterResume: merged, addedStats };
+}
+
+function findCompanyMatchInNote(
+  experience: ExperienceItem[],
+  text: string
+): number {
+  const haystack = text.toLowerCase();
+  let bestIdx = -1;
+  let bestScore = 0;
+
+  experience.forEach((exp, idx) => {
+    const comp = safeTrim(exp.company).toLowerCase();
+    if (comp.length < 3) return;
+    if (haystack.includes(comp) && comp.length > bestScore) {
+      bestIdx = idx;
+      bestScore = comp.length;
+      return;
+    }
+    const firstWord = comp.split(/\s+/)[0] || "";
+    if (
+      firstWord.length >= 4 &&
+      !["the", "inc", "llc", "corp", "global", "group", "data", "tech"].includes(
+        firstWord
+      ) &&
+      haystack.includes(firstWord) &&
+      firstWord.length > bestScore
+    ) {
+      bestIdx = idx;
+      bestScore = firstWord.length;
+    }
+  });
+
+  return bestIdx;
+}
+
+/**
+ * Deterministic local fallback fold used if the AI delta patch produced zero
+ * changes despite non-empty Canvas notes, ensuring a valid note never disappears.
+ */
+export function applyDeterministicFallbackFold(
+  master: MasterResume,
+  notes: string[]
+): { masterResume: MasterResume; addedStats: MasterFoldAddedStats } {
+  const patch: MasterFoldPatch = {
+    bulletsToAppend: [],
+    skillsToAdd: [],
+    projectsToAdd: [],
+  };
+  const summaryAdditions: string[] = [];
+
+  for (const rawNote of notes) {
+    const trimmed = rawNote.trim();
+    if (!trimmed) continue;
+
+    const headerMatch = trimmed.match(
+      /^\[([A-Z_]+)(?::\s*([^\]]+))?\]\s*([\s\S]*)$/
+    );
+    const tag = (headerMatch?.[1] || "RAW").toUpperCase();
+    const headerMeta = safeTrim(headerMatch?.[2]);
+    let body = safeTrim(headerMatch ? headerMatch[3] : trimmed);
+
+    if (tag === "DEALBREAKER") continue;
+
+    let extractedUrl = "";
+    const trailingUrlMatch = body.match(/\s*\((https?:\/\/[^)\s]+)\)\s*$/);
+    if (trailingUrlMatch) {
+      extractedUrl = trailingUrlMatch[1];
+      body = body.slice(0, trailingUrlMatch.index).trim();
+    } else {
+      const inlineUrlMatch = body.match(/https?:\/\/[^\s)]+/);
+      if (inlineUrlMatch) extractedUrl = inlineUrlMatch[0];
+    }
+
+    if (tag === "SKILL") {
+      const sourceText = body || headerMeta;
+      const tokens = sourceText
+        .split(/[,;•\n]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0 && t.length <= 64);
+      if (tokens.length > 0) {
+        patch.skillsToAdd!.push(...tokens);
+      } else if (headerMeta) {
+        patch.skillsToAdd!.push(headerMeta);
+      } else if (body) {
+        patch.skillsToAdd!.push(capText(body, 64));
+      }
+      continue;
+    }
+
+    if (tag === "PROJECT") {
+      const cleanName =
+        headerMeta.replace(/\s*\([^)]*\)\s*$/, "").trim() ||
+        capText(body || extractedUrl, 48) ||
+        "Featured Project";
+      patch.projectsToAdd!.push({
+        name: cleanName,
+        ...(extractedUrl ? { link: extractedUrl } : {}),
+        summary: body || headerMeta || extractedUrl,
+        tech: [],
+      });
+      continue;
+    }
+
+    // WIN, METRIC, LEADERSHIP, ROLE, RAW, or untagged
+    const conciseText =
+      body && headerMeta && !body.toLowerCase().includes(headerMeta.toLowerCase())
+        ? headerMeta.length <= 42 && !/^new\s+/i.test(headerMeta)
+          ? `${headerMeta}: ${body}`
+          : body
+        : body || headerMeta;
+
+    if (!conciseText) continue;
+
+    if (master.experience.length > 0) {
+      const matchedIdx = findCompanyMatchInNote(
+        master.experience,
+        `${headerMeta} ${body}`
+      );
+      const targetRole =
+        matchedIdx !== -1 ? master.experience[matchedIdx] : master.experience[0];
+      patch.bulletsToAppend!.push({
+        expId: targetRole.id,
+        company: targetRole.company,
+        bullets: [conciseText],
+      });
+    } else {
+      summaryAdditions.push(conciseText);
+    }
+  }
+
+  if (summaryAdditions.length > 0) {
+    patch.summaryAppend = summaryAdditions.join(" ");
+  }
+
+  return applyMasterFoldPatch(master, patch);
+}
+
+function formatFoldChangeSummary(
+  stats: MasterFoldAddedStats,
+  fallbackMessage: string
+): string {
+  const parts: string[] = [];
+  if (stats.roles > 0) {
+    parts.push(`${stats.roles} ${stats.roles === 1 ? "role" : "roles"}`);
+  }
+  if (stats.bullets > 0) {
+    parts.push(
+      `${stats.bullets} ${stats.bullets === 1 ? "bullet" : "bullets"}`
+    );
+  }
+  if (stats.skills > 0) {
+    parts.push(`${stats.skills} ${stats.skills === 1 ? "skill" : "skills"}`);
+  }
+  if (stats.projects > 0) {
+    parts.push(
+      `${stats.projects} ${stats.projects === 1 ? "project" : "projects"}`
+    );
+  }
+  if (stats.other > 0) {
+    parts.push(
+      `${stats.other} ${stats.other === 1 ? "detail" : "details"}`
+    );
+  }
+  if (parts.length === 0) return fallbackMessage;
+  if (parts.length === 1) return `Folded ${parts[0]} into your Master Resume.`;
+  return `Folded ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]} into your Master Resume.`;
+}
+
 export async function buildMasterResumeWithAi(params: {
   provider: ByokProvider;
   apiKey: string;
@@ -1119,6 +2237,7 @@ export async function buildMasterResumeWithAi(params: {
   rawResumeText: string;
   existingMaster?: MasterResume;
   brainDumpNotes?: string[];
+  reasoningEffort?: ReasoningEffort;
   interviewAnswers: {
     proudestWin: string;
     hardestProblem: string;
@@ -1127,27 +2246,175 @@ export async function buildMasterResumeWithAi(params: {
   };
 }): Promise<{
   masterResume: MasterResume;
+  changeSummary: string;
+  addedStats: MasterFoldAddedStats;
   modelUsed: string;
   providerUsed: ByokProvider;
 }> {
+  const nonEmptyNotes = (params.brainDumpNotes || [])
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
+
+  const normalizedExisting = params.existingMaster
+    ? normalizeMasterResume(params.existingMaster)
+    : undefined;
+
+  const existingHasSubstance = Boolean(
+    normalizedExisting &&
+      (normalizedExisting.experience.length > 0 ||
+        normalizedExisting.summary.trim().length > 20 ||
+        normalizedExisting.coreCompetencies.length > 0)
+  );
+
+  const isDeltaFold =
+    Boolean(normalizedExisting) &&
+    existingHasSubstance &&
+    params.rawResumeText.trim().length < 40 &&
+    nonEmptyNotes.length > 0;
+
+  // === MODE 1: FAST ADDITIVE DELTA FOLD (3-8s, zero truncation, zero data loss) ===
+  if (isDeltaFold && normalizedExisting) {
+    const deltaSystemPrompt = `You are the YouDoYou Master Resume Delta Fold Engine (based on MIT-licensed career-ops).
+Your job is to fold NEW YouDoYouCanvas notes into an existing Master Resume by returning ONLY a compact additive JSON patch.
+
+STRICT RULES:
+1. ZERO FABRICATION: Only include facts, metrics, tools, companies, projects, and outcomes explicitly present in the new Canvas notes (or Impact Interview answers).
+2. DO NOT regenerate or repeat existing bullets, skills, projects, or roles already in the Master Resume inventory.
+3. Match new wins, metrics, leadership, or accomplishments to the right existing role using its exact "expId" (preferred) or "company" in "bulletsToAppend", writing crisp honest resume bullets.
+4. Put [SKILL] notes in "skillsToAdd", [PROJECT] or proof links in "projectsToAdd", genuinely new roles not in inventory in "newRoles", certifications in "certificationsToAdd", degrees in "educationToAdd", and target roles in "targetRolesToAdd".
+5. Ignore [DEALBREAKER] notes (they stay live on Canvas as job-filtering rules, not resume bullets).
+6. Output STRICT JSON matching the MasterFoldPatch schema only.`;
+
+    const interviewLines: string[] = [];
+    if (params.interviewAnswers.proudestWin?.trim()) {
+      interviewLines.push(
+        `Proudest win: ${params.interviewAnswers.proudestWin.trim()}`
+      );
+    }
+    if (params.interviewAnswers.hardestProblem?.trim()) {
+      interviewLines.push(
+        `Hardest problem solved: ${params.interviewAnswers.hardestProblem.trim()}`
+      );
+    }
+    if (params.interviewAnswers.targetRoles?.trim()) {
+      interviewLines.push(
+        `Target roles: ${params.interviewAnswers.targetRoles.trim()}`
+      );
+    }
+
+    const deltaUserPrompt = `Fold ONLY the new Canvas notes below into the candidate's existing Master Resume by returning a compact additive JSON patch.
+
+=== EXISTING MASTER RESUME INVENTORY (COMPACT — DO NOT REPEAT EXISTING ITEMS) ===
+${serializeDeltaInventoryCompact(normalizedExisting, 18000)}
+
+=== NEW YOUDOYOUCANVAS NOTES TO FOLD ===
+${nonEmptyNotes.map((n, i) => `${i + 1}. ${n}`).join("\n").slice(0, 8000)}
+${
+  interviewLines.length > 0
+    ? `\n=== ADDITIONAL INTERVIEW NOTES ===\n${interviewLines.join("\n")}\n`
+    : ""
+}
+Return strict JSON (omit empty arrays/fields):
+{
+  "bulletsToAppend": [
+    { "expId": "exp-1", "company": "Company Name", "bullets": ["Crisp honest bullet grounded in the note"] }
+  ],
+  "newRoles": [
+    { "company": "New Company", "role": "Title", "location": "", "dates": "", "bullets": ["Bullet"] }
+  ],
+  "skillsToAdd": ["New verified skill"],
+  "projectsToAdd": [
+    { "name": "Project Name", "link": "https://...", "summary": "Verified outcome", "tech": ["Tech"] }
+  ],
+  "targetRolesToAdd": ["Target Role"],
+  "certificationsToAdd": ["Certification"],
+  "educationToAdd": [{ "school": "School", "degree": "Degree", "year": "Year" }],
+  "summaryAppend": "Optional single concise sentence to append ONLY if note is a career-wide highlight not tied to a role",
+  "weakBulletTipsToAdd": [{ "role": "Role @ Company", "original": "Bullet", "question": "Metric question" }],
+  "changeSummary": "1 concise sentence summarizing exactly what was folded into the Master Resume."
+}`;
+
+    const { data, modelUsed, providerUsed } =
+      await callStructuredJson<MasterFoldPatch>({
+        provider: params.provider,
+        apiKey: params.apiKey,
+        model: params.model,
+        systemPrompt: deltaSystemPrompt,
+        userPrompt: deltaUserPrompt,
+        maxTokens: 4096,
+        reasoningEffort: "minimal",
+      });
+
+    let { masterResume: merged, addedStats } = applyMasterFoldPatch(
+      normalizedExisting,
+      data
+    );
+
+    const aiTotalAdded =
+      addedStats.bullets +
+      addedStats.roles +
+      addedStats.skills +
+      addedStats.projects +
+      addedStats.other;
+
+    let usedFallback = false;
+    if (aiTotalAdded === 0) {
+      const fallbackResult = applyDeterministicFallbackFold(
+        merged,
+        nonEmptyNotes
+      );
+      merged = fallbackResult.masterResume;
+      addedStats = fallbackResult.addedStats;
+      usedFallback = true;
+    }
+
+    const totalAdded =
+      addedStats.bullets +
+      addedStats.roles +
+      addedStats.skills +
+      addedStats.projects +
+      addedStats.other;
+
+    const changeSummary =
+      !usedFallback && totalAdded > 0 && safeTrim(data?.changeSummary)
+        ? safeTrim(data.changeSummary)
+        : formatFoldChangeSummary(
+            addedStats,
+            "All Canvas notes were already represented in your Master Resume."
+          );
+
+    return {
+      masterResume: merged,
+      changeSummary,
+      addedStats,
+      modelUsed,
+      providerUsed,
+    };
+  }
+
+  // === MODE 2: FULL EXTRACTION / MERGE MODE (onboarding or raw resume text supplied) ===
   const systemPrompt = `You are the YouDoYou Master Resume Builder (based on MIT-licensed career-ops).
 Your job is to transform a candidate's messy resume/LinkedIn dump, live Brain Dump Canvas notes, and Impact Interview answers (voice or text) into a structured, rock-solid Master Resume (source of truth for career-ops cv.md).
 
 STRICT RULES:
 1. NEVER invent metrics, employers, titles, dates, degrees, or skills not provided by the user.
-2. If an existing Master Resume is provided, PRESERVE all existing verified roles, dates, metrics, and skills while cleanly folding in every new concrete fact from the Brain Dump Canvas and Impact Interview into the appropriate role, project, summary, or competencies list.
+2. If an existing Master Resume is provided, PRESERVE all existing verified roles, dates, metrics, contact links, and skills while cleanly folding in every new concrete fact from the raw resume text, Brain Dump Canvas, and Impact Interview into the appropriate role, project, summary, or competencies list.
 3. If bullets lack measurable outcomes, keep them honest AND add 2-4 sharp, helpful coaching questions inside weakBulletTips so the candidate can fill in real numbers themselves (like a great human strategist would — for free!).
 4. Output STRICT JSON matching the MasterResume schema only.`;
 
   const brainDumpBlock =
-    params.brainDumpNotes && params.brainDumpNotes.length > 0
-      ? params.brainDumpNotes.map((n, i) => `${i + 1}. ${n}`).join("\n")
+    nonEmptyNotes.length > 0
+      ? nonEmptyNotes.map((n, i) => `${i + 1}. ${n}`).join("\n")
       : "(none)";
+
+  const existingMasterBlock = normalizedExisting
+    ? serializeExistingMasterCompact(normalizedExisting, 24000)
+    : "(starting fresh)";
 
   const userPrompt = `Build or update a clean MasterResume JSON using ONLY the verified facts below.
 
 === EXISTING MASTER RESUME (PRESERVE IF PROVIDED) ===
-${params.existingMaster ? JSON.stringify(params.existingMaster, null, 2).slice(0, 10000) : "(starting fresh)"}
+${existingMasterBlock}
 
 === RAW RESUME / LINKEDIN / TRANSCRIPT TEXT ===
 ${params.rawResumeText.slice(0, 14000)}
@@ -1188,6 +2455,7 @@ Return strict JSON:
     {
       "id": "proj-1",
       "name": "Project Name",
+      "link": "optional URL",
       "summary": "What it does and verified outcome",
       "tech": ["Tech"]
     }
@@ -1205,18 +2473,83 @@ Return strict JSON:
   ]
 }`;
 
-  const { data, modelUsed, providerUsed } = await callStructuredJson<MasterResume>({
-    provider: params.provider,
-    apiKey: params.apiKey,
-    model: params.model,
-    systemPrompt,
-    userPrompt,
-    maxTokens: 20480,
-    reasoningEffort: "medium",
-  });
+  const { data, modelUsed, providerUsed } =
+    await callStructuredJson<MasterResume>({
+      provider: params.provider,
+      apiKey: params.apiKey,
+      model: params.model,
+      systemPrompt,
+      userPrompt,
+      maxTokens: 16384,
+      reasoningEffort: params.reasoningEffort || "low",
+    });
+
+  const normalized = normalizeMasterResume(data, normalizedExisting);
+  const finalMaster = normalizedExisting
+    ? preserveExistingMasterData(normalized, normalizedExisting)
+    : normalized;
+
+  const prevBullets = normalizedExisting
+    ? normalizedExisting.experience.reduce((acc, e) => acc + e.bullets.length, 0)
+    : 0;
+  const nextBullets = finalMaster.experience.reduce(
+    (acc, e) => acc + e.bullets.length,
+    0
+  );
+
+  const addedStats: MasterFoldAddedStats = normalizedExisting
+    ? {
+        bullets: Math.max(0, nextBullets - prevBullets),
+        roles: Math.max(
+          0,
+          finalMaster.experience.length - normalizedExisting.experience.length
+        ),
+        skills: Math.max(
+          0,
+          finalMaster.coreCompetencies.length -
+            normalizedExisting.coreCompetencies.length
+        ),
+        projects: Math.max(
+          0,
+          finalMaster.projects.length - normalizedExisting.projects.length
+        ),
+        other:
+          Math.max(
+            0,
+            finalMaster.certifications.length -
+              normalizedExisting.certifications.length
+          ) +
+          Math.max(
+            0,
+            finalMaster.education.length - normalizedExisting.education.length
+          ) +
+          Math.max(
+            0,
+            finalMaster.targetRoles.length -
+              normalizedExisting.targetRoles.length
+          ),
+      }
+    : {
+        bullets: nextBullets,
+        roles: finalMaster.experience.length,
+        skills: finalMaster.coreCompetencies.length,
+        projects: finalMaster.projects.length,
+        other:
+          finalMaster.certifications.length + finalMaster.education.length,
+      };
+
+  const changeSummary = normalizedExisting
+    ? `Updated Master Resume (${finalMaster.experience.length} roles, ${finalMaster.coreCompetencies.length} skills, ${finalMaster.projects.length} projects) while preserving existing verified history.`
+    : `Built Master Resume with ${finalMaster.experience.length} ${
+        finalMaster.experience.length === 1 ? "role" : "roles"
+      }, ${finalMaster.coreCompetencies.length} skills, and ${
+        finalMaster.projects.length
+      } ${finalMaster.projects.length === 1 ? "project" : "projects"}.`;
 
   return {
-    masterResume: data,
+    masterResume: finalMaster,
+    changeSummary,
+    addedStats,
     modelUsed,
     providerUsed,
   };

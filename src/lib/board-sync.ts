@@ -83,8 +83,8 @@ export function findNonOverlappingSlot(
   ];
   const targetH = estimateCardHeight(newCard);
   const occupied = existing.map((c) => ({
-    x: c.x || LEFT_OFFSET,
-    y: c.y || TOP_OFFSET,
+    x: Number.isFinite(c.x) ? c.x : LEFT_OFFSET,
+    y: Number.isFinite(c.y) ? c.y : TOP_OFFSET,
     w: CARD_WIDTH,
     h: estimateCardHeight(c),
   }));
@@ -140,25 +140,40 @@ export function layoutNonOverlappingBoard(
   return result;
 }
 
+function preferredColumnForCard(card: BrainDumpCard): number {
+  if (card.tag === "role") return 0;
+  if (card.tag === "metric") return 1;
+  return 2;
+}
+
 /**
  * Automatically converts any structured Master Resume into a collision-free
  * spatial YouDoYouCanvas board while preserving user-pinned notes & Voice Nebula cards.
+ *
+ * When `options.preserveUserPositions` is true (e.g. during direct Master Resume edits),
+ * custom user cards remain at their exact (x, y) coordinates unless they overlap the
+ * newly generated master_sync cards — in which case only colliding cards are gently
+ * relocated via `findNonOverlappingSlot`.
  */
 export function masterResumeToBoardCards(
   master: MasterResume,
   existingUserCards: BrainDumpCard[] = [],
-  timestamp = "2026-12-24T09:00:00.000Z"
+  timestamp = "2026-12-24T09:00:00.000Z",
+  options?: { preserveUserPositions?: boolean }
 ): BrainDumpCard[] {
   const generated: BrainDumpCard[] = [];
   const now = timestamp;
+  const experience = Array.isArray(master.experience) ? master.experience : [];
+  const projects = Array.isArray(master.projects) ? master.projects : [];
 
-  master.experience.forEach((exp, idx) => {
+  experience.forEach((exp, idx) => {
+    const bullets = Array.isArray(exp.bullets) ? exp.bullets : [];
     generated.push({
       id: `role-${exp.id || idx}`,
       tag: "role",
       title: exp.role,
       subtitle: `${exp.company} · ${exp.dates}`,
-      text: exp.bullets.map((b) => `• ${b}`).join("\n"),
+      text: bullets.map((b) => `• ${b}`).join("\n"),
       x: LEFT_OFFSET,
       y: TOP_OFFSET,
       z: idx + 1,
@@ -170,8 +185,8 @@ export function masterResumeToBoardCards(
 
   const metricMatches: Array<{ title: string; metric: string; context: string }> =
     [];
-  for (const exp of master.experience) {
-    for (const b of exp.bullets) {
+  for (const exp of experience) {
+    for (const b of exp.bullets || []) {
       const m = b.match(/(\$[\d,.]+[MBK]?|\d+(?:\.\d+)?%|\d+(?:\.\d+)?[MK]\+?)/i);
       if (m && metricMatches.length < 3) {
         metricMatches.push({
@@ -199,14 +214,15 @@ export function masterResumeToBoardCards(
     });
   });
 
-  master.projects.forEach((proj, idx) => {
+  projects.forEach((proj, idx) => {
+    const tech = Array.isArray(proj.tech) ? proj.tech : [];
     generated.push({
       id: `proj-${proj.id || idx}`,
       tag: "project",
       title: proj.name,
       linkUrl: proj.link || "",
       text: `${proj.summary}${
-        proj.tech.length ? `\nStack: ${proj.tech.join(", ")}` : ""
+        tech.length ? `\nStack: ${tech.join(", ")}` : ""
       }`,
       x: LEFT_OFFSET + (CARD_WIDTH + COL_GAP) * 2,
       y: TOP_OFFSET,
@@ -221,7 +237,71 @@ export function masterResumeToBoardCards(
     (c) => c.source !== "master_sync"
   );
 
-  return layoutNonOverlappingBoard([...generated, ...customOnly]);
+  if (!options?.preserveUserPositions) {
+    return layoutNonOverlappingBoard([...generated, ...customOnly]);
+  }
+
+  const laidOutGenerated = layoutNonOverlappingBoard(generated);
+  const generatedRects = laidOutGenerated.map((c) => ({
+    x: c.x,
+    y: c.y,
+    w: CARD_WIDTH,
+    h: estimateCardHeight(c),
+  }));
+
+  const kept: BrainDumpCard[] = [];
+  const colliding: BrainDumpCard[] = [];
+  let maxZ = laidOutGenerated.reduce((m, c) => Math.max(m, c.z || 0), 0);
+
+  for (const card of customOnly) {
+    const hasValidCoords =
+      Number.isFinite(card.x) &&
+      Number.isFinite(card.y) &&
+      card.x >= 0 &&
+      card.y >= 0;
+
+    if (!hasValidCoords) {
+      colliding.push(card);
+      continue;
+    }
+
+    const cardRect = {
+      x: card.x,
+      y: card.y,
+      w: CARD_WIDTH,
+      h: estimateCardHeight(card),
+    };
+    const overlapsGenerated = generatedRects.some((r) =>
+      rectsOverlap(cardRect, r)
+    );
+
+    if (overlapsGenerated) {
+      colliding.push(card);
+    } else {
+      const nextZ = card.z > 0 ? card.z : ++maxZ;
+      maxZ = Math.max(maxZ, nextZ);
+      kept.push({ ...card, z: nextZ });
+    }
+  }
+
+  const placed: BrainDumpCard[] = [...laidOutGenerated, ...kept];
+  for (const card of colliding) {
+    const slot = findNonOverlappingSlot(
+      placed,
+      card,
+      preferredColumnForCard(card)
+    );
+    const nextZ = card.z > 0 ? card.z : ++maxZ;
+    maxZ = Math.max(maxZ, nextZ);
+    placed.push({
+      ...card,
+      x: slot.x,
+      y: slot.y,
+      z: nextZ,
+    });
+  }
+
+  return placed;
 }
 
 export function buildDemoBoardCards(master: MasterResume): BrainDumpCard[] {
@@ -255,13 +335,74 @@ export function buildDemoBoardCards(master: MasterResume): BrainDumpCard[] {
   return masterResumeToBoardCards(master, userStickies);
 }
 
+function hasCardContent(card: BrainDumpCard): boolean {
+  return (
+    card.text.trim().length > 0 ||
+    (card.title || "").trim().length > 0 ||
+    (card.linkUrl || "").trim().length > 0
+  );
+}
+
+function formatBoardCardNote(c: BrainDumpCard): string {
+  const tagLabel = c.tag.toUpperCase();
+  const titlePart = c.title?.trim() ? `: ${c.title.trim()}` : "";
+  const metricPart = c.metricValue?.trim() ? ` (${c.metricValue.trim()})` : "";
+  const body = c.text.trim();
+  const linkPart = c.linkUrl?.trim() ? ` (${c.linkUrl.trim()})` : "";
+  const content = body ? ` ${body}${linkPart}` : linkPart;
+  return `[${tagLabel}${titlePart}${metricPart}]${content}`.trim();
+}
+
+/**
+ * Returns user-created Canvas cards that have not yet been folded into the Master Resume.
+ * Dealbreaker cards are intentionally excluded from Master Resume folding so they remain
+ * permanent live non-negotiable job scoring constraints on the Canvas.
+ */
+export function getUnfoldedCanvasNotes(
+  cards: BrainDumpCard[]
+): BrainDumpCard[] {
+  return cards.filter(
+    (c) =>
+      c.source !== "master_sync" &&
+      !c.folded &&
+      c.tag !== "dealbreaker" &&
+      hasCardContent(c)
+  );
+}
+
+/**
+ * Formats only unfolded non-dealbreaker Canvas cards into clean strings for `/api/master-resume`.
+ */
+export function serializeCardsForMasterFold(cards: BrainDumpCard[]): string[] {
+  return getUnfoldedCanvasNotes(cards).map(formatBoardCardNote);
+}
+
+/**
+ * Returns a new cards array with matching card IDs marked `folded: true`.
+ */
+export function markCanvasNotesFolded(
+  cards: BrainDumpCard[],
+  foldedIds: string[]
+): BrainDumpCard[] {
+  if (foldedIds.length === 0) return cards;
+  const idSet = new Set(foldedIds);
+  return cards.map((card) =>
+    idSet.has(card.id) ? { ...card, folded: true } : card
+  );
+}
+
+/**
+ * Returns all active user Canvas notes for live job scoring & tailoring:
+ * every unfolded user note plus all dealbreakers (folded non-dealbreaker notes
+ * are already represented in the Master Resume so excluding them avoids duplicate noise).
+ */
 export function serializeLiveBoardNotes(cards: BrainDumpCard[]): string[] {
   return cards
-    .filter((c) => c.source !== "master_sync" && c.text.trim().length > 0)
-    .map(
+    .filter(
       (c) =>
-        `[${c.tag.toUpperCase()}${c.title ? `: ${c.title}` : ""}${
-          c.metricValue ? ` (${c.metricValue})` : ""
-        }] ${c.text.trim()}${c.linkUrl ? ` (${c.linkUrl})` : ""}`
-    );
+        c.source !== "master_sync" &&
+        (!c.folded || c.tag === "dealbreaker") &&
+        hasCardContent(c)
+    )
+    .map(formatBoardCardNote);
 }

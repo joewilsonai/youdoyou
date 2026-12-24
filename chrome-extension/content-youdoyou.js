@@ -1,7 +1,7 @@
 (() => {
-  const VERSION = "1.1.0";
+  const VERSION = "2.0.0";
   if (window.__YOUDOYOU_BRIDGE_VERSION__ === VERSION) {
-    // Already running this version — just re-announce state
+    // Already running this version — just re-announce full state
     chrome.runtime
       .sendMessage({ type: "GET_SAVED_JOBS" })
       .then((res) => {
@@ -13,6 +13,8 @@
               type: "YOUDOYOU_EXT_READY",
               jobs: res.jobs || [],
               pendingEvaluateId: res.pendingEvaluateId || null,
+              inboxItems: res.inboxItems || [],
+              applyPacket: res.applyPacket || null,
             },
             window.location.origin
           );
@@ -36,14 +38,28 @@
     );
   }
 
-  async function pushCurrentState(type = "YOUDOYOU_EXT_READY") {
+  async function pushCurrentState(
+    type = "YOUDOYOU_EXT_READY",
+    consumePendingInbox = false
+  ) {
     try {
       const res = await chrome.runtime.sendMessage({ type: "GET_SAVED_JOBS" });
       if (res?.ok) {
         postToPage(type, {
           jobs: res.jobs || [],
           pendingEvaluateId: res.pendingEvaluateId || null,
+          inboxItems: res.inboxItems || [],
+          applyPacket: res.applyPacket || null,
         });
+
+        if (consumePendingInbox && res.pendingOpenInbox === "1") {
+          postToPage("YOUDOYOU_EXT_OPEN_INBOX", {
+            inboxItems: res.inboxItems || [],
+          });
+          void chrome.runtime
+            .sendMessage({ type: "CLEAR_PENDING_OPEN_INBOX" })
+            .catch(() => {});
+        }
       }
     } catch {
       // Ignore if service worker is temporarily sleeping
@@ -59,9 +75,12 @@
 
     try {
       switch (msg.type) {
-        case "YOUDOYOU_WEB_PING":
+        case "YOUDOYOU_WEB_PING": {
+          await pushCurrentState("YOUDOYOU_EXT_READY", true);
+          break;
+        }
         case "YOUDOYOU_WEB_GET_JOBS": {
-          await pushCurrentState("YOUDOYOU_EXT_READY");
+          await pushCurrentState("YOUDOYOU_EXT_READY", false);
           break;
         }
         case "YOUDOYOU_WEB_REMOVE_JOB": {
@@ -107,6 +126,86 @@
           }
           break;
         }
+
+        // --- Phase B: ATS Apply Packet ---
+        case "YOUDOYOU_WEB_SET_APPLY_PACKET": {
+          const res = await chrome.runtime.sendMessage({
+            type: "SET_APPLY_PACKET",
+            packet: msg.packet ?? msg.applyPacket ?? null,
+          });
+          if (res?.ok) {
+            postToPage("YOUDOYOU_EXT_APPLY_PACKET", {
+              applyPacket: res.applyPacket ?? null,
+            });
+          }
+          break;
+        }
+        case "YOUDOYOU_WEB_GET_APPLY_PACKET": {
+          const res = await chrome.runtime.sendMessage({
+            type: "GET_APPLY_PACKET",
+          });
+          if (res?.ok) {
+            postToPage("YOUDOYOU_EXT_APPLY_PACKET", {
+              applyPacket: res.applyPacket ?? null,
+            });
+          }
+          break;
+        }
+
+        // --- Phase C: LinkedIn Inbox Agent ---
+        case "YOUDOYOU_WEB_GET_INBOX": {
+          const res = await chrome.runtime.sendMessage({
+            type: "GET_INBOX_CAPTURES",
+          });
+          if (res?.ok) {
+            postToPage("YOUDOYOU_EXT_INBOX", {
+              inboxItems: res.inboxItems || [],
+            });
+          }
+          break;
+        }
+        case "YOUDOYOU_WEB_REMOVE_INBOX": {
+          const res = await chrome.runtime.sendMessage({
+            type: "REMOVE_INBOX_CAPTURE",
+            id: msg.id,
+          });
+          if (res?.ok) {
+            postToPage("YOUDOYOU_EXT_INBOX", {
+              inboxItems: res.inboxItems || [],
+            });
+          }
+          break;
+        }
+        case "YOUDOYOU_WEB_MARK_INBOX_PROCESSED": {
+          const res = await chrome.runtime.sendMessage({
+            type: "MARK_INBOX_PROCESSED",
+            ids: msg.ids || (msg.id ? [msg.id] : []),
+          });
+          if (res?.ok) {
+            postToPage("YOUDOYOU_EXT_INBOX", {
+              inboxItems: res.inboxItems || [],
+            });
+          }
+          break;
+        }
+        case "YOUDOYOU_WEB_CLEAR_INBOX": {
+          const res = await chrome.runtime.sendMessage({
+            type: "CLEAR_INBOX_CAPTURES",
+          });
+          if (res?.ok) {
+            postToPage("YOUDOYOU_EXT_INBOX", {
+              inboxItems: res.inboxItems || [],
+            });
+          }
+          break;
+        }
+        case "YOUDOYOU_WEB_CLEAR_PENDING_INBOX": {
+          await chrome.runtime.sendMessage({
+            type: "CLEAR_PENDING_OPEN_INBOX",
+          });
+          break;
+        }
+
         default:
           break;
       }
@@ -126,6 +225,22 @@
         evaluateJobId: msg.evaluateJobId || null,
       });
       sendResponse({ ok: true });
+    } else if (msg?.type === "YDY_INBOX_UPDATED") {
+      postToPage("YOUDOYOU_EXT_INBOX", { inboxItems: msg.inboxItems || [] });
+      sendResponse({ ok: true });
+    } else if (msg?.type === "YDY_OPEN_INBOX_MODAL") {
+      postToPage("YOUDOYOU_EXT_OPEN_INBOX", {
+        inboxItems: msg.inboxItems || [],
+      });
+      void chrome.runtime
+        .sendMessage({ type: "CLEAR_PENDING_OPEN_INBOX" })
+        .catch(() => {});
+      sendResponse({ ok: true });
+    } else if (msg?.type === "YDY_APPLY_PACKET_UPDATED") {
+      postToPage("YOUDOYOU_EXT_APPLY_PACKET", {
+        applyPacket: msg.applyPacket ?? null,
+      });
+      sendResponse({ ok: true });
     }
   });
 
@@ -138,8 +253,22 @@
         : [];
       postToPage("YOUDOYOU_EXT_JOBS", { jobs: nextJobs });
     }
+    if (changes.ydy_inbox_captures) {
+      const nextInbox = Array.isArray(changes.ydy_inbox_captures.newValue)
+        ? changes.ydy_inbox_captures.newValue
+        : [];
+      postToPage("YOUDOYOU_EXT_INBOX", { inboxItems: nextInbox });
+    }
+    if (changes.ydy_apply_packet) {
+      const nextPacket =
+        changes.ydy_apply_packet.newValue &&
+        typeof changes.ydy_apply_packet.newValue === "object"
+          ? changes.ydy_apply_packet.newValue
+          : null;
+      postToPage("YOUDOYOU_EXT_APPLY_PACKET", { applyPacket: nextPacket });
+    }
   });
 
   // Announce presence right away
-  void pushCurrentState("YOUDOYOU_EXT_READY");
+  void pushCurrentState("YOUDOYOU_EXT_READY", false);
 })();

@@ -2,6 +2,7 @@ import type {
   AiMode,
   ApplicationWorkspace,
   ByokProvider,
+  CapturedInboxMessage,
   LizMemoryEntry,
   MasterResume,
   ReasoningEffort,
@@ -12,6 +13,7 @@ const MASTER_KEY = "youdoyou.masterResume.v1";
 const WORKSPACES_KEY = "youdoyou.workspaces.v1";
 const SETTINGS_KEY = "youdoyou.aiSettings.v1";
 const LINKEDIN_QUEUE_KEY = "youdoyou.linkedinQueue.v1";
+const INBOX_CAPTURES_KEY = "youdoyou.inboxCaptures.v1";
 const LIZ_MEMORY_PREFIX = "youdoyou.lizMemory.v1";
 export const MAX_LIZ_MEMORY_ENTRIES = 40;
 
@@ -109,6 +111,27 @@ export function saveLinkedInQueue(items: SavedLinkedInJob[]): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(LINKEDIN_QUEUE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadInboxCaptures(): CapturedInboxMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(INBOX_CAPTURES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as CapturedInboxMessage[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveInboxCaptures(items: CapturedInboxMessage[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(INBOX_CAPTURES_KEY, JSON.stringify(items));
   } catch {
     // Ignore storage quota errors
   }

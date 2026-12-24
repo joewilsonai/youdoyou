@@ -20,11 +20,19 @@ import { runAtsLint } from "@/lib/ats-lint";
 import {
   buildDemoBoardCards,
   findNonOverlappingSlot,
+  getUnfoldedCanvasNotes,
+  markCanvasNotesFolded,
   masterResumeToBoardCards,
+  serializeCardsForMasterFold,
   serializeLiveBoardNotes,
   type BrainDumpCard,
 } from "@/lib/board-sync";
-import { masterResumeToMarkdown, renderAtsCvHtml } from "@/lib/cv-renderer";
+import {
+  buildResumeFilename,
+  masterResumeToMarkdown,
+  renderAtsCvHtml,
+} from "@/lib/cv-renderer";
+import { buildApplyPacketFromWorkspace } from "@/lib/inbox-agent";
 import {
   analyzeMasterResumeHealth,
   buildMasterResumeCoachSummaryForLiz,
@@ -37,12 +45,14 @@ import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "@/lib/demo-data";
 import {
   clearLizMemory,
   loadAiSettings,
+  loadInboxCaptures,
   loadLinkedInQueue,
   loadLizMemory,
   loadMasterResume,
   loadWorkspaces,
   sanitizeLizMemory,
   saveAiSettings,
+  saveInboxCaptures,
   saveLinkedInQueue,
   saveLizMemory,
   saveMasterResume,
@@ -60,11 +70,17 @@ import {
 import type {
   ApplicationWorkspace,
   ByokProvider,
+  CapturedInboxMessage,
   CvTemplateId,
   EvaluationReport,
+  InboxParsedItem,
+  JobActivityEntry,
+  JobContact,
   JobPosting,
+  JobRelationship,
   LizMemoryEntry,
   MasterResume,
+  RelationshipWarmth,
   SavedLinkedInJob,
   TailoredResumeResult,
   WorkspaceRefreshScope,
@@ -79,6 +95,7 @@ import {
   EvaluationProgressCard,
   type EvalProgressMode,
 } from "./EvaluationProgressCard";
+import { InboxAgentModal } from "./InboxAgentModal";
 import { JobSearchModal } from "./JobSearchModal";
 import { LinkedInImportModal } from "./LinkedInImportModal";
 import { MasterResumeTab } from "./MasterResumeTab";
@@ -101,6 +118,16 @@ type JobStage = "scorecard" | "tailor" | "apply";
 const BOARD_STORAGE_KEY = "youdoyou.canvas.v3";
 const DEMO_BYPASS_KEY = "youdoyou.demoBypass.v1";
 const PENDING_LINKEDIN_IMPORT_KEY = "youdoyou.pendingLinkedInImport.v1";
+const PENDING_INBOX_IMPORT_KEY = "youdoyou.pendingInboxImport.v1";
+
+const WARMTH_RANK: Record<RelationshipWarmth, number> = {
+  cold: 0,
+  warm_contact: 1,
+  referral_requested: 2,
+  referral_submitted: 3,
+  recruiter_active: 4,
+  hiring_manager_direct: 5,
+};
 
 function linkedInJobKey(job: SavedLinkedInJob): string {
   if (job.linkedinJobId) return `li:${job.linkedinJobId}`;
@@ -119,12 +146,25 @@ function mergeLinkedInQueues(
     const key = linkedInJobKey(item);
     const prev = byKey.get(key);
     if (prev) {
+      const prevContacts = prev.contacts || [];
+      const nextContacts = item.contacts || [];
       byKey.set(key, {
         ...prev,
         ...item,
         id: prev.id || item.id,
         rawText:
           item.rawText.length >= prev.rawText.length ? item.rawText : prev.rawText,
+        contacts:
+          nextContacts.length >= prevContacts.length ? nextContacts : prevContacts,
+        connectionsCount: Math.max(
+          prev.connectionsCount || 0,
+          item.connectionsCount || 0
+        ) || undefined,
+        alumniCount: Math.max(
+          prev.alumniCount || 0,
+          item.alumniCount || 0
+        ) || undefined,
+        connectionsSummary: item.connectionsSummary || prev.connectionsSummary,
         evaluatedWorkspaceId:
           prev.evaluatedWorkspaceId || item.evaluatedWorkspaceId,
         importedAt: prev.importedAt || item.importedAt,
@@ -136,6 +176,24 @@ function mergeLinkedInQueues(
   return Array.from(byKey.values()).sort((a, b) =>
     (b.savedAt || "").localeCompare(a.savedAt || "")
   );
+}
+
+function mergeInboxCaptures(
+  existing: CapturedInboxMessage[],
+  incoming: CapturedInboxMessage[]
+): CapturedInboxMessage[] {
+  const byId = new Map<string, CapturedInboxMessage>();
+  for (const item of existing) {
+    if (item?.id) byId.set(item.id, item);
+  }
+  for (const item of incoming) {
+    if (!item?.id) continue;
+    const prev = byId.get(item.id);
+    byId.set(item.id, prev ? { ...prev, ...item, processed: prev.processed || item.processed } : item);
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => (b.capturedAt || "").localeCompare(a.capturedAt || ""))
+    .slice(0, 60);
 }
 
 function createBlankMaster(user?: AuthUserInfo | null): MasterResume {
@@ -188,9 +246,14 @@ export function YouDoYouStudio() {
   const [newJobOpen, setNewJobOpen] = useState(false);
   const [jobSearchOpen, setJobSearchOpen] = useState(false);
   const [linkedInModalOpen, setLinkedInModalOpen] = useState(false);
+  const [inboxModalOpen, setInboxModalOpen] = useState(false);
   const [linkedInQueue, setLinkedInQueue] = useState<SavedLinkedInJob[]>([]);
+  const [capturedInbox, setCapturedInbox] = useState<CapturedInboxMessage[]>([]);
   const [extensionConnected, setExtensionConnected] = useState(false);
   const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
+  const [applyPacketSyncedId, setApplyPacketSyncedId] = useState<string | null>(
+    null
+  );
   const [highlightedLinkedInId, setHighlightedLinkedInId] = useState<string | null>(
     null
   );
@@ -210,6 +273,10 @@ export function YouDoYouStudio() {
     null
   );
   const [isBuildingMaster, setIsBuildingMaster] = useState(false);
+  const [vaultSaveStatus, setVaultSaveStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
+  const [lastFoldSummary, setLastFoldSummary] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -269,6 +336,13 @@ export function YouDoYouStudio() {
   }, []);
 
   const consumePendingLinkedInImport = useCallback(() => {
+    const pendingInbox = window.sessionStorage.getItem(PENDING_INBOX_IMPORT_KEY);
+    if (pendingInbox) {
+      window.sessionStorage.removeItem(PENDING_INBOX_IMPORT_KEY);
+      setRoom("pipeline");
+      setInboxModalOpen(true);
+      postToExtension("YOUDOYOU_WEB_PING");
+    }
     const pending = window.sessionStorage.getItem(PENDING_LINKEDIN_IMPORT_KEY);
     if (!pending) return;
     window.sessionStorage.removeItem(PENDING_LINKEDIN_IMPORT_KEY);
@@ -279,8 +353,9 @@ export function YouDoYouStudio() {
   }, [postToExtension]);
 
   const knownLinkedInKeysRef = useRef<Set<string>>(new Set());
+  const knownInboxIdsRef = useRef<Set<string>>(new Set());
 
-  // LinkedIn Chrome Extension Bridge (event-driven postMessage listener)
+  // LinkedIn & ATS Sidekick Chrome Extension v2.0 Bridge (event-driven postMessage listener)
   useEffect(() => {
     const handleExtensionMessage = (event: MessageEvent) => {
       if (event.source !== window) return;
@@ -290,6 +365,8 @@ export function YouDoYouStudio() {
         type?: string;
         version?: string;
         jobs?: SavedLinkedInJob[];
+        inboxItems?: CapturedInboxMessage[];
+        applyPacket?: { workspaceId?: string } | null;
         pendingEvaluateId?: string | null;
         evaluateJobId?: string | null;
       };
@@ -298,7 +375,10 @@ export function YouDoYouStudio() {
       if (
         msg.type === "YOUDOYOU_EXT_READY" ||
         msg.type === "YOUDOYOU_EXT_JOBS" ||
-        msg.type === "YOUDOYOU_EXT_OPEN_IMPORT"
+        msg.type === "YOUDOYOU_EXT_OPEN_IMPORT" ||
+        msg.type === "YOUDOYOU_EXT_INBOX" ||
+        msg.type === "YOUDOYOU_EXT_OPEN_INBOX" ||
+        msg.type === "YOUDOYOU_EXT_APPLY_PACKET"
       ) {
         setExtensionConnected(true);
         if (msg.version) setExtensionVersion(msg.version);
@@ -320,13 +400,44 @@ export function YouDoYouStudio() {
 
           if (msg.type === "YOUDOYOU_EXT_JOBS" && newlyAdded.length > 0) {
             const first = newlyAdded[0];
+            const connHint =
+              first.contacts?.length
+                ? ` (${first.contacts.length} inside contact${first.contacts.length === 1 ? "" : "s"} captured!)`
+                : first.connectionsCount
+                ? ` (${first.connectionsCount} connections here!)`
+                : "";
             showToast(
               "ok",
               newlyAdded.length === 1
-                ? `Saved "${first.title}" at ${first.company} from LinkedIn.`
+                ? `Saved "${first.title}" at ${first.company} from LinkedIn${connHint}.`
                 : `Synced ${newlyAdded.length} new LinkedIn jobs into your queue.`
             );
           }
+        }
+
+        if (Array.isArray(msg.inboxItems)) {
+          const incomingInbox = msg.inboxItems;
+          const newlyCaptured = incomingInbox.filter(
+            (item) => item?.id && !knownInboxIdsRef.current.has(item.id)
+          );
+          for (const item of incomingInbox) {
+            if (item?.id) knownInboxIdsRef.current.add(item.id);
+          }
+          setCapturedInbox((prev) => {
+            const merged = mergeInboxCaptures(prev, incomingInbox);
+            saveInboxCaptures(merged);
+            return merged;
+          });
+          if (msg.type === "YOUDOYOU_EXT_INBOX" && newlyCaptured.length > 0) {
+            showToast(
+              "ok",
+              `Captured ${newlyCaptured.length} new LinkedIn message/alert for Inbox Agent.`
+            );
+          }
+        }
+
+        if (msg.applyPacket && msg.applyPacket.workspaceId) {
+          setApplyPacketSyncedId(msg.applyPacket.workspaceId);
         }
 
         const focusId = msg.evaluateJobId || msg.pendingEvaluateId || null;
@@ -338,6 +449,11 @@ export function YouDoYouStudio() {
         if (msg.type === "YOUDOYOU_EXT_OPEN_IMPORT") {
           setRoom("jobs");
           setLinkedInModalOpen(true);
+        }
+
+        if (msg.type === "YOUDOYOU_EXT_OPEN_INBOX") {
+          setRoom("pipeline");
+          setInboxModalOpen(true);
         }
       }
     };
@@ -365,6 +481,12 @@ export function YouDoYouStudio() {
       }
       setLinkedInQueue((prev) => mergeLinkedInQueues(prev, storedLinkedIn));
 
+      const storedInbox = loadInboxCaptures();
+      for (const item of storedInbox) {
+        if (item?.id) knownInboxIdsRef.current.add(item.id);
+      }
+      setCapturedInbox((prev) => mergeInboxCaptures(prev, storedInbox));
+
       const domVersion = document.documentElement.dataset.youdoyouExtension;
       if (domVersion) {
         setExtensionConnected(true);
@@ -385,6 +507,10 @@ export function YouDoYouStudio() {
         if (jobId) setHighlightedLinkedInId(jobId);
         urlParams.delete("import");
         urlParams.delete("jobId");
+        urlMutated = true;
+      } else if (urlParams.get("import") === "inbox") {
+        window.sessionStorage.setItem(PENDING_INBOX_IMPORT_KEY, "1");
+        urlParams.delete("import");
         urlMutated = true;
       }
       if (urlMutated) {
@@ -502,6 +628,116 @@ export function YouDoYouStudio() {
     saveAiSettings(aiSettings);
   }, [aiSettings, authLoaded]);
 
+  const latestVaultRef = useRef({
+    onboardingCompleted,
+    master,
+    boardCards,
+    workspaces,
+    lizMemory,
+    user,
+  });
+  useEffect(() => {
+    latestVaultRef.current = {
+      onboardingCompleted,
+      master,
+      boardCards,
+      workspaces,
+      lizMemory,
+      user,
+    };
+  }, [onboardingCompleted, master, boardCards, workspaces, lizMemory, user]);
+
+  const flushVaultSave = useCallback(
+    async (
+      override?: {
+        masterResume?: MasterResume;
+        boardCards?: BrainDumpCard[];
+        onboardingCompleted?: boolean;
+      },
+      options?: { keepalive?: boolean; silent?: boolean }
+    ) => {
+      const snap = latestVaultRef.current;
+      const nextMaster = override?.masterResume ?? snap.master;
+      const nextCards = override?.boardCards ?? snap.boardCards;
+      const nextOnboard =
+        override?.onboardingCompleted ?? snap.onboardingCompleted;
+
+      if (!snap.user) {
+        saveMasterResume(nextMaster);
+        saveWorkspaces(snap.workspaces);
+        try {
+          window.localStorage.setItem(
+            BOARD_STORAGE_KEY,
+            JSON.stringify(nextCards)
+          );
+        } catch {
+          // ignore
+        }
+        setVaultSaveStatus("saved");
+        return;
+      }
+
+      if (!cloudReadyRef.current) return;
+      if (!options?.keepalive) setVaultSaveStatus("saving");
+      try {
+        const r = await fetch("/api/vault", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          keepalive: Boolean(options?.keepalive),
+          body: JSON.stringify({
+            onboardingCompleted: nextOnboard,
+            masterResume: nextMaster,
+            boardCards: nextCards,
+            workspaces: snap.workspaces,
+            lizMemory: snap.lizMemory,
+          }),
+        });
+        if (!r.ok) {
+          const errJson = (await r.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(errJson.error || `Cloud save failed (HTTP ${r.status}).`);
+        }
+        const d = (await r.json().catch(() => null)) as {
+          savedAt?: string;
+        } | null;
+        if (d?.savedAt) setCloudSavedAt(d.savedAt);
+        setVaultSaveStatus("saved");
+      } catch (err) {
+        setVaultSaveStatus("error");
+        if (!options?.silent) {
+          showToast(
+            "error",
+            err instanceof Error
+              ? err.message
+              : "Could not save changes to your cloud vault. Click Retry."
+          );
+        }
+      }
+    },
+    [showToast]
+  );
+
+  // Flush pending edits cleanly if user closes tab or refreshes within debounce window
+  useEffect(() => {
+    const handleHide = () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        void flushVaultSave(undefined, { keepalive: true, silent: true });
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") handleHide();
+    };
+    window.addEventListener("pagehide", handleHide);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("pagehide", handleHide);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [flushVaultSave]);
+
   // Auto-save vault (Supabase when signed in, localStorage when guest demo)
   useEffect(() => {
     if (!authLoaded) return;
@@ -519,30 +755,19 @@ export function YouDoYouStudio() {
       } catch {
         // ignore
       }
-      return;
+      const frame = window.requestAnimationFrame(() =>
+        setVaultSaveStatus("saved")
+      );
+      return () => window.cancelAnimationFrame(frame);
     }
 
     if (!cloudReadyRef.current) return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
     saveTimerRef.current = setTimeout(() => {
-      void fetch("/api/vault", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          onboardingCompleted,
-          masterResume: master,
-          boardCards,
-          workspaces,
-          lizMemory,
-        }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: { savedAt?: string } | null) => {
-          if (d?.savedAt) setCloudSavedAt(d.savedAt);
-        })
-        .catch(() => {});
-    }, 900);
+      saveTimerRef.current = null;
+      void flushVaultSave();
+    }, 700);
 
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -555,6 +780,7 @@ export function YouDoYouStudio() {
     boardCards,
     workspaces,
     lizMemory,
+    flushVaultSave,
   ]);
 
   const handleSignInGoogle = async () => {
@@ -623,12 +849,15 @@ export function YouDoYouStudio() {
     window.localStorage.removeItem("youdoyou.workspaces.v1");
     window.localStorage.removeItem("youdoyou.linkedinQueue.v1");
     window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    saveInboxCaptures([]);
     clearLizMemory(user?.id || null);
     clearLizMemory(null);
     setMaster(createBlankMaster(user));
     setBoardCards([]);
     setWorkspaces([]);
     setLinkedInQueue([]);
+    setCapturedInbox([]);
+    setLastFoldSummary(null);
     setLizMemory([]);
     setActiveId("");
     setOnboardingCompleted(false);
@@ -910,11 +1139,11 @@ export function YouDoYouStudio() {
     return items;
   }, [workspaces, linkedInQueue]);
 
-  const handleUpdateWorkspace = (next: ApplicationWorkspace) => {
+  const handleUpdateWorkspace = useCallback((next: ApplicationWorkspace) => {
     setWorkspaces((prev) =>
       prev.map((w) => (w.id === next.id ? recordWorkspaceChange(w, next) : w))
     );
-  };
+  }, []);
 
   const handleFindDirectLink = async (
     ws: ApplicationWorkspace,
@@ -1005,7 +1234,10 @@ export function YouDoYouStudio() {
     });
   };
 
-  const handleEvaluateJob = async (job: JobPosting): Promise<string | null> => {
+  const handleEvaluateJob = async (
+    job: JobPosting,
+    initialRelationship?: JobRelationship
+  ): Promise<string | null> => {
     if (master.experience.length === 0 && boardCards.length === 0) {
       showToast(
         "error",
@@ -1084,6 +1316,38 @@ export function YouDoYouStudio() {
       };
 
       const evaluatedAt = new Date().toISOString();
+      let history = appendStatusHistory([], {
+        type: "evaluated",
+        label: `Evaluated ${json.evaluation.overallScore.toFixed(1)}/5 (${json.evaluation.verdict.replaceAll("_", " ")})`,
+        timestamp: evaluatedAt,
+      });
+
+      if (initialRelationship) {
+        const contactNames = initialRelationship.contacts
+          .map((c) => c.name)
+          .filter(Boolean)
+          .slice(0, 3);
+        const detail =
+          contactNames.length > 0
+            ? `${contactNames.join(", ")}${
+                initialRelationship.routingNote
+                  ? ` · ${initialRelationship.routingNote}`
+                  : ""
+              }`
+            : initialRelationship.routingNote;
+        history = appendStatusHistory(history, {
+          type: "contact_added",
+          label:
+            initialRelationship.contacts.length > 0
+              ? `Auto-captured ${initialRelationship.contacts.length} LinkedIn contact${
+                  initialRelationship.contacts.length === 1 ? "" : "s"
+                }`
+              : "Auto-captured LinkedIn network path",
+          detail,
+          timestamp: evaluatedAt,
+        });
+      }
+
       const newWs: ApplicationWorkspace = {
         id: `ws-${Date.now()}`,
         isDemo: false,
@@ -1103,11 +1367,8 @@ export function YouDoYouStudio() {
         createdAt: evaluatedAt,
         updatedAt: evaluatedAt,
         evaluatedMasterHash: currentMasterHash,
-        statusHistory: appendStatusHistory([], {
-          type: "evaluated",
-          label: `Evaluated ${json.evaluation.overallScore.toFixed(1)}/5 (${json.evaluation.verdict.replaceAll("_", " ")})`,
-          timestamp: evaluatedAt,
-        }),
+        ...(initialRelationship ? { relationship: initialRelationship } : {}),
+        statusHistory: history,
         aiMeta: {
           provider: json.providerUsed || "openrouter",
           model: json.modelUsed || "google/gemini-4-neon",
@@ -1121,7 +1382,9 @@ export function YouDoYouStudio() {
       setJobStage("scorecard");
       showToast(
         "ok",
-        `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5.`
+        initialRelationship
+          ? `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5 · Warm LinkedIn path pre-loaded.`
+          : `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5.`
       );
 
       // Auto-find the Direct Company Apply Link in the background for viable LinkedIn/aggregator roles
@@ -1599,23 +1862,85 @@ export function YouDoYouStudio() {
     [linkedInQueue]
   );
 
+  const pendingInboxCount = useMemo(
+    () => capturedInbox.filter((m) => !m.processed).length,
+    [capturedInbox]
+  );
+
   const handleEvaluateSavedLinkedInJob = async (
     saved: SavedLinkedInJob
   ): Promise<boolean> => {
-    const workspaceId = await handleEvaluateJob({
-      id: saved.id,
-      title: saved.title,
-      company: saved.company,
-      location: saved.location,
-      salaryRange: saved.salaryRange || "Not listed",
-      url: saved.url || undefined,
-      sourceAts: "linkedin",
-      rawText:
-        saved.rawText ||
-        `${saved.title} at ${saved.company}\nLocation: ${saved.location}\nURL: ${saved.url}`,
-      fetchedAt: saved.savedAt || new Date().toISOString(),
-      livenessStatus: "active",
-    });
+    let initialRelationship: JobRelationship | undefined;
+    const rawContacts = saved.contacts || [];
+    const hasNetwork =
+      rawContacts.length > 0 ||
+      (saved.connectionsCount || 0) > 0 ||
+      (saved.alumniCount || 0) > 0 ||
+      Boolean(saved.connectionsSummary?.trim());
+
+    if (hasNetwork) {
+      const nowMs = Date.now();
+      const mappedContacts: JobContact[] = rawContacts
+        .filter((c) => c?.name?.trim())
+        .map((c, idx) => ({
+          id: `li-c-${nowMs}-${idx}`,
+          name: c.name.trim(),
+          role: (c.role || "Team member").trim(),
+          relationship: (
+            c.relationship ||
+            (c.degree ? `${c.degree} LinkedIn connection` : "LinkedIn Hiring Team")
+          ).trim(),
+          ...(c.linkedinUrl?.trim() ? { linkedinUrl: c.linkedinUrl.trim() } : {}),
+          ...(c.isRecruiter ? { isRecruiter: true } : {}),
+        }));
+
+      const hasDirectRecruiter = rawContacts.some(
+        (c) => c.isRecruiter && c.degree === "1st"
+      );
+      const summaryParts: string[] = [];
+      if (saved.connectionsSummary?.trim()) {
+        summaryParts.push(saved.connectionsSummary.trim());
+      } else {
+        if ((saved.connectionsCount || 0) > 0) {
+          summaryParts.push(
+            `${saved.connectionsCount} LinkedIn connection${
+              saved.connectionsCount === 1 ? "" : "s"
+            } at ${saved.company}`
+          );
+        }
+        if ((saved.alumniCount || 0) > 0) {
+          summaryParts.push(
+            `${saved.alumniCount} school/company alumni`
+          );
+        }
+      }
+
+      initialRelationship = {
+        warmth: hasDirectRecruiter ? "recruiter_active" : "warm_contact",
+        contacts: mappedContacts,
+        routingNote:
+          summaryParts.join(" · ") ||
+          `Captured from LinkedIn job page at ${saved.company}.`,
+      };
+    }
+
+    const workspaceId = await handleEvaluateJob(
+      {
+        id: saved.id,
+        title: saved.title,
+        company: saved.company,
+        location: saved.location,
+        salaryRange: saved.salaryRange || "Not listed",
+        url: saved.url || undefined,
+        sourceAts: "linkedin",
+        rawText:
+          saved.rawText ||
+          `${saved.title} at ${saved.company}\nLocation: ${saved.location}\nURL: ${saved.url}`,
+        fetchedAt: saved.savedAt || new Date().toISOString(),
+        livenessStatus: "active",
+      },
+      initialRelationship
+    );
 
     if (workspaceId) {
       const now = new Date().toISOString();
@@ -1670,10 +1995,168 @@ export function YouDoYouStudio() {
     return addedCount || incoming.length;
   };
 
+  const handleSyncApplyPacket = useCallback(
+    (ws: ApplicationWorkspace) => {
+      const filename = buildResumeFilename(master.fullName, {
+        title: ws.job.title,
+        company: ws.job.company,
+      });
+      const packet = buildApplyPacketFromWorkspace(master, ws, `${filename}.pdf`);
+      postToExtension("YOUDOYOU_WEB_SET_APPLY_PACKET", { packet });
+      setApplyPacketSyncedId(ws.id);
+      showToast(
+        "ok",
+        `Loaded ${ws.job.company} Apply Packet into Chrome Sidekick — upload ${filename}.pdf and you still press submit.`
+      );
+    },
+    [master, postToExtension, showToast]
+  );
+
+  const handleFileInboxComms = useCallback(
+    (workspaceId: string, item: InboxParsedItem) => {
+      const target = workspaces.find((w) => w.id === workspaceId);
+      if (!target) {
+        showToast("error", "Could not find the selected workspace in your Pipeline.");
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const entry: JobActivityEntry = {
+        id: `inbox-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: now,
+        channel: item.channel,
+        ...(item.contact?.name ? { contactName: item.contact.name } : {}),
+        summary: item.summary,
+        rawContent: item.rawExcerpt,
+      };
+
+      const existingRel: JobRelationship = target.relationship || {
+        warmth: "cold",
+        contacts: [],
+      };
+      let nextContacts = [...existingRel.contacts];
+      if (item.contact?.name?.trim()) {
+        const needle = item.contact.name.trim().toLowerCase();
+        const emailNeedle = item.contact.email?.trim().toLowerCase();
+        const already = nextContacts.some(
+          (c) =>
+            c.name.trim().toLowerCase() === needle ||
+            (emailNeedle && c.email?.trim().toLowerCase() === emailNeedle)
+        );
+        if (!already) {
+          nextContacts = [
+            ...nextContacts,
+            {
+              id: `inbox-c-${Date.now()}`,
+              name: item.contact.name.trim(),
+              role: (item.contact.role || "Recruiter / Contact").trim(),
+              relationship: (
+                item.contact.relationship || "Logged via Inbox Agent"
+              ).trim(),
+              ...(item.contact.email?.trim()
+                ? { email: item.contact.email.trim() }
+                : {}),
+              ...(item.contact.linkedinUrl?.trim()
+                ? { linkedinUrl: item.contact.linkedinUrl.trim() }
+                : {}),
+              ...(item.contact.isRecruiter ? { isRecruiter: true } : {}),
+            },
+          ];
+        }
+      }
+
+      const nextWarmth: RelationshipWarmth =
+        item.suggestedWarmth &&
+        WARMTH_RANK[item.suggestedWarmth] > WARMTH_RANK[existingRel.warmth]
+          ? item.suggestedWarmth
+          : existingRel.warmth;
+
+      const nextTrackerStatus = item.suggestedStatus || target.trackerStatus;
+
+      handleUpdateWorkspace({
+        ...target,
+        trackerStatus: nextTrackerStatus,
+        relationship: {
+          ...existingRel,
+          warmth: nextWarmth,
+          contacts: nextContacts,
+        },
+        activityLog: [entry, ...(target.activityLog || [])],
+        updatedAt: now,
+      });
+
+      showToast(
+        "ok",
+        `Filed ${item.company || target.job.company} update into Comms Journal${
+          item.suggestedStatus && item.suggestedStatus !== target.trackerStatus
+            ? ` · Status → ${item.suggestedStatus}`
+            : ""
+        }.`
+      );
+    },
+    [workspaces, handleUpdateWorkspace, showToast]
+  );
+
+  const handleEvaluateJobLead = async (
+    lead: NonNullable<InboxParsedItem["jobLead"]>
+  ): Promise<boolean> => {
+    const wsId = await handleEvaluateJob({
+      id: `inbox-lead-${Date.now()}`,
+      title: lead.title,
+      company: lead.company,
+      location: lead.location || "See posting",
+      salaryRange: lead.salaryRange || "Not listed",
+      url: lead.url || undefined,
+      sourceAts: lead.url?.includes("linkedin.com") ? "linkedin" : "pasted",
+      rawText: lead.rawText,
+      fetchedAt: new Date().toISOString(),
+      livenessStatus: "active",
+    });
+    return Boolean(wsId);
+  };
+
+  const handleMarkCapturedProcessed = useCallback(
+    (ids: string[]) => {
+      if (!ids.length) return;
+      const idSet = new Set(ids);
+      setCapturedInbox((prev) => {
+        const next = prev.map((m) =>
+          idSet.has(m.id) ? { ...m, processed: true } : m
+        );
+        saveInboxCaptures(next);
+        return next;
+      });
+      postToExtension("YOUDOYOU_WEB_MARK_INBOX_PROCESSED", { ids });
+    },
+    [postToExtension]
+  );
+
+  const handleRemoveCaptured = useCallback(
+    (id: string) => {
+      setCapturedInbox((prev) => {
+        const next = prev.filter((m) => m.id !== id);
+        saveInboxCaptures(next);
+        return next;
+      });
+      postToExtension("YOUDOYOU_WEB_REMOVE_INBOX", { id });
+    },
+    [postToExtension]
+  );
+
+  const handleClearCaptured = useCallback(() => {
+    setCapturedInbox((prev) => {
+      const next = prev.filter((m) => !m.processed);
+      saveInboxCaptures(next);
+      return next;
+    });
+    postToExtension("YOUDOYOU_WEB_CLEAR_INBOX");
+  }, [postToExtension]);
+
   const handleBuildMaster = async (payload: {
     rawText: string;
     existingMaster?: MasterResume;
     brainDumpNotes?: string[];
+    foldedCardIds?: string[];
     answers: {
       proudestWin: string;
       hardestProblem: string;
@@ -1701,35 +2184,83 @@ export function YouDoYouStudio() {
           mode: useByok ? "byok" : "free_hosted",
           provider: aiSettings.provider,
           model: aiSettings.model,
+          reasoningEffort: payload.existingMaster ? "minimal" : "low",
         }),
       });
 
-      const json = (await res.json()) as {
+      const rawBody = await res.text();
+      let json: {
         masterResume?: MasterResume;
+        changeSummary?: string;
+        addedStats?: {
+          bulletsAdded: number;
+          skillsAdded: number;
+          rolesAdded: number;
+          projectsAdded: number;
+          certificationsAdded: number;
+          targetRolesAdded: number;
+        };
         quota?: typeof quota;
         error?: string;
-      };
+      } = {};
+      try {
+        json = JSON.parse(rawBody) as typeof json;
+      } catch {
+        throw new Error(
+          res.status === 504
+            ? "Master Resume fold timed out on the server (504). Try folding fewer notes at once or retrying."
+            : `Master Resume sync failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
+        );
+      }
+
       if (json.quota) setQuota(json.quota);
 
       if (!res.ok || !json.masterResume) {
-        if (res.status === 429) {
+        if (res.status === 429 || res.status === 503) {
           setAccountInitialTab("ai");
           setAccountModalOpen(true);
         }
-        throw new Error(json.error || "Master Resume build failed.");
+        throw new Error(
+          json.error || `Master Resume build failed (HTTP ${res.status}).`
+        );
       }
 
       const built = json.masterResume;
+      const now = new Date().toISOString();
+      const baseCards = payload.existingMaster
+        ? markCanvasNotesFolded(
+            latestVaultRef.current.boardCards,
+            payload.foldedCardIds || []
+          )
+        : [];
+      const nextBoardCards = masterResumeToBoardCards(built, baseCards, now, {
+        preserveUserPositions: Boolean(payload.existingMaster),
+      });
+
       setMaster(built);
-      setBoardCards((prev) =>
-        masterResumeToBoardCards(
-          built,
-          payload.existingMaster ? prev : [],
-          new Date().toISOString()
-        )
-      );
+      setBoardCards(nextBoardCards);
       setOnboardingCompleted(true);
-      showToast("ok", "Master CV & YouDoYouCanvas synced cleanly.");
+      if (payload.existingMaster) {
+        setLastFoldSummary(
+          json.changeSummary || "Merged Canvas notes into Master Resume."
+        );
+      }
+
+      // Immediately flush to Supabase / localStorage so folded changes never get lost on quick navigation
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      void flushVaultSave({
+        masterResume: built,
+        boardCards: nextBoardCards,
+        onboardingCompleted: true,
+      });
+
+      showToast(
+        "ok",
+        json.changeSummary || "Master Resume & YouDoYouCanvas synced cleanly."
+      );
       return built;
     } catch (err) {
       showToast(
@@ -1913,6 +2444,27 @@ export function YouDoYouStudio() {
         onImportJsonJobs={handleImportLinkedInJson}
       />
 
+      <InboxAgentModal
+        open={inboxModalOpen}
+        workspaces={workspaces}
+        capturedMessages={capturedInbox}
+        extensionConnected={extensionConnected}
+        aiSettings={aiSettings}
+        isEvaluating={isEvaluating}
+        onClose={() => setInboxModalOpen(false)}
+        onFileCommsToWorkspace={handleFileInboxComms}
+        onEvaluateJobLead={handleEvaluateJobLead}
+        onMarkCapturedProcessed={handleMarkCapturedProcessed}
+        onRemoveCaptured={handleRemoveCaptured}
+        onClearCaptured={handleClearCaptured}
+        onOpenExtensionModal={() => {
+          setInboxModalOpen(false);
+          postToExtension("YOUDOYOU_WEB_PING");
+          setLinkedInModalOpen(true);
+        }}
+        onNotify={showToast}
+      />
+
       <AddJobHubModal
         open={newJobOpen}
         master={master}
@@ -2018,6 +2570,14 @@ export function YouDoYouStudio() {
                     ({workspaces.length})
                   </span>
                 </span>
+                {pendingInboxCount > 0 && (
+                  <span
+                    title={`${pendingInboxCount} unread captured LinkedIn inbox item(s)`}
+                    className="rounded-full bg-teal-400 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950 tabular-nums"
+                  >
+                    {pendingInboxCount}
+                  </span>
+                )}
               </button>
             </nav>
 
@@ -2674,8 +3234,15 @@ export function YouDoYouStudio() {
                     isFindingDirectAuto={
                       autoDirectLookupId === activeWorkspace.id
                     }
+                    extensionConnected={extensionConnected}
+                    applyPacketSyncedId={applyPacketSyncedId}
                     onUpdateWorkspace={handleUpdateWorkspace}
                     onFindDirectLink={handleFindDirectLink}
+                    onSyncApplyPacket={handleSyncApplyPacket}
+                    onOpenExtensionModal={() => {
+                      postToExtension("YOUDOYOU_WEB_PING");
+                      setLinkedInModalOpen(true);
+                    }}
                     onGoTracker={() => setRoom("pipeline")}
                   />
                 )}
@@ -2691,21 +3258,29 @@ export function YouDoYouStudio() {
             aiSettings={aiSettings}
             onChangeMaster={(next) => {
               setMaster(next);
+              setLastFoldSummary(null);
               setBoardCards((prev) =>
-                masterResumeToBoardCards(next, prev, new Date().toISOString())
+                masterResumeToBoardCards(next, prev, new Date().toISOString(), {
+                  preserveUserPositions: true,
+                })
               );
             }}
             onChangeBoardCards={setBoardCards}
             onSyncBoardToMaster={async () => {
+              const unfolded = getUnfoldedCanvasNotes(boardCards);
+              const notes = serializeCardsForMasterFold(boardCards);
+              if (unfolded.length === 0 || notes.length === 0) {
+                showToast(
+                  "ok",
+                  "No new unfolded Canvas notes to fold — your Master Resume is already up to date."
+                );
+                return false;
+              }
               const built = await handleBuildMaster({
                 rawText: "",
                 existingMaster: master,
-                brainDumpNotes: boardCards.map(
-                  (c) =>
-                    `[${c.tag.toUpperCase()}${c.title ? `: ${c.title}` : ""}${
-                      c.metricValue ? ` (${c.metricValue})` : ""
-                    }] ${c.text}${c.linkUrl ? ` (${c.linkUrl})` : ""}`
-                ),
+                brainDumpNotes: notes,
+                foldedCardIds: unfolded.map((c) => c.id),
                 answers: {
                   proudestWin: "",
                   hardestProblem: "",
@@ -2716,6 +3291,10 @@ export function YouDoYouStudio() {
               return Boolean(built);
             }}
             isBuilding={isBuildingMaster}
+            saveStatus={vaultSaveStatus}
+            isSignedIn={Boolean(user)}
+            lastFoldSummary={lastFoldSummary}
+            onSaveNow={() => void flushVaultSave()}
             onOpenUploader={() => setOnboardingOpen(true)}
             onLaunchVoice={(focusPrompt) => openLizWithFocus(focusPrompt)}
             onNotify={showToast}
@@ -2726,6 +3305,7 @@ export function YouDoYouStudio() {
         {room === "pipeline" && (
           <TrackerTab
             workspaces={workspaces}
+            pendingInboxCount={pendingInboxCount}
             onSelectWorkspace={(id) => {
               setActiveId(id);
               setRoom("jobs");
@@ -2733,6 +3313,10 @@ export function YouDoYouStudio() {
             }}
             onUpdateWorkspace={handleUpdateWorkspace}
             onDeleteWorkspace={handleDeleteWorkspace}
+            onOpenInboxAgent={() => {
+              postToExtension("YOUDOYOU_WEB_PING");
+              setInboxModalOpen(true);
+            }}
           />
         )}
       </div>

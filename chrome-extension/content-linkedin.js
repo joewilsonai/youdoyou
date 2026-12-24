@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "1.1.0";
+  const VERSION = "2.0.0";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -8,14 +8,23 @@
   document.getElementById(HOST_ID)?.remove();
 
   let savedJobsCache = [];
+  let inboxCache = [];
   let minimized = false;
   let lastUrl = location.href;
   let lastJobKey = "";
   let currentJob = null;
   let savedPageJobs = [];
+  let currentInboxCapture = null;
+  let currentNotifCount = 0;
   let shadowRoot = null;
   let statusFlash = null;
   let flashTimer = null;
+
+  const RECRUITER_RE =
+    /\b(recruiter|recruiting|talent|sourcer|staffing|hiring|people|ta|job poster)\b/i;
+
+  const JOB_NOTIF_RE =
+    /\b(job|jobs|hiring|recruiter|recruiting|talent|interview|viewed your application|application|applied|inmail|role|position|opportunity|resume|offer|screen|screening|referral|shortlist|career|opening|openings|applicant)\b/i;
 
   function isSavedJobsListPage() {
     return /^\/my-items\/saved-jobs/i.test(location.pathname);
@@ -27,6 +36,18 @@
     return new URLSearchParams(location.search).has("currentJobId");
   }
 
+  function isMessagingPage() {
+    return /^\/messaging(\/|$)/i.test(location.pathname);
+  }
+
+  function isNotificationsPage() {
+    return /^\/notifications(\/|$)/i.test(location.pathname);
+  }
+
+  function isSupportedLinkedInPage() {
+    return isJobsPage() || isMessagingPage() || isNotificationsPage();
+  }
+
   function cleanText(str) {
     return String(str || "")
       .replace(/\u00A0/g, " ")
@@ -35,12 +56,27 @@
       .trim();
   }
 
+  function visibleTextOf(el) {
+    if (!el) return "";
+    try {
+      const clone = el.cloneNode(true);
+      clone
+        .querySelectorAll(
+          ".visually-hidden, .sr-only, script, style, svg, [aria-hidden='true'] .visually-hidden"
+        )
+        .forEach((n) => n.remove());
+      return cleanText(clone.innerText || clone.textContent || "");
+    } catch {
+      return cleanText(el.innerText || el.textContent || "");
+    }
+  }
+
   function firstText(selectors, root = document) {
     for (const sel of selectors) {
       try {
         const el = root.querySelector(sel);
         if (el) {
-          const txt = cleanText(el.innerText || el.textContent || "");
+          const txt = visibleTextOf(el) || cleanText(el.innerText || el.textContent || "");
           if (txt && txt.length >= 2) return txt;
         }
       } catch {
@@ -48,6 +84,74 @@
       }
     }
     return "";
+  }
+
+  function canonicalizeProfileUrl(href) {
+    const raw = String(href || "").trim();
+    if (!raw) return "";
+    try {
+      const parsed = new URL(raw, "https://www.linkedin.com");
+      if (!/linkedin\.com$/i.test(parsed.hostname)) return "";
+      const match = parsed.pathname.match(/^\/in\/([^/?#]+)/i);
+      if (!match || !match[1]) return "";
+      const slug = decodeURIComponent(match[1]).replace(/\/+$/, "");
+      if (!slug || slug.toLowerCase() === "unavailable") return "";
+      return `https://www.linkedin.com/in/${encodeURIComponent(slug)}/`;
+    } catch {
+      return "";
+    }
+  }
+
+  function extractDegree(text) {
+    const m = String(text || "").match(/\b(1st|2nd|3rd)\+?/i);
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  function cleanPersonName(raw) {
+    let txt = cleanText(raw);
+    if (!txt) return "";
+    txt = txt.split("\n")[0].trim();
+    txt = txt
+      .replace(/\s*[\u00B7•|]\s*(1st|2nd|3rd\+?)\b.*$/i, "")
+      .replace(/\s+(1st|2nd|3rd\+?)\s+degree\s+connection.*$/i, "")
+      .replace(/\s*\b(1st|2nd|3rd\+?)\s*$/i, "")
+      .replace(/\s*\((?:he\/him|she\/her|they\/them|he\/they|she\/they)[^)]*\)/gi, "")
+      .replace(/\s*status is (?:online|reachable|offline).*$/i, "")
+      .replace(/^view\s+(.+?)(?:'s|\u2019s)?\s+profile$/i, "$1")
+      .trim();
+
+    if (txt.length < 2 || txt.length > 80) return "";
+    if (!/[A-Za-z\u00C0-\u024F]/.test(txt)) return "";
+    if (
+      /^(linkedin member|view profile|message|connect|follow|inmail|see all|show all|meet the hiring team|hiring team|job poster|people you can reach out to|ask for a referral|premium|learn more|about|send message|\d+\+?\s+connections?)$/i.test(
+        txt
+      )
+    ) {
+      return "";
+    }
+    return txt;
+  }
+
+  function isNoiseRoleLine(line, name) {
+    const l = cleanText(line);
+    if (!l || l.length < 3 || l.length > 180) return true;
+    if (name && l.toLowerCase() === name.toLowerCase()) return true;
+    if (
+      /^(1st|2nd|3rd\+?|[\u00B7•|]+|1st degree connection|2nd degree connection|3rd degree connection|job poster|meet the hiring team|hiring team|message|connect|follow|following|pending|inmail|view profile|ask for a referral|send message|status is online|status is reachable|verified|premium|people you can reach out to)$/i.test(
+        l
+      )
+    ) {
+      return true;
+    }
+    if (/^\d+\s+mutual\s+connection/i.test(l)) return true;
+    return false;
+  }
+
+  function isNavOrWidgetElement(el) {
+    if (!el || !(el instanceof Element)) return true;
+    return Boolean(
+      el.closest(`#${HOST_ID}, header.global-nav, nav.global-nav, .global-nav, .global-nav__me`)
+    );
   }
 
   function parseDocumentTitle() {
@@ -320,6 +424,376 @@
     };
   }
 
+  /**
+   * Phase A: Strictly DOM-only extraction of Hiring Team / Job Poster cards
+   * and visible inside-connections / alumni signals already rendered on the page.
+   */
+  function extractProfileCardData(card, link, fallbackContext = "") {
+    const linkedinUrl = link
+      ? canonicalizeProfileUrl(link.getAttribute("href") || "")
+      : "";
+    const cardText = visibleTextOf(card);
+    const lines = cardText
+      .split("\n")
+      .map((l) => cleanText(l))
+      .filter(Boolean);
+
+    let name = "";
+    const nameEl = card.querySelector(
+      '.jobs-poster__name, .hirer-card__hirer-information strong, .entity-result__title-text a span[aria-hidden="true"], strong, h3, h4'
+    );
+    if (nameEl) {
+      name = cleanPersonName(visibleTextOf(nameEl));
+    }
+    if (!name && link) {
+      name = cleanPersonName(visibleTextOf(link));
+    }
+    if (!name) {
+      const aria = link?.getAttribute("aria-label") || "";
+      name = cleanPersonName(aria);
+    }
+    if (!name) {
+      for (const line of lines) {
+        const candidate = cleanPersonName(line);
+        if (candidate) {
+          name = candidate;
+          break;
+        }
+      }
+    }
+    if (!name) return null;
+
+    const degreeEl = card.querySelector(
+      ".hirer-card__connection-degree, .dist-value, [class*='connection-degree'], [class*='degree']"
+    );
+    const degree =
+      extractDegree(visibleTextOf(degreeEl)) || extractDegree(cardText);
+
+    let role = "";
+    const roleEl = card.querySelector(
+      ".hirer-card__hirer-information .linked-area .text-body-small, .hirer-card__hirer-information .t-14, .entity-result__primary-subtitle, [class*='subtitle'], [class*='headline']"
+    );
+    if (roleEl) {
+      const cand = cleanText(visibleTextOf(roleEl));
+      if (!isNoiseRoleLine(cand, name)) role = cand;
+    }
+    if (!role) {
+      for (const line of lines) {
+        if (!isNoiseRoleLine(line, name)) {
+          role = line;
+          break;
+        }
+      }
+    }
+
+    const contextCombined = `${role} ${fallbackContext} ${cardText.slice(0, 260)}`;
+    const isRecruiter = RECRUITER_RE.test(contextCombined);
+
+    return {
+      name: name.slice(0, 120),
+      role: role.slice(0, 180),
+      linkedinUrl,
+      degree,
+      isRecruiter,
+      cardText,
+    };
+  }
+
+  function findSectionContainersByHeading(root, headingRegex, maxTextLen = 4500) {
+    const containers = [];
+    const seen = new Set();
+    const nodes = root.querySelectorAll("h1, h2, h3, h4, p, span, strong, div");
+    let scanned = 0;
+    for (const el of nodes) {
+      if (scanned > 900) break;
+      scanned += 1;
+      if (el.children.length > 2) continue;
+      if (isNavOrWidgetElement(el)) continue;
+      const txt = cleanText(el.textContent || "");
+      if (!txt || txt.length > 120 || !headingRegex.test(txt)) continue;
+
+      let cur = el.parentElement;
+      for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
+        const len = (cur.innerText || "").length;
+        if (len >= 30 && len <= maxTextLen && cur.querySelector('a[href*="/in/"]')) {
+          if (!seen.has(cur)) {
+            seen.add(cur);
+            containers.push(cur);
+          }
+          break;
+        }
+        cur = cur.parentElement;
+      }
+    }
+    return containers;
+  }
+
+  function extractInsideConnectionsAndHiringTeam(detailRoot, company) {
+    const searchRoot = detailRoot || document.querySelector("main") || document.body;
+    if (!searchRoot) {
+      return {
+        contacts: [],
+        connectionsCount: undefined,
+        alumniCount: undefined,
+        connectionsSummary: "",
+      };
+    }
+
+    const contacts = [];
+    const seenKeys = new Set();
+
+    const addContact = (entry) => {
+      if (!entry || !entry.name || contacts.length >= 10) return;
+      const key = entry.linkedinUrl
+        ? `url:${entry.linkedinUrl.toLowerCase().replace(/\/+$/, "")}`
+        : `name:${entry.name.toLowerCase()}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      contacts.push({
+        name: entry.name,
+        role: entry.role || "",
+        relationship: entry.relationship || "",
+        linkedinUrl: entry.linkedinUrl || "",
+        isRecruiter: Boolean(entry.isRecruiter),
+        degree: entry.degree || "",
+      });
+    };
+
+    // 1. Hiring Team / Job Poster containers
+    const hirerContainers = [];
+    const hirerContainerSet = new Set();
+    const pushHirer = (el) => {
+      if (!el || isNavOrWidgetElement(el) || hirerContainerSet.has(el)) return;
+      hirerContainerSet.add(el);
+      hirerContainers.push(el);
+    };
+
+    searchRoot
+      .querySelectorAll(
+        '.hirer-card__hirer-information, [class*="hirer-card"], [class*="hiring-team"], [data-view-name*="hiring-team"]'
+      )
+      .forEach(pushHirer);
+
+    findSectionContainersByHeading(
+      searchRoot,
+      /^(meet the hiring team|hiring team|job poster)$/i,
+      3600
+    ).forEach(pushHirer);
+
+    for (const container of hirerContainers) {
+      const links = Array.from(container.querySelectorAll('a[href*="/in/"]')).filter(
+        (a) => !isNavOrWidgetElement(a)
+      );
+      const linksByUrl = new Map();
+      for (const link of links) {
+        const url = canonicalizeProfileUrl(link.getAttribute("href") || "");
+        if (!url) continue;
+        const prev = linksByUrl.get(url);
+        // Prefer the link with actual name text over an avatar-only link
+        const curText = visibleTextOf(link);
+        const prevText = prev ? visibleTextOf(prev) : "";
+        if (!prev || curText.length > prevText.length) {
+          linksByUrl.set(url, link);
+        }
+      }
+
+      if (linksByUrl.size > 0) {
+        for (const link of linksByUrl.values()) {
+          const card =
+            link.closest(
+              '.hirer-card__hirer-information, [class*="hirer-card"], li, section, article'
+            ) || container;
+          const profile = extractProfileCardData(card, link, "hiring team");
+          if (!profile) continue;
+          const isPoster = /job poster/i.test(profile.cardText);
+          const relationship = isPoster
+            ? "Hiring team · Job poster"
+            : "Hiring team";
+          addContact({
+            ...profile,
+            relationship,
+            isRecruiter:
+              profile.isRecruiter ||
+              RECRUITER_RE.test(`${profile.role} ${relationship}`),
+          });
+        }
+      } else {
+        // Fallback when hiring team card has no /in/ link (e.g., locked view)
+        const profile = extractProfileCardData(container, null, "hiring team");
+        if (profile) {
+          const isPoster = /job poster/i.test(profile.cardText);
+          const relationship = isPoster
+            ? "Hiring team · Job poster"
+            : "Hiring team";
+          addContact({
+            ...profile,
+            relationship,
+            isRecruiter:
+              profile.isRecruiter ||
+              RECRUITER_RE.test(`${profile.role} ${relationship}`),
+          });
+        }
+      }
+    }
+
+    // 2. Network & Connection signal counts across detailRoot
+    const rawDetailText = String(searchRoot.innerText || searchRoot.textContent || "");
+    const uniqueLines = Array.from(
+      new Set(
+        rawDetailText
+          .split("\n")
+          .map((l) => cleanText(l))
+          .filter((l) => l.length >= 6 && l.length <= 220)
+      )
+    );
+
+    let connectionsCount = 0;
+    let companyAlumniCount = 0;
+    let schoolAlumniCount = 0;
+    let genericAlumniCount = 0;
+
+    for (const line of uniqueLines) {
+      const connMatch =
+        line.match(
+          /(\d[\d,]*)\s+(?:1st-degree\s+)?connections?\s+work(?:s)?\s+here/i
+        ) ||
+        line.match(/(\d[\d,]*)\s+people\s+you\s+know\s+work(?:s)?\s+here/i) ||
+        line.match(/(\d[\d,]*)\s+connections?\s+at\s+/i);
+      if (connMatch) {
+        const n = parseInt(connMatch[1].replace(/,/g, ""), 10);
+        if (Number.isFinite(n) && n > connectionsCount) connectionsCount = n;
+      }
+
+      const compAlum = line.match(
+        /(\d[\d,]*)\s+company\s+alumni\s+work(?:s)?\s+here/i
+      );
+      if (compAlum) {
+        const n = parseInt(compAlum[1].replace(/,/g, ""), 10);
+        if (Number.isFinite(n) && n > companyAlumniCount) companyAlumniCount = n;
+        continue;
+      }
+
+      const schoolAlum = line.match(
+        /(\d[\d,]*)\s+school\s+alumni\s+work(?:s)?\s+here/i
+      );
+      if (schoolAlum) {
+        const n = parseInt(schoolAlum[1].replace(/,/g, ""), 10);
+        if (Number.isFinite(n) && n > schoolAlumniCount) schoolAlumniCount = n;
+        continue;
+      }
+
+      const genAlum = line.match(
+        /(\d[\d,]*)\s+alumni\s+(?:work(?:s)?\s+here|from\s+your)/i
+      );
+      if (genAlum) {
+        const n = parseInt(genAlum[1].replace(/,/g, ""), 10);
+        if (Number.isFinite(n) && n > genericAlumniCount) genericAlumniCount = n;
+      }
+    }
+
+    const alumniCount =
+      companyAlumniCount + schoolAlumniCount > 0
+        ? companyAlumniCount + schoolAlumniCount
+        : genericAlumniCount;
+
+    // 3. Visible named connection profile links inside network/connection sections
+    const networkContainers = [];
+    const networkSet = new Set();
+    const pushNetwork = (el) => {
+      if (!el || isNavOrWidgetElement(el) || networkSet.has(el)) return;
+      if ((el.innerText || "").length > 6500) return;
+      networkSet.add(el);
+      networkContainers.push(el);
+    };
+
+    searchRoot
+      .querySelectorAll(
+        '.job-details-how-you-match, [class*="how-you-match"], [class*="connection"], [class*="alumni"], [class*="reach-out"], [class*="referral"], [class*="network"]'
+      )
+      .forEach(pushNetwork);
+
+    findSectionContainersByHeading(
+      searchRoot,
+      /people you can reach out to|connections?\s+who\s+work\s+here|connections?\s+work(?:s)?\s+here|company\s+alumni|school\s+alumni|ask for a referral|inside your network/i,
+      5000
+    ).forEach(pushNetwork);
+
+    const safeCompany =
+      company && !/^(linkedin employer|company)$/i.test(company.trim())
+        ? company.trim()
+        : "";
+
+    for (const container of networkContainers) {
+      if (contacts.length >= 10) break;
+      const links = Array.from(container.querySelectorAll('a[href*="/in/"]')).filter(
+        (a) =>
+          !isNavOrWidgetElement(a) &&
+          !a.closest('.hirer-card__hirer-information, [class*="hirer-card"]')
+      );
+      const linksByUrl = new Map();
+      for (const link of links) {
+        const url = canonicalizeProfileUrl(link.getAttribute("href") || "");
+        if (!url) continue;
+        const prev = linksByUrl.get(url);
+        const curText = visibleTextOf(link);
+        const prevText = prev ? visibleTextOf(prev) : "";
+        if (!prev || curText.length > prevText.length) {
+          linksByUrl.set(url, link);
+        }
+      }
+
+      for (const link of linksByUrl.values()) {
+        if (contacts.length >= 10) break;
+        const card =
+          link.closest("li, article, [class*='entity-result'], [class*='card']") ||
+          link.parentElement?.parentElement ||
+          container;
+        const profile = extractProfileCardData(card, link, "");
+        if (!profile) continue;
+
+        let relationship = safeCompany
+          ? `Inside connection at ${safeCompany}`
+          : "Inside connection";
+        if (profile.degree === "1st") {
+          relationship = "1st-degree connection";
+        } else if (/alumni/i.test(profile.cardText)) {
+          relationship = safeCompany
+            ? `Alumni at ${safeCompany}`
+            : "Alumni connection";
+        }
+
+        addContact({
+          ...profile,
+          relationship,
+          isRecruiter: RECRUITER_RE.test(`${profile.role} ${profile.cardText.slice(0, 180)}`),
+        });
+      }
+    }
+
+    const summaryParts = [];
+    if (contacts.length > 0) {
+      summaryParts.push(
+        `${contacts.length} inside contact${contacts.length === 1 ? "" : "s"}`
+      );
+    }
+    if (connectionsCount > 0) {
+      summaryParts.push(
+        `${connectionsCount} connection${connectionsCount === 1 ? "" : "s"} work here`
+      );
+    }
+    if (alumniCount > 0) {
+      summaryParts.push(`${alumniCount} alumni`);
+    }
+    const connectionsSummary = summaryParts.join(" · ").slice(0, 280);
+
+    return {
+      contacts,
+      connectionsCount: connectionsCount > 0 ? connectionsCount : undefined,
+      alumniCount: alumniCount > 0 ? alumniCount : undefined,
+      connectionsSummary,
+    };
+  }
+
   function expandSeeMoreIfNeeded(detailRoot) {
     const btns = detailRoot.querySelectorAll(
       'button.jobs-description__footer-button, button[aria-label*="See more" i], button[aria-label*="Show more" i], button.show-more-less-html__button--more, button'
@@ -440,7 +914,12 @@
     const finalTitle = title || docMeta.title || "LinkedIn Role";
     const finalCompany = company || docMeta.company || "LinkedIn Employer";
 
-    return {
+    const network = extractInsideConnectionsAndHiringTeam(
+      detailRoot,
+      finalCompany
+    );
+
+    const jobObj = {
       id: linkedinJobId ? `li-${linkedinJobId}` : `li-${Date.now()}`,
       linkedinJobId,
       title: finalTitle,
@@ -453,7 +932,20 @@
         rawText ||
         `${finalTitle} at ${finalCompany}\nLocation: ${jobLoc}\nURL: ${canonicalUrl}`,
       savedAt: new Date().toISOString(),
+      contacts: network.contacts,
     };
+
+    if (network.connectionsCount !== undefined) {
+      jobObj.connectionsCount = network.connectionsCount;
+    }
+    if (network.alumniCount !== undefined) {
+      jobObj.alumniCount = network.alumniCount;
+    }
+    if (network.connectionsSummary) {
+      jobObj.connectionsSummary = network.connectionsSummary;
+    }
+
+    return jobObj;
   }
 
   /**
@@ -521,6 +1013,288 @@
     return results;
   }
 
+  /**
+   * Phase C: Opt-in extraction of the currently open LinkedIn Messaging DM/InMail thread.
+   * Strictly reads DOM already visible in the active conversation pane.
+   */
+  function extractCompanyHintFromText(role, subject) {
+    const combined = `${role || ""}\n${subject || ""}`;
+    const atMatch =
+      combined.match(/\b(?:at|@)\s+([A-Z0-9][A-Za-z0-9&.,'/\- ]{1,42})/) ||
+      combined.match(/\bat\s+([^|•·,\n]{2,42})/i);
+    if (!atMatch || !atMatch[1]) return "";
+    return cleanText(atMatch[1])
+      .replace(/\s*[\u00B7•|(-].*$/, "")
+      .replace(/[.,;:]+$/, "")
+      .trim()
+      .slice(0, 80);
+  }
+
+  function simpleHash(str) {
+    let h = 5381;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) {
+      h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    }
+    return h.toString(36);
+  }
+
+  function extractCurrentMessagingThread() {
+    if (!isMessagingPage()) return null;
+
+    const threadRoot =
+      document.querySelector(".msg-thread") ||
+      document.querySelector(".msg-convo-wrapper") ||
+      document.querySelector('[class*="msg-thread"]') ||
+      document.querySelector(".scaffold-layout__detail") ||
+      document.querySelector("main");
+
+    if (!threadRoot) return null;
+
+    const rawSender = firstText(
+      [
+        ".msg-entity-lockup__entity-title",
+        ".msg-thread__link-to-profile h2",
+        ".msg-thread__link-to-profile",
+        ".msg-title-bar h2",
+        '[class*="msg-title-bar"] h2',
+        '[class*="msg-entity-lockup"] h2',
+        "header h2",
+        'a[href*="/in/"] h2',
+        'a[href*="/in/"]',
+      ],
+      threadRoot
+    );
+    const senderName = cleanPersonName(rawSender) || cleanText(rawSender).slice(0, 120);
+
+    const senderRole = firstText(
+      [
+        ".msg-entity-lockup__entity-info",
+        ".msg-thread__topcard-subtitle",
+        '[class*="msg-entity-lockup"] [class*="subtitle"]',
+        '[class*="msg-thread"] header p',
+      ],
+      threadRoot
+    );
+
+    let senderLinkedinUrl = "";
+    const profileLink =
+      threadRoot.querySelector('.msg-thread__link-to-profile[href*="/in/"]') ||
+      threadRoot.querySelector('header a[href*="/in/"]') ||
+      threadRoot.querySelector('a.msg-s-message-group__profile-link[href*="/in/"]') ||
+      threadRoot.querySelector('a[href*="/in/"]');
+    if (profileLink && !isNavOrWidgetElement(profileLink)) {
+      senderLinkedinUrl = canonicalizeProfileUrl(
+        profileLink.getAttribute("href") || ""
+      );
+    }
+
+    const subject = firstText(
+      [
+        ".msg-s-message-group__subject",
+        '[class*="inmail-subject"]',
+        '[class*="msg-s-event"] [class*="subject"]',
+        ".msg-thread__subject",
+      ],
+      threadRoot
+    );
+
+    // Collect visible message items from message list
+    const msgList =
+      threadRoot.querySelector(".msg-s-message-list") ||
+      threadRoot.querySelector('[class*="msg-s-message-list"]') ||
+      threadRoot;
+
+    const eventNodes = Array.from(
+      msgList.querySelectorAll(
+        "li.msg-s-message-list__event, [class*='msg-s-event-listitem'], [class*='msg-s-message-group']"
+      )
+    ).filter((node) => {
+      // Avoid double-reading nested event elements inside a parent already in the list
+      const parentMatch = node.parentElement?.closest(
+        "li.msg-s-message-list__event, [class*='msg-s-event-listitem'], [class*='msg-s-message-group']"
+      );
+      return !parentMatch;
+    });
+
+    const formattedLines = [];
+    let lastAuthor = senderName || "Contact";
+    let messageCount = 0;
+
+    for (const node of eventNodes) {
+      if (isNavOrWidgetElement(node)) continue;
+      const authorRaw = firstText(
+        [
+          ".msg-s-message-group__name",
+          ".msg-s-message-group__profile-link",
+          '[class*="message-group__name"]',
+        ],
+        node
+      );
+      const author = cleanPersonName(authorRaw) || lastAuthor;
+      if (author) lastAuthor = author;
+
+      const timeTxt = firstText(
+        [".msg-s-message-group__timestamp", "time", '[class*="timestamp"]'],
+        node
+      );
+
+      const bodies = Array.from(
+        node.querySelectorAll(
+          ".msg-s-event-listitem__body, .msg-s-event__content p, [class*='msg-s-event-listitem__message-bubble'] p"
+        )
+      )
+        .map((b) => visibleTextOf(b))
+        .filter((t) => t.length > 0);
+
+      let bodyText = bodies.join("\n").trim();
+      if (!bodyText) {
+        const clone = node.cloneNode(true);
+        clone
+          .querySelectorAll(
+            "button, svg, .visually-hidden, .msg-s-message-group__meta, .msg-s-message-group__name, time, [class*='reaction']"
+          )
+          .forEach((el) => el.remove());
+        bodyText = cleanText(clone.innerText || clone.textContent || "");
+      }
+
+      if (!bodyText || bodyText.length < 2) continue;
+      messageCount += 1;
+      const header = timeTxt ? `${author} (${timeTxt})` : author;
+      formattedLines.push(`${header}:\n${bodyText}`);
+    }
+
+    let rawText = formattedLines.join("\n\n").trim();
+
+    // Fallback for SDUI / alternate messaging markup (strip sidebar + composer)
+    if (!rawText) {
+      const clone = threadRoot.cloneNode(true);
+      clone
+        .querySelectorAll(
+          `#${HOST_ID}, .msg-conversations-container, [class*="conversations-list"], form, textarea, [contenteditable="true"], button, svg, script, style, .visually-hidden, nav, aside`
+        )
+        .forEach((n) => n.remove());
+      rawText = cleanText(clone.innerText || clone.textContent || "");
+    }
+
+    rawText = rawText.slice(0, 15000);
+    if (!rawText && !senderName) return null;
+
+    const threadMatch = location.pathname.match(/\/messaging\/thread\/([^/?#]+)/i);
+    const threadSlug = threadMatch
+      ? threadMatch[1].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 36)
+      : simpleHash(`${senderName}:${rawText.slice(0, 120)}`);
+
+    const companyHint = extractCompanyHintFromText(senderRole, subject);
+
+    return {
+      id: `li-dm-${threadSlug}`,
+      source: "linkedin_dm",
+      senderName: senderName || "LinkedIn Contact",
+      senderRole: senderRole || "",
+      senderLinkedinUrl,
+      subject: subject || (senderName ? `LinkedIn DM with ${senderName}` : ""),
+      companyHint,
+      url: location.href,
+      rawText,
+      capturedAt: new Date().toISOString(),
+      messageCount,
+    };
+  }
+
+  /**
+   * Phase C: Opt-in extraction of visible recruiter / job / application notifications
+   * on https://www.linkedin.com/notifications/
+   */
+  function extractJobNotifications() {
+    if (!isNotificationsPage()) {
+      return { capture: null, alertCount: 0, previewItems: [] };
+    }
+
+    const candidates = Array.from(
+      document.querySelectorAll(
+        'article.nt-card, .nt-card, [class*="nt-card"], main article, main section li'
+      )
+    ).filter((el) => {
+      if (isNavOrWidgetElement(el)) return false;
+      const parentCard = el.parentElement?.closest(
+        'article.nt-card, .nt-card, [class*="nt-card"], main article'
+      );
+      return !parentCard;
+    });
+
+    const seenTexts = new Set();
+    const matched = [];
+
+    for (const card of candidates) {
+      if (matched.length >= 25) break;
+      const clone = card.cloneNode(true);
+      clone
+        .querySelectorAll("button, svg, script, style, .visually-hidden")
+        .forEach((n) => n.remove());
+      const txt = cleanText(clone.innerText || clone.textContent || "")
+        .replace(/\n+/g, " ")
+        .trim();
+      if (txt.length < 18 || txt.length > 900) continue;
+      if (!JOB_NOTIF_RE.test(txt)) continue;
+
+      const dedupeKey = txt.toLowerCase().slice(0, 100);
+      if (seenTexts.has(dedupeKey)) continue;
+      seenTexts.add(dedupeKey);
+
+      const linkEl = card.querySelector('a[href*="linkedin.com"], a[href^="/"]');
+      let itemUrl = "";
+      if (linkEl) {
+        try {
+          itemUrl = new URL(
+            linkEl.getAttribute("href") || "",
+            "https://www.linkedin.com"
+          ).toString();
+        } catch {
+          itemUrl = "";
+        }
+      }
+
+      matched.push({
+        text: txt.slice(0, 420),
+        url: itemUrl,
+      });
+    }
+
+    if (matched.length === 0) {
+      return { capture: null, alertCount: 0, previewItems: [] };
+    }
+
+    const rawText = matched
+      .map((item) => (item.url ? `- ${item.text}\n  ${item.url}` : `- ${item.text}`))
+      .join("\n\n")
+      .slice(0, 15000);
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    const sig = simpleHash(matched.slice(0, 3).map((m) => m.text).join("|"));
+
+    return {
+      alertCount: matched.length,
+      previewItems: matched.slice(0, 3),
+      capture: {
+        id: `li-notif-${dateTag}-${sig}`,
+        source: "linkedin_notification",
+        senderName: "LinkedIn Job Alerts",
+        senderRole: `${matched.length} job & recruiter notification${
+          matched.length === 1 ? "" : "s"
+        }`,
+        senderLinkedinUrl: "",
+        subject: `LinkedIn Notifications (${matched.length} job/recruiter alert${
+          matched.length === 1 ? "" : "s"
+        })`,
+        companyHint: "",
+        url: location.href,
+        rawText,
+        capturedAt: new Date().toISOString(),
+      },
+    };
+  }
+
   function isJobSaved(job) {
     if (!job) return false;
     return savedJobsCache.some(
@@ -543,10 +1317,11 @@
     }
   }
 
-  async function refreshSavedJobs() {
+  async function refreshExtensionCaches() {
     const res = await safeSendMessage({ type: "GET_SAVED_JOBS" });
-    if (res?.ok && Array.isArray(res.jobs)) {
-      savedJobsCache = res.jobs;
+    if (res?.ok) {
+      if (Array.isArray(res.jobs)) savedJobsCache = res.jobs;
+      if (Array.isArray(res.inboxItems)) inboxCache = res.inboxItems;
       renderWidget();
     }
   }
@@ -592,8 +1367,51 @@
       .replaceAll('"', "&quot;");
   }
 
+  function buildNetworkPillHtml(job) {
+    if (!job) return "";
+    const contacts = Array.isArray(job.contacts) ? job.contacts : [];
+    const connCount = Number(job.connectionsCount || 0);
+    const alumCount = Number(job.alumniCount || 0);
+    if (contacts.length === 0 && connCount <= 0 && alumCount <= 0) return "";
+
+    const statParts = [];
+    if (contacts.length > 0) {
+      statParts.push(
+        `${contacts.length} contact${contacts.length === 1 ? "" : "s"}`
+      );
+    }
+    if (connCount > 0) {
+      statParts.push(
+        `${connCount} connection${connCount === 1 ? "" : "s"} here`
+      );
+    } else if (alumCount > 0) {
+      statParts.push(`${alumCount} alumni`);
+    }
+
+    const previewNames = contacts
+      .slice(0, 2)
+      .map((c) => c.name)
+      .filter(Boolean)
+      .join(", ");
+
+    return `
+      <div class="network-pill" title="${escapeHtml(
+        job.connectionsSummary || statParts.join(" · ")
+      )}">
+        <span class="network-stat">\uD83D\uDC65 ${escapeHtml(statParts.join(" · "))}</span>
+        ${
+          previewNames
+            ? `<span class="network-names">${escapeHtml(previewNames)}${
+                contacts.length > 2 ? ` +${contacts.length - 2}` : ""
+              }</span>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
   function renderWidget() {
-    if (!isJobsPage()) {
+    if (!isSupportedLinkedInPage()) {
       removeHost();
       return;
     }
@@ -601,9 +1419,17 @@
     if (!shadowRoot) return;
 
     const onSavedList = isSavedJobsListPage();
+    const onMessaging = isMessagingPage();
+    const onNotifications = isNotificationsPage();
+    const onInboxSurface = onMessaging || onNotifications;
+
     const job = currentJob;
     const alreadySaved = isJobSaved(job);
-    const pendingCount = savedJobsCache.filter((j) => !j.evaluatedWorkspaceId).length;
+    const pendingJobsCount = savedJobsCache.filter(
+      (j) => !j.evaluatedWorkspaceId
+    ).length;
+    const pendingInboxCount = inboxCache.filter((i) => !i.processed).length;
+    const badgeCount = onInboxSurface ? pendingInboxCount : pendingJobsCount;
 
     const styles = `
       <style>
@@ -615,7 +1441,7 @@
           border-radius: 16px;
           box-shadow: 0 18px 45px -12px rgba(2, 6, 23, 0.75);
           backdrop-filter: blur(12px);
-          width: 324px;
+          width: 332px;
           overflow: hidden;
         }
         .mini {
@@ -705,6 +1531,27 @@
           text-overflow: ellipsis;
         }
         .meta strong { color: #e2e8f0; font-weight: 600; }
+        .network-pill {
+          margin-top: 7px;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          border-radius: 9px;
+          padding: 6px 8px;
+          background: rgba(15, 118, 110, 0.22);
+          border: 1px solid rgba(45, 212, 191, 0.36);
+          color: #5eead4;
+          font-size: 10.5px;
+          line-height: 1.3;
+        }
+        .network-stat { font-weight: 700; }
+        .network-names {
+          color: #ccfbf1;
+          font-size: 10px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
         .hint {
           margin-top: 4px;
           font-size: 11px;
@@ -770,9 +1617,9 @@
     if (minimized) {
       shadowRoot.innerHTML = `
         ${styles}
-        <button class="mini" id="ydy-expand" title="Expand YouDoYou LinkedIn Clipper">
+        <button class="mini" id="ydy-expand" title="Expand YouDoYou Sidekick">
           <span class="logo">YDY</span>
-          <span>YouDoYou${pendingCount > 0 ? ` (${pendingCount})` : ""}</span>
+          <span>YouDoYou${badgeCount > 0 ? ` (${badgeCount})` : ""}</span>
         </button>
       `;
       shadowRoot.getElementById("ydy-expand")?.addEventListener("click", () => {
@@ -783,7 +1630,55 @@
     }
 
     let bodyHtml = "";
-    if (onSavedList) {
+    if (onMessaging) {
+      if (currentInboxCapture) {
+        const chars = (currentInboxCapture.rawText || "").length;
+        const metaLine = [
+          currentInboxCapture.senderRole,
+          currentInboxCapture.companyHint,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        bodyHtml = `
+          <div class="title" title="${escapeHtml(currentInboxCapture.senderName)}">
+            ${escapeHtml(currentInboxCapture.senderName)}
+          </div>
+          <div class="meta">
+            ${
+              metaLine
+                ? `<strong>${escapeHtml(metaLine)}</strong>`
+                : "Open LinkedIn DM / InMail thread"
+            } · ${chars.toLocaleString()} chars
+          </div>
+          <div class="actions">
+            <button class="btn btn-save" id="ydy-capture-dm">
+              + Capture DM
+            </button>
+            <button class="btn btn-eval" id="ydy-send-inbox">
+              Send to Inbox Agent →
+            </button>
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <div class="title">LinkedIn Messaging</div>
+          <div class="hint">Open any recruiter DM or InMail thread, then click below to capture it into YouDoYou Inbox Agent.</div>
+          <div class="actions single">
+            <button class="btn btn-save" id="ydy-rescan-inbox">Scan Open Thread</button>
+          </div>
+        `;
+      }
+    } else if (onNotifications) {
+      bodyHtml = `
+        <div class="title">LinkedIn Job Alerts (${currentNotifCount} visible)</div>
+        <div class="hint">Opt-in capture — reads only visible job, recruiter, interview, and application notifications.</div>
+        <div class="actions single">
+          <button class="btn btn-eval" id="ydy-capture-notifs">
+            Capture Job Alerts → Inbox Agent
+          </button>
+        </div>
+      `;
+    } else if (onSavedList) {
       bodyHtml = `
         <div class="title">LinkedIn Saved Jobs (${savedPageJobs.length} visible)</div>
         <div class="hint">Import your saved LinkedIn jobs into YouDoYou in one click.</div>
@@ -798,9 +1693,11 @@
         </div>
       `;
     } else if (job) {
+      const networkPillHtml = buildNetworkPillHtml(job);
       bodyHtml = `
         <div class="title" title="${escapeHtml(job.title)}">${escapeHtml(job.title)}</div>
         <div class="meta"><strong>${escapeHtml(job.company)}</strong> · ${escapeHtml(job.location)}</div>
+        ${networkPillHtml}
         <div class="actions">
           <button class="btn ${alreadySaved ? "btn-saved" : "btn-save"}" id="ydy-save">
             ${alreadySaved ? "✓ Saved" : "+ Save Job"}
@@ -819,20 +1716,25 @@
       `;
     }
 
+    const brandLabel = onInboxSurface ? "YouDoYou Inbox" : "YouDoYou Clipper";
+    const queueBtnHtml = onInboxSurface
+      ? pendingInboxCount > 0
+        ? `<button class="queue-btn" id="ydy-open-inbox" title="Open captured DMs & alerts in YouDoYou Inbox Agent">${pendingInboxCount} inbox ↗</button>`
+        : ""
+      : pendingJobsCount > 0
+      ? `<button class="queue-btn" id="ydy-open-queue" title="Open saved LinkedIn jobs in YouDoYou">${pendingJobsCount} saved ↗</button>`
+      : "";
+
     shadowRoot.innerHTML = `
       ${styles}
       <div class="pill">
         <div class="head">
           <div class="brand">
             <span class="logo">YDY</span>
-            <span>YouDoYou Clipper</span>
+            <span>${brandLabel}</span>
           </div>
           <div class="head-actions">
-            ${
-              pendingCount > 0
-                ? `<button class="queue-btn" id="ydy-open-queue" title="Open saved LinkedIn jobs in YouDoYou">${pendingCount} saved ↗</button>`
-                : ""
-            }
+            ${queueBtnHtml}
             <button class="icon-btn" id="ydy-minimize" title="Minimize">–</button>
           </div>
         </div>
@@ -856,6 +1758,91 @@
       void safeSendMessage({ type: "OPEN_YOUDOYOU" });
     });
 
+    shadowRoot.getElementById("ydy-open-inbox")?.addEventListener("click", () => {
+      void safeSendMessage({ type: "OPEN_INBOX_AGENT" });
+    });
+
+    // Messaging & Notifications handlers
+    shadowRoot.getElementById("ydy-rescan-inbox")?.addEventListener("click", () => {
+      currentInboxCapture = extractCurrentMessagingThread();
+      if (!currentInboxCapture) {
+        flashMessage("Open a conversation thread on the left first.", "err");
+      } else {
+        renderWidget();
+        flashMessage(`Ready to capture thread with ${currentInboxCapture.senderName}.`);
+      }
+    });
+
+    shadowRoot
+      .getElementById("ydy-capture-dm")
+      ?.addEventListener("click", async () => {
+        const fresh = extractCurrentMessagingThread() || currentInboxCapture;
+        if (!fresh || !fresh.rawText) {
+          flashMessage("No visible messages in this thread yet.", "err");
+          return;
+        }
+        currentInboxCapture = fresh;
+        const res = await safeSendMessage({
+          type: "SAVE_INBOX_CAPTURE",
+          item: fresh,
+        });
+        if (res?.ok) {
+          inboxCache = res.inboxItems || inboxCache;
+          flashMessage(`Captured DM from ${fresh.senderName} → Inbox Agent!`);
+        } else {
+          flashMessage(res?.error || "Could not capture DM.", "err");
+        }
+      });
+
+    shadowRoot
+      .getElementById("ydy-send-inbox")
+      ?.addEventListener("click", async () => {
+        const fresh = extractCurrentMessagingThread() || currentInboxCapture;
+        if (!fresh || !fresh.rawText) {
+          flashMessage("No visible messages in this thread yet.", "err");
+          return;
+        }
+        currentInboxCapture = fresh;
+        const res = await safeSendMessage({
+          type: "SAVE_INBOX_AND_OPEN",
+          item: fresh,
+        });
+        if (res?.ok) {
+          inboxCache = res.inboxItems || inboxCache;
+          flashMessage("Sent thread to YouDoYou Inbox Agent!");
+        } else {
+          flashMessage(res?.error || "Could not open Inbox Agent.", "err");
+        }
+      });
+
+    shadowRoot
+      .getElementById("ydy-capture-notifs")
+      ?.addEventListener("click", async () => {
+        const { capture, alertCount } = extractJobNotifications();
+        currentNotifCount = alertCount;
+        currentInboxCapture = capture;
+        if (!capture || alertCount === 0) {
+          flashMessage(
+            "No job or recruiter notifications visible yet — scroll down or refresh.",
+            "err"
+          );
+          return;
+        }
+        const res = await safeSendMessage({
+          type: "SAVE_INBOX_AND_OPEN",
+          item: capture,
+        });
+        if (res?.ok) {
+          inboxCache = res.inboxItems || inboxCache;
+          flashMessage(
+            `Sent ${alertCount} job alert${alertCount === 1 ? "" : "s"} to Inbox Agent!`
+          );
+        } else {
+          flashMessage(res?.error || "Could not capture notifications.", "err");
+        }
+      });
+
+    // Jobs handlers
     shadowRoot
       .getElementById("ydy-import-saved-list")
       ?.addEventListener("click", async () => {
@@ -935,13 +1922,44 @@
   }
 
   function scanPage() {
-    if (!isJobsPage()) {
-      if (currentJob || savedPageJobs.length > 0) {
+    if (!isSupportedLinkedInPage()) {
+      if (currentJob || savedPageJobs.length > 0 || currentInboxCapture) {
         currentJob = null;
         savedPageJobs = [];
+        currentInboxCapture = null;
+        currentNotifCount = 0;
         lastJobKey = "";
       }
       removeHost();
+      return;
+    }
+
+    if (isMessagingPage()) {
+      const thread = extractCurrentMessagingThread();
+      const nextKey = thread
+        ? `dm::${thread.id}::${thread.senderName}::${thread.rawText.length}`
+        : "dm::none";
+      if (nextKey !== lastJobKey || !shadowRoot) {
+        currentInboxCapture = thread;
+        currentJob = null;
+        savedPageJobs = [];
+        lastJobKey = nextKey;
+        renderWidget();
+      }
+      return;
+    }
+
+    if (isNotificationsPage()) {
+      const { capture, alertCount } = extractJobNotifications();
+      const nextKey = `notif::${alertCount}::${capture?.id || "none"}`;
+      if (nextKey !== lastJobKey || !shadowRoot) {
+        currentInboxCapture = capture;
+        currentNotifCount = alertCount;
+        currentJob = null;
+        savedPageJobs = [];
+        lastJobKey = nextKey;
+        renderWidget();
+      }
       return;
     }
 
@@ -951,6 +1969,7 @@
       if (nextKey !== lastJobKey || !shadowRoot) {
         savedPageJobs = list;
         currentJob = null;
+        currentInboxCapture = null;
         lastJobKey = nextKey;
         renderWidget();
       }
@@ -959,11 +1978,16 @@
 
     const extracted = extractLinkedInJob(false, false);
     const nextKey = extracted
-      ? `${extracted.linkedinJobId}::${extracted.title}::${extracted.company}::${extracted.rawText.length > 100 ? "full" : "short"}`
+      ? `${extracted.linkedinJobId}::${extracted.title}::${extracted.company}::${
+          extracted.rawText.length > 100 ? "full" : "short"
+        }::c${extracted.contacts?.length || 0}::n${
+          extracted.connectionsCount || 0
+        }::a${extracted.alumniCount || 0}`
       : "none";
 
     if (nextKey !== lastJobKey || !shadowRoot) {
       currentJob = extracted;
+      currentInboxCapture = null;
       lastJobKey = nextKey;
       renderWidget();
     }
@@ -1009,7 +2033,7 @@
     true
   );
 
-  // Respond to popup asking for current LinkedIn job or saved list
+  // Respond to popup asking for current LinkedIn job, saved list, or inbox capture
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "EXTRACT_CURRENT_JOB") {
       if (isSavedJobsListPage()) {
@@ -1036,16 +2060,62 @@
       });
       return true;
     }
+
+    if (msg?.type === "EXTRACT_CURRENT_INBOX") {
+      if (isMessagingPage()) {
+        const capture = extractCurrentMessagingThread();
+        currentInboxCapture = capture;
+        sendResponse({
+          ok: Boolean(capture),
+          mode: "messaging",
+          capture,
+          isInboxPage: true,
+        });
+        return true;
+      }
+      if (isNotificationsPage()) {
+        const { capture, alertCount, previewItems } = extractJobNotifications();
+        currentInboxCapture = capture;
+        currentNotifCount = alertCount;
+        sendResponse({
+          ok: Boolean(capture),
+          mode: "notifications",
+          capture,
+          alertCount,
+          previewItems,
+          isInboxPage: true,
+        });
+        return true;
+      }
+      sendResponse({
+        ok: false,
+        mode: "none",
+        capture: null,
+        isInboxPage: false,
+      });
+      return true;
+    }
+
     return false;
   });
 
-  // Keep pill count & "Saved" state in sync across tabs via chrome.storage.onChanged
+  // Keep pill counts & "Saved" state in sync across tabs via chrome.storage.onChanged
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !changes.ydy_saved_jobs) return;
-    savedJobsCache = Array.isArray(changes.ydy_saved_jobs.newValue)
-      ? changes.ydy_saved_jobs.newValue
-      : [];
-    renderWidget();
+    if (area !== "local") return;
+    let shouldRender = false;
+    if (changes.ydy_saved_jobs) {
+      savedJobsCache = Array.isArray(changes.ydy_saved_jobs.newValue)
+        ? changes.ydy_saved_jobs.newValue
+        : [];
+      shouldRender = true;
+    }
+    if (changes.ydy_inbox_captures) {
+      inboxCache = Array.isArray(changes.ydy_inbox_captures.newValue)
+        ? changes.ydy_inbox_captures.newValue
+        : [];
+      shouldRender = true;
+    }
+    if (shouldRender) renderWidget();
   });
 
   let scanTimer = null;
@@ -1075,6 +2145,6 @@
     }
   }, 1000);
 
-  void refreshSavedJobs();
+  void refreshExtensionCaches();
   scheduleScan();
 })();
