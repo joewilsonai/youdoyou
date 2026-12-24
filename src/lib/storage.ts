@@ -3,11 +3,13 @@ import type {
   ApplicationWorkspace,
   ByokProvider,
   MasterResume,
+  SavedLinkedInJob,
 } from "./types";
 
 const MASTER_KEY = "youdoyou.masterResume.v1";
 const WORKSPACES_KEY = "youdoyou.workspaces.v1";
 const SETTINGS_KEY = "youdoyou.aiSettings.v1";
+const LINKEDIN_QUEUE_KEY = "youdoyou.linkedinQueue.v1";
 
 export interface StoredAiSettings {
   mode: AiMode;
@@ -80,6 +82,27 @@ export function saveAiSettings(settings: StoredAiSettings): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadLinkedInQueue(): SavedLinkedInJob[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LINKEDIN_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as SavedLinkedInJob[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLinkedInQueue(items: SavedLinkedInJob[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LINKEDIN_QUEUE_KEY, JSON.stringify(items));
   } catch {
     // Ignore storage quota errors
   }

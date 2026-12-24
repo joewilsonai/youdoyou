@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import {
+  buildRoleSnippet,
+  decodeHtmlEntities,
+  htmlToCleanText,
+} from "@/lib/html-clean";
 
 export const maxDuration = 25;
 
@@ -10,31 +15,132 @@ export interface LiveJobSearchHit {
   salaryRange: string;
   url: string;
   sourceAts: "greenhouse" | "lever" | "ashby" | "direct";
+  sourceName?: string;
+  isRemote?: boolean;
   snippet: string;
   rawText: string;
   publishedAt: string;
-  matchScoreHint: number; // quick 0-100 keyword relevance hint before full A-H eval
+  matchScoreHint: number; // normalized 0-99 keyword & skill fit hint before full A-H eval
   matchedTerms: string[];
 }
 
-function stripHtml(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replaceAll("&nbsp;", " ")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replace(/\s+/g, " ")
-    .trim();
+const STOP_WORDS = new Set([
+  "and",
+  "or",
+  "the",
+  "for",
+  "of",
+  "in",
+  "at",
+  "to",
+  "with",
+  "on",
+  "by",
+  "from",
+  "as",
+  "an",
+  "role",
+  "job",
+  "jobs",
+]);
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Compiles a word-boundary-safe matcher so short tokens like "ai" match
+ * "AI", "AI/ML", "(AI)", "Gen-AI" — and NEVER false-match "Training", "Detail", or "Email".
+ */
+function buildTermRegex(term: string): RegExp {
+  const escaped = escapeRegex(term.trim());
+  const startBoundary = /^[a-z0-9]/i.test(term) ? "(?<![a-z0-9])" : "";
+  const endBoundary = /[a-z0-9]$/i.test(term) ? "(?![a-z0-9])" : "";
+  return new RegExp(`${startBoundary}${escaped}${endBoundary}`, "i");
+}
+
+function countTermOccurrences(text: string, term: string): number {
+  const escaped = escapeRegex(term.trim());
+  const startBoundary = /^[a-z0-9]/i.test(term) ? "(?<![a-z0-9])" : "";
+  const endBoundary = /[a-z0-9]$/i.test(term) ? "(?![a-z0-9])" : "";
+  const rx = new RegExp(`${startBoundary}${escaped}${endBoundary}`, "gi");
+  const matches = text.match(rx);
+  return matches ? matches.length : 0;
 }
 
 function extractSalary(text: string): string {
   const m = text.match(
-    /\$\s?\d{2,3}[,.]?\d{0,3}\s?[kK]?\s*(?:-|to|–|—)\s*\$\s?\d{2,3}[,.]?\d{0,3}\s?[kK]?/
+    /(?:US)?[\$\u20AC\u00A3]\s?\d{2,3}(?:[,.]\d{3})?(?:\s?[kK])?\s*(?:-|to|\u2013|\u2014)\s*(?:US)?[\$\u20AC\u00A3]\s?\d{2,3}(?:[,.]\d{3})?(?:\s?[kK])?(?:\s*(?:USD|CAD|GBP|EUR))?/
   );
-  return m ? m[0] : "Not listed";
+  return m ? m[0].replace(/\s+/g, " ").trim() : "Not listed";
+}
+
+function isExplicitlyRemote(
+  location: string,
+  title: string,
+  explicitRemote?: boolean,
+  isRemoteBoard?: boolean
+): boolean {
+  if (explicitRemote) return true;
+  if (isRemoteBoard) return true;
+  if (/\b(remote|anywhere|distributed|worldwide|work from home|wfh)\b/i.test(location)) {
+    return true;
+  }
+  if (/\bremote\b/i.test(title)) return true;
+  return false;
+}
+
+const US_QUERY_RX = /^(us|usa|u\.s\.|u\.s\.a\.|united states|america)$/i;
+
+const US_LOCATION_RX =
+  /\b(united states|usa|u\.s\.a?\.|us\b|north america|americas|san francisco|new york|nyc|seattle|austin|boston|chicago|denver|los angeles|washington,?\s*d\.?c\.?|atlanta|miami|dallas|houston|bay area|palo alto|mountain view|menlo park|san jose|san diego|portland|philadelphia|raleigh|charlotte|salt lake|phoenix|minneapolis|detroit|pittsburgh|brooklyn|california|texas|massachusetts|virginia|illinois|colorado|florida|georgia|washington)\b|,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b/i;
+
+const NON_US_ONLY_RX =
+  /\b(emea|apac|latam|europe|european union|eu\b|uk\b|united kingdom|england|london|manchester|dublin|ireland|paris|france|berlin|munich|germany|amsterdam|netherlands|madrid|barcelona|spain|lisbon|portugal|stockholm|sweden|zurich|switzerland|brussels|belgium|milan|italy|warsaw|poland|toronto|vancouver|montreal|ottawa|canada|malaysia|kuala lumpur|singapore|tokyo|japan|seoul|korea|india|bengaluru|bangalore|hyderabad|mumbai|sydney|melbourne|australia|brazil|sao paulo|mexico|argentina|colombia|israel|tel aviv|dubai|uae|hong kong|taiwan|philippines)\b/i;
+
+const GLOBAL_REMOTE_RX = /\b(anywhere|worldwide|global)\b/i;
+
+const LOCATION_ALIASES: Record<string, string[]> = {
+  nyc: ["new york", "nyc", "brooklyn", "manhattan"],
+  sf: ["san francisco", "bay area", "sf"],
+  la: ["los angeles", "la"],
+  dc: ["washington", "d.c.", "dc"],
+  uk: ["united kingdom", "uk", "london", "manchester", "england"],
+  eu: ["europe", "eu", "emea", "berlin", "paris", "amsterdam", "dublin", "madrid"],
+};
+
+function matchesLocationFilter(
+  location: string,
+  title: string,
+  filterRaw: string,
+  isRemote: boolean
+): boolean {
+  const filter = filterRaw.trim().toLowerCase();
+  if (!filter) return true;
+
+  const loc = `${location} ${title}`.toLowerCase();
+
+  if (US_QUERY_RX.test(filter)) {
+    if (US_LOCATION_RX.test(location) || US_LOCATION_RX.test(title)) return true;
+    if (GLOBAL_REMOTE_RX.test(location)) return true;
+    // Plain "Remote" without a foreign country/region qualifier is eligible
+    if (isRemote && !NON_US_ONLY_RX.test(location) && !NON_US_ONLY_RX.test(title)) {
+      return true;
+    }
+    return false;
+  }
+
+  // Handle comma/space-separated alias tokens like "nyc" or "sf"
+  const aliasMatches = LOCATION_ALIASES[filter];
+  if (aliasMatches) {
+    if (aliasMatches.some((alias) => buildTermRegex(alias).test(loc))) return true;
+    if (isRemote && GLOBAL_REMOTE_RX.test(location)) return true;
+    return false;
+  }
+
+  if (loc.includes(filter)) return true;
+  if (isRemote && GLOBAL_REMOTE_RX.test(location)) return true;
+  return false;
 }
 
 async function fetchJsonSafe<T>(url: string, timeoutMs = 6500): Promise<T | null> {
@@ -89,25 +195,49 @@ export async function POST(request: Request) {
     };
 
     const query = (body.query || "").trim();
-    const locationFilter = (body.location || "").trim().toLowerCase();
+    const locationFilter = (body.location || "").trim();
     const remoteOnly = Boolean(body.remoteOnly);
-    const skills = (body.skills || [])
-      .map((s) => s.toLowerCase().trim())
-      .filter((s) => s.length >= 2);
 
-    const queryTokens = query
-      .toLowerCase()
-      .split(/[\s,/-]+/)
-      .filter((t) => t.length >= 2);
+    const skills = Array.from(
+      new Set(
+        (body.skills || [])
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 2 && s.length <= 40)
+      )
+    ).slice(0, 16);
+
+    const rawQueryTokens = query
+      .split(/[\s,/|]+/)
+      .map((t) => t.replace(/^[-–—:()]+|[-–—:()]+$/g, "").trim())
+      .filter((t) => t.length >= 2 && !STOP_WORDS.has(t.toLowerCase()));
+
+    const queryTokens = Array.from(
+      new Map(rawQueryTokens.map((t) => [t.toLowerCase(), t])).values()
+    );
 
     if (queryTokens.length === 0 && skills.length === 0) {
       return NextResponse.json(
-        { error: "Enter a role title or keyword (e.g. Solutions Architect, Product Manager, AI Engineer)." },
+        {
+          error:
+            "Enter a role title or keyword (e.g. Solutions Architect, Product Manager, AI Engineer).",
+        },
         { status: 400 }
       );
     }
 
     const searchPhrase = query || skills.slice(0, 3).join(" ");
+    const queryPhraseRx =
+      queryTokens.length >= 2 ? buildTermRegex(queryTokens.join(" ")) : null;
+    const queryMatchers = queryTokens.map((tok) => ({
+      label: tok,
+      lower: tok.toLowerCase(),
+      rx: buildTermRegex(tok),
+    }));
+    const skillMatchers = skills.map((sk) => ({
+      label: sk,
+      lower: sk.toLowerCase(),
+      rx: buildTermRegex(sk),
+    }));
 
     // Fan out across live public job sources + direct employer ATS APIs in parallel
     const [remotiveData, jobicyData, ...atsResults] = await Promise.all([
@@ -142,7 +272,7 @@ export async function POST(request: Request) {
         }>;
       }>(
         `https://jobicy.com/api/v2/remote-jobs?count=20&tag=${encodeURIComponent(
-          queryTokens[0] || "ai"
+          queryTokens[0]?.toLowerCase() || "ai"
         )}`
       ),
       ...GREENHOUSE_BOARDS.map(async (b) => {
@@ -183,91 +313,177 @@ export async function POST(request: Request) {
 
     const rawHits: LiveJobSearchHit[] = [];
 
-    const scoreCandidate = (title: string, text: string, loc: string) => {
-      const hayTitle = title.toLowerCase();
-      const hayAll = `${hayTitle} ${text.toLowerCase()}`;
-      const matchedTerms: string[] = [];
-      let pts = 0;
+    const scoreCandidate = (params: {
+      title: string;
+      cleanText: string;
+      loc: string;
+      explicitRemote?: boolean;
+      isRemoteBoard?: boolean;
+    }): { score: number; matchedTerms: string[]; isRemote: boolean } | null => {
+      const { title, cleanText, loc, explicitRemote, isRemoteBoard } = params;
+      const isRemote = isExplicitlyRemote(loc, title, explicitRemote, isRemoteBoard);
 
-      for (const tok of queryTokens) {
-        if (hayTitle.includes(tok)) {
-          pts += 22;
-          matchedTerms.push(tok);
-        } else if (hayAll.includes(tok)) {
-          pts += 9;
-          matchedTerms.push(tok);
+      if (remoteOnly && !isRemote) return null;
+      if (locationFilter && !matchesLocationFilter(loc, title, locationFilter, isRemote)) {
+        return null;
+      }
+
+      const matchedTerms: string[] = [];
+      const seenMatched = new Set<string>();
+      const pushMatch = (label: string) => {
+        const key = label.toLowerCase();
+        if (!seenMatched.has(key)) {
+          seenMatched.add(key);
+          matchedTerms.push(label);
+        }
+      };
+
+      let titleHits = 0;
+      let bodyHits = 0;
+      let bodyTotalOccurrences = 0;
+
+      for (const qm of queryMatchers) {
+        if (qm.rx.test(title)) {
+          titleHits += 1;
+          bodyHits += 1;
+          pushMatch(qm.label);
+        } else {
+          const count = countTermOccurrences(cleanText, qm.label);
+          if (count > 0) {
+            bodyHits += 1;
+            bodyTotalOccurrences += count;
+            pushMatch(qm.label);
+          }
         }
       }
-      for (const sk of skills.slice(0, 12)) {
-        if (hayAll.includes(sk)) {
-          pts += 6;
-          if (!matchedTerms.includes(sk)) matchedTerms.push(sk);
+
+      // Strict query relevance gate so unrelated roles don't leak through on generic words
+      if (queryMatchers.length === 1) {
+        if (titleHits === 0 && bodyTotalOccurrences < 2) return null;
+      } else if (queryMatchers.length > 1) {
+        const minBodyHits = Math.min(2, queryMatchers.length);
+        if (titleHits === 0 && bodyHits < minBodyHits) return null;
+      }
+
+      let skillHits = 0;
+      for (const sm of skillMatchers) {
+        if (sm.rx.test(title) || sm.rx.test(cleanText)) {
+          skillHits += 1;
+          pushMatch(sm.label);
         }
       }
-      if (remoteOnly && !/remote|anywhere|distributed/i.test(`${loc} ${hayAll}`)) {
-        return { score: 0, matchedTerms: [] };
+
+      if (queryMatchers.length === 0 && skillHits < 2) {
+        return null;
       }
-      if (
-        locationFilter &&
-        !/remote|anywhere|united states|us/i.test(loc.toLowerCase()) &&
-        !loc.toLowerCase().includes(locationFilter)
-      ) {
-        pts -= 18;
+
+      const hasSkills = skillMatchers.length > 0;
+      const queryWeight = hasSkills ? 74 : 100;
+      const skillWeight = hasSkills ? 26 : 0;
+
+      let queryScore = 0;
+      if (queryMatchers.length > 0) {
+        const titleRatio = titleHits / queryMatchers.length;
+        const bodyRatio = bodyHits / queryMatchers.length;
+        const phraseBonus = queryPhraseRx && queryPhraseRx.test(title) ? 0.14 : 0;
+        const rawQueryFraction = Math.min(
+          1,
+          titleRatio * 0.72 + bodyRatio * 0.28 + phraseBonus
+        );
+        queryScore = rawQueryFraction * queryWeight;
       }
+
+      let skillScore = 0;
+      if (hasSkills) {
+        const skillTarget = Math.min(6, skillMatchers.length);
+        skillScore = Math.min(1, skillHits / skillTarget) * skillWeight;
+      }
+
+      const totalScore = Math.round(
+        Math.max(1, Math.min(99, queryScore + skillScore))
+      );
+
+      if (totalScore < 28) return null;
 
       return {
-        score: Math.max(0, Math.min(99, pts)),
-        matchedTerms: matchedTerms.slice(0, 5),
+        score: totalScore,
+        matchedTerms: matchedTerms.slice(0, 6),
+        isRemote,
       };
     };
 
+    const queryLowerTokens = queryTokens.map((t) => t.toLowerCase());
+
     // 1. Remotive results
     for (const j of remotiveData?.jobs || []) {
-      const clean = stripHtml(j.description || "");
-      const loc = j.candidate_required_location || "Remote";
-      const { score, matchedTerms } = scoreCandidate(j.title, clean, loc);
-      if (score < 12) continue;
+      const title = decodeHtmlEntities(j.title || "").trim();
+      const company = decodeHtmlEntities(j.company_name || "").trim();
+      const loc = decodeHtmlEntities(j.candidate_required_location || "Remote").trim();
+      const clean = htmlToCleanText(j.description || "");
+      const scored = scoreCandidate({
+        title,
+        cleanText: clean,
+        loc,
+        isRemoteBoard: true,
+      });
+      if (!scored) continue;
       rawHits.push({
         id: `rem-${j.id}`,
-        title: j.title,
-        company: j.company_name,
+        title,
+        company,
         location: loc,
         salaryRange: j.salary?.trim() || extractSalary(clean),
         url: j.url,
         sourceAts: "direct",
-        snippet: clean.slice(0, 240),
-        rawText: clean.slice(0, 14000),
+        sourceName: "Remotive",
+        isRemote: scored.isRemote,
+        snippet: buildRoleSnippet(clean, company, queryLowerTokens),
+        rawText: clean.slice(0, 16000),
         publishedAt: (j.publication_date || "").slice(0, 10),
-        matchScoreHint: score,
-        matchedTerms,
+        matchScoreHint: scored.score,
+        matchedTerms: scored.matchedTerms,
       });
     }
 
     // 2. Jobicy results
     for (const j of jobicyData?.jobs || []) {
-      const clean = stripHtml(j.jobDescription || j.jobExcerpt || "");
-      const loc = j.jobGeo || "Remote";
-      const { score, matchedTerms } = scoreCandidate(j.jobTitle, clean, loc);
-      if (score < 12) continue;
+      const title = decodeHtmlEntities(j.jobTitle || "").trim();
+      const company = decodeHtmlEntities(j.companyName || "").trim();
+      const loc = decodeHtmlEntities(j.jobGeo || "Remote").trim();
+      const clean = htmlToCleanText(j.jobDescription || j.jobExcerpt || "");
+      const scored = scoreCandidate({
+        title,
+        cleanText: clean,
+        loc,
+        isRemoteBoard: true,
+      });
+      if (!scored) continue;
       const sal =
         j.annualSalaryMin && j.annualSalaryMax
           ? `$${Number(j.annualSalaryMin).toLocaleString()} - $${Number(
               j.annualSalaryMax
             ).toLocaleString()}`
           : extractSalary(clean);
+      const excerptClean = htmlToCleanText(j.jobExcerpt || "");
       rawHits.push({
         id: `jobicy-${j.id}`,
-        title: j.jobTitle,
-        company: j.companyName,
+        title,
+        company,
         location: loc,
         salaryRange: sal,
         url: j.url,
         sourceAts: "direct",
-        snippet: stripHtml(j.jobExcerpt || clean).slice(0, 240),
-        rawText: clean.slice(0, 14000),
+        sourceName: "Jobicy",
+        isRemote: scored.isRemote,
+        snippet: buildRoleSnippet(
+          clean.length >= 120 ? clean : excerptClean,
+          company,
+          queryLowerTokens
+        ),
+        rawText: clean.slice(0, 16000),
         publishedAt: (j.pubDate || "").slice(0, 10),
-        matchScoreHint: score,
-        matchedTerms,
+        matchScoreHint: scored.score,
+        matchedTerms: scored.matchedTerms,
       });
     }
 
@@ -275,46 +491,68 @@ export async function POST(request: Request) {
     for (const board of atsResults) {
       if (board.kind === "greenhouse") {
         for (const j of board.data?.jobs || []) {
-          const loc = j.location?.name || "See posting";
-          const clean = stripHtml(j.content || j.title);
-          const { score, matchedTerms } = scoreCandidate(j.title, clean, loc);
-          if (score < 22) continue;
+          const title = decodeHtmlEntities(j.title || "").trim();
+          const loc = decodeHtmlEntities(j.location?.name || "See posting").trim();
+          const clean = htmlToCleanText(j.content || j.title || "");
+          const scored = scoreCandidate({
+            title,
+            cleanText: clean,
+            loc,
+          });
+          if (!scored) continue;
           rawHits.push({
             id: `gh-${j.id}`,
-            title: j.title,
+            title,
             company: board.company,
             location: loc,
             salaryRange: extractSalary(clean),
             url: j.absolute_url,
             sourceAts: "greenhouse",
-            snippet: clean.slice(0, 240),
-            rawText: clean.slice(0, 14000),
+            sourceName: "Greenhouse",
+            isRemote: scored.isRemote,
+            snippet: buildRoleSnippet(clean, board.company, queryLowerTokens),
+            rawText: clean.slice(0, 16000),
             publishedAt: (j.updated_at || "").slice(0, 10),
-            matchScoreHint: score,
-            matchedTerms,
+            matchScoreHint: scored.score,
+            matchedTerms: scored.matchedTerms,
           });
         }
       } else {
         for (const j of board.data?.jobs || []) {
+          const title = decodeHtmlEntities(j.title || "").trim();
+          const baseLoc = decodeHtmlEntities(j.location || "").trim();
           const loc = j.isRemote
-            ? `Remote (${j.location || "US"})`
-            : j.location || "See posting";
-          const clean = stripHtml(j.descriptionPlain || j.descriptionHtml || j.title);
-          const { score, matchedTerms } = scoreCandidate(j.title, clean, loc);
-          if (score < 22) continue;
+            ? baseLoc
+              ? /^remote/i.test(baseLoc)
+                ? baseLoc
+                : `Remote (${baseLoc})`
+              : "Remote"
+            : baseLoc || "See posting";
+          const clean = htmlToCleanText(
+            j.descriptionPlain || j.descriptionHtml || j.title || ""
+          );
+          const scored = scoreCandidate({
+            title,
+            cleanText: clean,
+            loc,
+            explicitRemote: Boolean(j.isRemote),
+          });
+          if (!scored) continue;
           rawHits.push({
             id: `ashby-${j.id}`,
-            title: j.title,
+            title,
             company: board.company,
             location: loc,
             salaryRange: extractSalary(clean),
             url: j.jobUrl,
             sourceAts: "ashby",
-            snippet: clean.slice(0, 240),
-            rawText: clean.slice(0, 14000),
+            sourceName: "Ashby",
+            isRemote: scored.isRemote,
+            snippet: buildRoleSnippet(clean, board.company, queryLowerTokens),
+            rawText: clean.slice(0, 16000),
             publishedAt: (j.publishedAt || "").slice(0, 10),
-            matchScoreHint: score,
-            matchedTerms,
+            matchScoreHint: scored.score,
+            matchedTerms: scored.matchedTerms,
           });
         }
       }
@@ -323,9 +561,16 @@ export async function POST(request: Request) {
     // Deduplicate by company + normalized trimmed title & sort highest relevance first
     const seen = new Set<string>();
     const deduped = rawHits
-      .sort((a, b) => b.matchScoreHint - a.matchScoreHint)
+      .sort((a, b) => {
+        if (b.matchScoreHint !== a.matchScoreHint) {
+          return b.matchScoreHint - a.matchScoreHint;
+        }
+        return (b.publishedAt || "").localeCompare(a.publishedAt || "");
+      })
       .filter((item) => {
-        const key = `${item.company.trim().toLowerCase()}::${item.title.trim().toLowerCase()}`;
+        const key = `${item.company.trim().toLowerCase()}::${item.title
+          .trim()
+          .toLowerCase()}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;

@@ -72,10 +72,25 @@ export interface JobPosting {
   location: string;
   salaryRange: string;
   url?: string;
-  sourceAts: "greenhouse" | "lever" | "ashby" | "direct" | "pasted";
+  sourceAts: "greenhouse" | "lever" | "ashby" | "linkedin" | "direct" | "pasted";
   rawText: string;
   fetchedAt: string;
   livenessStatus: "active" | "closed" | "unknown";
+}
+
+export interface SavedLinkedInJob {
+  id: string;
+  linkedinJobId?: string;
+  title: string;
+  company: string;
+  location: string;
+  workplaceType?: string;
+  salaryRange: string;
+  url: string;
+  rawText: string;
+  savedAt: string;
+  importedAt?: string;
+  evaluatedWorkspaceId?: string;
 }
 
 export interface FitAxis {

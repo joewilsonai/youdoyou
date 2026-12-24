@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "YouDoYou — LinkedIn Job Clipper",
+  "version": "1.0.0",
+  "description": "Save jobs while browsing LinkedIn and import them straight into YouDoYou for honest 1–5 fit scoring and zero-fabrication resume tailoring.",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": [
+    "https://www.linkedin.com/*",
+    "https://linkedin.com/*",
+    "https://youdoyou.joewilson.ai/*",
+    "http://localhost:3000/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "YouDoYou — Save LinkedIn Jobs",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.linkedin.com/*", "https://linkedin.com/*"],
+      "js": ["content-linkedin.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://youdoyou.joewilson.ai/*",
+        "http://localhost:3000/*"
+      ],
+      "js": ["content-youdoyou.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

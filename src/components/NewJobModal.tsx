@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { Globe, Loader2, Sparkles, X } from "lucide-react";
+import { Puzzle, Globe, Loader2, Sparkles, X } from "lucide-react";
 import type { JobPosting } from "@/lib/types";
 
 interface NewJobModalProps {
   open: boolean;
   onClose: () => void;
   onEvaluateJob: (job: JobPosting) => Promise<void>;
+  onOpenLinkedInImport?: () => void;
   isEvaluating: boolean;
 }
 
@@ -28,6 +29,7 @@ export function NewJobModal({
   open,
   onClose,
   onEvaluateJob,
+  onOpenLinkedInImport,
   isEvaluating,
 }: NewJobModalProps) {
   const [urlInput, setUrlInput] = useState("");
@@ -42,6 +44,7 @@ export function NewJobModal({
     kind: "ok" | "error" | "closed";
     text: string;
   } | null>(null);
+  const isLinkedInUrl = /linkedin\.com\/jobs/i.test(urlInput);
 
   if (!open) return null;
 
@@ -157,6 +160,26 @@ export function NewJobModal({
                 Fetch Live
               </button>
             </div>
+            {isLinkedInUrl && onOpenLinkedInImport && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-slate-700">
+                <span>
+                  LinkedIn blocks server-side fetching behind login—use the{" "}
+                  <strong className="text-[#1D4ED8]">YouDoYou LinkedIn Clipper</strong>{" "}
+                  Chrome extension to clip &amp; import LinkedIn jobs in 1 click.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenLinkedInImport();
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#1D4ED8] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                >
+                  <Puzzle className="h-3 w-3" />
+                  Open Clipper
+                </button>
+              </div>
+            )}
             {fetchMsg && (
               <div
                 className={`mt-2 rounded-lg px-3 py-2 text-xs ${

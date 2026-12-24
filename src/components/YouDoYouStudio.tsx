@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Briefcase,
+  Puzzle,
   CloudCheck,
   Kanban,
   Layers,
@@ -22,9 +23,11 @@ import { masterResumeToMarkdown } from "@/lib/cv-renderer";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "@/lib/demo-data";
 import {
   loadAiSettings,
+  loadLinkedInQueue,
   loadMasterResume,
   loadWorkspaces,
   saveAiSettings,
+  saveLinkedInQueue,
   saveMasterResume,
   saveWorkspaces,
   type StoredAiSettings,
@@ -36,6 +39,7 @@ import type {
   EvaluationReport,
   JobPosting,
   MasterResume,
+  SavedLinkedInJob,
   TailoredResumeResult,
 } from "@/lib/types";
 import {
@@ -44,6 +48,7 @@ import {
 } from "./AccountPrivacyModal";
 import { ApplyPrepTab } from "./ApplyPrepTab";
 import { JobSearchModal } from "./JobSearchModal";
+import { LinkedInImportModal } from "./LinkedInImportModal";
 import { MasterResumeTab } from "./MasterResumeTab";
 import { NebulaVoiceInterview } from "./NebulaVoiceInterview";
 import { NewJobModal } from "./NewJobModal";
@@ -58,6 +63,43 @@ type JobStage = "scorecard" | "tailor" | "apply";
 
 const BOARD_STORAGE_KEY = "youdoyou.canvas.v3";
 const DEMO_BYPASS_KEY = "youdoyou.demoBypass.v1";
+const PENDING_LINKEDIN_IMPORT_KEY = "youdoyou.pendingLinkedInImport.v1";
+
+function linkedInJobKey(job: SavedLinkedInJob): string {
+  if (job.linkedinJobId) return `li:${job.linkedinJobId}`;
+  return `txt:${job.company.trim().toLowerCase()}::${job.title.trim().toLowerCase()}`;
+}
+
+function mergeLinkedInQueues(
+  existing: SavedLinkedInJob[],
+  incoming: SavedLinkedInJob[]
+): SavedLinkedInJob[] {
+  const byKey = new Map<string, SavedLinkedInJob>();
+  for (const item of existing) {
+    byKey.set(linkedInJobKey(item), item);
+  }
+  for (const item of incoming) {
+    const key = linkedInJobKey(item);
+    const prev = byKey.get(key);
+    if (prev) {
+      byKey.set(key, {
+        ...prev,
+        ...item,
+        id: prev.id || item.id,
+        rawText:
+          item.rawText.length >= prev.rawText.length ? item.rawText : prev.rawText,
+        evaluatedWorkspaceId:
+          prev.evaluatedWorkspaceId || item.evaluatedWorkspaceId,
+        importedAt: prev.importedAt || item.importedAt,
+      });
+    } else {
+      byKey.set(key, item);
+    }
+  }
+  return Array.from(byKey.values()).sort((a, b) =>
+    (b.savedAt || "").localeCompare(a.savedAt || "")
+  );
+}
 
 function createBlankMaster(user?: AuthUserInfo | null): MasterResume {
   return {
@@ -107,6 +149,13 @@ export function YouDoYouStudio() {
 
   const [newJobOpen, setNewJobOpen] = useState(false);
   const [jobSearchOpen, setJobSearchOpen] = useState(false);
+  const [linkedInModalOpen, setLinkedInModalOpen] = useState(false);
+  const [linkedInQueue, setLinkedInQueue] = useState<SavedLinkedInJob[]>([]);
+  const [extensionConnected, setExtensionConnected] = useState(false);
+  const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
+  const [highlightedLinkedInId, setHighlightedLinkedInId] = useState<string | null>(
+    null
+  );
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountInitialTab, setAccountInitialTab] = useState<"privacy" | "ai">(
     "privacy"
@@ -127,6 +176,21 @@ export function YouDoYouStudio() {
 
   const cloudReadyRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const postToExtension = useCallback(
+    (type: string, payload: Record<string, unknown> = {}) => {
+      if (typeof window === "undefined") return;
+      window.postMessage(
+        {
+          source: "youdoyou-web",
+          type,
+          ...payload,
+        },
+        window.location.origin
+      );
+    },
+    []
+  );
 
   const showToast = useCallback((kind: "ok" | "error", text: string) => {
     setToast({ kind, text });
@@ -153,19 +217,113 @@ export function YouDoYouStudio() {
     }
   }, []);
 
+  const consumePendingLinkedInImport = useCallback(() => {
+    const pending = window.sessionStorage.getItem(PENDING_LINKEDIN_IMPORT_KEY);
+    if (!pending) return;
+    window.sessionStorage.removeItem(PENDING_LINKEDIN_IMPORT_KEY);
+    if (pending !== "1") setHighlightedLinkedInId(pending);
+    setRoom("jobs");
+    setLinkedInModalOpen(true);
+    postToExtension("YOUDOYOU_WEB_PING");
+  }, [postToExtension]);
+
+  // LinkedIn Chrome Extension Bridge (event-driven postMessage listener)
+  useEffect(() => {
+    const handleExtensionMessage = (event: MessageEvent) => {
+      if (event.source !== window) return;
+      if (event.origin !== window.location.origin) return;
+      const msg = event.data as {
+        source?: string;
+        type?: string;
+        version?: string;
+        jobs?: SavedLinkedInJob[];
+        pendingEvaluateId?: string | null;
+        evaluateJobId?: string | null;
+      };
+      if (!msg || msg.source !== "youdoyou-extension") return;
+
+      if (
+        msg.type === "YOUDOYOU_EXT_READY" ||
+        msg.type === "YOUDOYOU_EXT_JOBS" ||
+        msg.type === "YOUDOYOU_EXT_OPEN_IMPORT"
+      ) {
+        setExtensionConnected(true);
+        if (msg.version) setExtensionVersion(msg.version);
+
+        if (Array.isArray(msg.jobs)) {
+          setLinkedInQueue((prev) => {
+            const merged = mergeLinkedInQueues(prev, msg.jobs || []);
+            saveLinkedInQueue(merged);
+            return merged;
+          });
+        }
+
+        const focusId = msg.evaluateJobId || msg.pendingEvaluateId || null;
+        if (focusId) {
+          setHighlightedLinkedInId(focusId);
+          postToExtension("YOUDOYOU_WEB_CLEAR_PENDING");
+        }
+
+        if (msg.type === "YOUDOYOU_EXT_OPEN_IMPORT") {
+          setRoom("jobs");
+          setLinkedInModalOpen(true);
+        }
+      }
+    };
+
+    window.addEventListener("message", handleExtensionMessage);
+    postToExtension("YOUDOYOU_WEB_PING");
+    const retryTimer = setTimeout(() => {
+      postToExtension("YOUDOYOU_WEB_PING");
+    }, 600);
+
+    return () => {
+      window.removeEventListener("message", handleExtensionMessage);
+      clearTimeout(retryTimer);
+    };
+  }, [postToExtension]);
+
   // Boot: Check Supabase session + cloud vault OR demo state
   useEffect(() => {
     let active = true;
     const init = async () => {
       setAiSettings(loadAiSettings());
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlAuthErr = urlParams.get("auth_error");
-      if (urlAuthErr) {
-        setAuthError(urlAuthErr);
-        window.history.replaceState({}, "", "/");
+      setLinkedInQueue((prev) => mergeLinkedInQueues(prev, loadLinkedInQueue()));
+
+      const domVersion = document.documentElement.dataset.youdoyouExtension;
+      if (domVersion) {
+        setExtensionConnected(true);
+        setExtensionVersion(domVersion);
       }
 
-      if (window.sessionStorage.getItem(DEMO_BYPASS_KEY) === "1") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlAuthErr = urlParams.get("auth_error");
+      let urlMutated = false;
+      if (urlAuthErr) {
+        setAuthError(urlAuthErr);
+        urlParams.delete("auth_error");
+        urlMutated = true;
+      }
+      if (urlParams.get("import") === "linkedin") {
+        const jobId = urlParams.get("jobId") || "";
+        window.sessionStorage.setItem(PENDING_LINKEDIN_IMPORT_KEY, jobId || "1");
+        if (jobId) setHighlightedLinkedInId(jobId);
+        urlParams.delete("import");
+        urlParams.delete("jobId");
+        urlMutated = true;
+      }
+      if (urlMutated) {
+        const nextSearch = urlParams.toString();
+        window.history.replaceState(
+          {},
+          "",
+          nextSearch ? `/?${nextSearch}` : "/"
+        );
+      }
+
+      const hasDemoBypass =
+        window.sessionStorage.getItem(DEMO_BYPASS_KEY) === "1";
+      if (hasDemoBypass) {
         setDemoBypass(true);
       }
 
@@ -216,6 +374,7 @@ export function YouDoYouStudio() {
               setOnboardingOpen(true);
             }
             cloudReadyRef.current = true;
+            consumePendingLinkedInImport();
           } else {
             // INTERACTIVE DEMO MODE: Keeps Maya Chen + 3 rich sample jobs for LinkedIn browsers
             const loadedMaster = loadMasterResume(DEMO_MASTER_RESUME);
@@ -234,6 +393,9 @@ export function YouDoYouStudio() {
             } catch {
               // keep demo cards
             }
+            if (hasDemoBypass) {
+              consumePendingLinkedInImport();
+            }
           }
         }
       } catch {
@@ -250,7 +412,7 @@ export function YouDoYouStudio() {
     return () => {
       active = false;
     };
-  }, [refreshQuota]);
+  }, [refreshQuota, consumePendingLinkedInImport]);
 
   useEffect(() => {
     if (!authLoaded) return;
@@ -363,10 +525,12 @@ export function YouDoYouStudio() {
     }
     window.localStorage.removeItem("youdoyou.masterResume.v1");
     window.localStorage.removeItem("youdoyou.workspaces.v1");
+    window.localStorage.removeItem("youdoyou.linkedinQueue.v1");
     window.localStorage.removeItem(BOARD_STORAGE_KEY);
     setMaster(createBlankMaster(user));
     setBoardCards([]);
     setWorkspaces([]);
+    setLinkedInQueue([]);
     setActiveId("");
     setOnboardingCompleted(false);
     setAccountModalOpen(false);
@@ -486,14 +650,14 @@ export function YouDoYouStudio() {
     });
   };
 
-  const handleEvaluateJob = async (job: JobPosting) => {
+  const handleEvaluateJob = async (job: JobPosting): Promise<string | null> => {
     if (master.experience.length === 0 && boardCards.length === 0) {
       showToast(
         "error",
         "Upload your resume or add notes to YouDoYouCanvas first so we can score honestly against your background."
       );
       setOnboardingOpen(true);
-      return;
+      return null;
     }
 
     setIsEvaluating(true);
@@ -577,14 +741,88 @@ export function YouDoYouStudio() {
         "ok",
         `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5.`
       );
+      return newWs.id;
     } catch (err) {
       showToast(
         "error",
         err instanceof Error ? err.message : "Could not evaluate posting."
       );
+      return null;
     } finally {
       setIsEvaluating(false);
     }
+  };
+
+  const pendingLinkedInCount = useMemo(
+    () => linkedInQueue.filter((j) => !j.evaluatedWorkspaceId).length,
+    [linkedInQueue]
+  );
+
+  const handleEvaluateSavedLinkedInJob = async (saved: SavedLinkedInJob) => {
+    const workspaceId = await handleEvaluateJob({
+      id: saved.id,
+      title: saved.title,
+      company: saved.company,
+      location: saved.location,
+      salaryRange: saved.salaryRange || "Not listed",
+      url: saved.url || undefined,
+      sourceAts: "linkedin",
+      rawText:
+        saved.rawText ||
+        `${saved.title} at ${saved.company}\nLocation: ${saved.location}\nURL: ${saved.url}`,
+      fetchedAt: saved.savedAt || new Date().toISOString(),
+      livenessStatus: "active",
+    });
+
+    if (workspaceId) {
+      const now = new Date().toISOString();
+      setLinkedInQueue((prev) => {
+        const next = prev.map((item) =>
+          item.id === saved.id
+            ? { ...item, importedAt: item.importedAt || now, evaluatedWorkspaceId: workspaceId }
+            : item
+        );
+        saveLinkedInQueue(next);
+        return next;
+      });
+      postToExtension("YOUDOYOU_WEB_MARK_IMPORTED", {
+        ids: [saved.id],
+        workspaceMap: { [saved.id]: workspaceId },
+      });
+      if (highlightedLinkedInId === saved.id) {
+        setHighlightedLinkedInId(null);
+      }
+    }
+  };
+
+  const handleRemoveSavedLinkedInJob = (id: string) => {
+    setLinkedInQueue((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      saveLinkedInQueue(next);
+      return next;
+    });
+    postToExtension("YOUDOYOU_WEB_REMOVE_JOB", { id });
+  };
+
+  const handleClearEvaluatedLinkedIn = () => {
+    setLinkedInQueue((prev) => {
+      const next = prev.filter((item) => !item.evaluatedWorkspaceId);
+      saveLinkedInQueue(next);
+      return next;
+    });
+    postToExtension("YOUDOYOU_WEB_CLEAR_IMPORTED");
+  };
+
+  const handleImportLinkedInJson = (incoming: SavedLinkedInJob[]): number => {
+    let addedCount = 0;
+    setLinkedInQueue((prev) => {
+      const existingKeys = new Set(prev.map(linkedInJobKey));
+      addedCount = incoming.filter((j) => !existingKeys.has(linkedInJobKey(j))).length;
+      const merged = mergeLinkedInQueues(prev, incoming);
+      saveLinkedInQueue(merged);
+      return merged;
+    });
+    return addedCount || incoming.length;
   };
 
   const handleBuildMaster = async (payload: {
@@ -711,6 +949,7 @@ export function YouDoYouStudio() {
         onExploreDemo={() => {
           window.sessionStorage.setItem(DEMO_BYPASS_KEY, "1");
           setDemoBypass(true);
+          consumePendingLinkedInImport();
         }}
         signingIn={signingIn}
         authError={authError}
@@ -769,14 +1008,53 @@ export function YouDoYouStudio() {
         open={jobSearchOpen}
         master={master}
         onClose={() => setJobSearchOpen(false)}
-        onEvaluateHit={handleEvaluateJob}
+        onEvaluateHit={async (job) => {
+          await handleEvaluateJob(job);
+        }}
+        onOpenLinkedInImport={() => {
+          postToExtension("YOUDOYOU_WEB_PING");
+          setLinkedInModalOpen(true);
+        }}
+        linkedInQueueCount={pendingLinkedInCount}
         isEvaluating={isEvaluating}
+      />
+
+      <LinkedInImportModal
+        open={linkedInModalOpen}
+        extensionConnected={extensionConnected}
+        extensionVersion={extensionVersion}
+        jobs={linkedInQueue}
+        highlightedJobId={highlightedLinkedInId}
+        isEvaluating={isEvaluating}
+        onClose={() => {
+          setLinkedInModalOpen(false);
+          setHighlightedLinkedInId(null);
+        }}
+        onSyncExtension={() => {
+          postToExtension("YOUDOYOU_WEB_PING");
+          showToast(
+            "ok",
+            extensionConnected
+              ? "Synced saved LinkedIn jobs from Chrome extension."
+              : "Checked for YouDoYou LinkedIn Clipper extension."
+          );
+        }}
+        onEvaluateSavedJob={handleEvaluateSavedLinkedInJob}
+        onRemoveSavedJob={handleRemoveSavedLinkedInJob}
+        onClearEvaluated={handleClearEvaluatedLinkedIn}
+        onImportJsonJobs={handleImportLinkedInJson}
       />
 
       <NewJobModal
         open={newJobOpen}
         onClose={() => setNewJobOpen(false)}
-        onEvaluateJob={handleEvaluateJob}
+        onEvaluateJob={async (job) => {
+          await handleEvaluateJob(job);
+        }}
+        onOpenLinkedInImport={() => {
+          postToExtension("YOUDOYOU_WEB_PING");
+          setLinkedInModalOpen(true);
+        }}
         isEvaluating={isEvaluating}
       />
 
@@ -880,6 +1158,28 @@ export function YouDoYouStudio() {
 
             <button
               type="button"
+              onClick={() => {
+                postToExtension("YOUDOYOU_WEB_PING");
+                setLinkedInModalOpen(true);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                pendingLinkedInCount > 0
+                  ? "border-teal-400/45 bg-teal-500/18 text-teal-200 hover:bg-teal-500/28"
+                  : "border-white/15 bg-white/6 text-slate-200 hover:bg-white/12"
+              }`}
+              title="LinkedIn Chrome Extension Clipper & Saved Jobs Queue"
+            >
+              <Puzzle className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">LinkedIn</span>
+              {pendingLinkedInCount > 0 && (
+                <span className="rounded-full bg-teal-400 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950">
+                  {pendingLinkedInCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setJobSearchOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(37,99,235,0.4)] hover:bg-blue-500"
             >
@@ -929,7 +1229,7 @@ export function YouDoYouStudio() {
                   Find or evaluate your first real job
                 </h2>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
-                  Zero fake demo jobs in your account. Search live Greenhouse, Ashby, and remote employer boards matched to your Master Resume—or paste any posting URL/JD directly.
+                  Zero fake demo jobs in your account. Search live Greenhouse, Ashby, and remote employer boards, clip jobs from LinkedIn with our Chrome extension, or paste any posting URL/JD directly.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                   <button
@@ -939,6 +1239,22 @@ export function YouDoYouStudio() {
                   >
                     <Search className="h-4 w-4" />
                     Search Live Open Jobs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      postToExtension("YOUDOYOU_WEB_PING");
+                      setLinkedInModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-[#1D4ED8] hover:bg-blue-100"
+                  >
+                    <Puzzle className="h-4 w-4" />
+                    LinkedIn Clipper
+                    {pendingLinkedInCount > 0 && (
+                      <span className="rounded-full bg-[#1D4ED8] px-1.5 py-0.5 text-[11px] font-bold text-white">
+                        {pendingLinkedInCount}
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -966,6 +1282,16 @@ export function YouDoYouStudio() {
                         className="text-[11px] font-semibold text-[#0F766E] hover:underline"
                       >
                         Search
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          postToExtension("YOUDOYOU_WEB_PING");
+                          setLinkedInModalOpen(true);
+                        }}
+                        className="text-[11px] font-semibold text-[#0A66C2] hover:underline"
+                      >
+                        LinkedIn{pendingLinkedInCount > 0 ? ` (${pendingLinkedInCount})` : ""}
                       </button>
                       <button
                         type="button"
