@@ -184,6 +184,7 @@ export function YouDoYouStudio() {
     ipRemaining: number;
     ipLimit: number;
     globalRemaining: number;
+    unlimited?: boolean;
   } | null>(null);
 
   const cloudReadyRef = useRef(false);
@@ -222,6 +223,7 @@ export function YouDoYouStudio() {
             ipRemaining: number;
             ipLimit: number;
             globalRemaining: number;
+            unlimited?: boolean;
           }
         );
       }

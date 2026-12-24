@@ -34,6 +34,7 @@ interface AccountPrivacyModalProps {
     ipRemaining: number;
     ipLimit: number;
     globalRemaining: number;
+    unlimited?: boolean;
   } | null;
   onChangeSettings: (next: StoredAiSettings) => void;
   onSignInGoogle: () => void;
@@ -365,11 +366,17 @@ export function AccountPrivacyModal({
                   </div>
                   <div className="mt-1 text-[11px] text-slate-600">
                     {quota?.hostedKeyAvailable
-                      ? `${quota.ipRemaining}/${quota.ipLimit} live runs left today (${
-                          quota.hostedProvider === "openrouter"
-                            ? "OpenRouter"
-                            : "Gemini"
-                        })`
+                      ? quota.unlimited
+                        ? `Unlimited runs active · Owner testing mode (${
+                            quota.hostedProvider === "openrouter"
+                              ? "OpenRouter"
+                              : "Gemini"
+                          })`
+                        : `${quota.ipRemaining}/${quota.ipLimit} live runs left today (${
+                            quota.hostedProvider === "openrouter"
+                              ? "OpenRouter"
+                              : "Gemini"
+                          })`
                       : "Server free tier paused — use BYOK"}
                   </div>
                 </button>

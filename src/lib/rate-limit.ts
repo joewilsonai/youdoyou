@@ -1,3 +1,4 @@
+import { createSupabaseServerClient } from "./supabase/server";
 import type { ByokProvider } from "./types";
 
 interface RateBucket {
@@ -16,6 +17,26 @@ export const DEFAULT_OPENROUTER_MODEL =
 
 export const DEFAULT_OPENROUTER_FAST_MODEL =
   process.env.OPENROUTER_FAST_MODEL?.trim() || "google/gemini-helium";
+
+export async function isUnlimitedQuotaUser(): Promise<boolean> {
+  const raw = process.env.UNLIMITED_QUOTA_EMAILS?.trim();
+  if (!raw) return false;
+  const allowlist = new Set(
+    raw
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  if (allowlist.size === 0) return false;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase.auth.getUser();
+    const email = data.user?.email?.trim().toLowerCase();
+    return Boolean(email && allowlist.has(email));
+  } catch {
+    return false;
+  }
+}
 
 export function resolveHostedAiConfig(): {
   provider: ByokProvider;
@@ -54,7 +75,10 @@ export function extractClientIp(headers: Headers): string {
   return headers.get("x-real-ip")?.trim() || "local-visitor";
 }
 
-export function getFreeQuotaStatus(ip: string): {
+export function getFreeQuotaStatus(
+  ip: string,
+  unlimited = false
+): {
   hostedKeyAvailable: boolean;
   hostedProvider: ByokProvider | null;
   ipLimit: number;
@@ -64,10 +88,26 @@ export function getFreeQuotaStatus(ip: string): {
   globalUsed: number;
   globalRemaining: number;
   allowed: boolean;
+  unlimited: boolean;
 } {
   const today = currentUtcDay();
   const hosted = resolveHostedAiConfig();
   const hostedKeyAvailable = Boolean(hosted);
+
+  if (unlimited) {
+    return {
+      hostedKeyAvailable,
+      hostedProvider: hosted?.provider || null,
+      ipLimit: 9999,
+      ipUsed: 0,
+      ipRemaining: 9999,
+      globalLimit: 9999,
+      globalUsed: 0,
+      globalRemaining: 9999,
+      allowed: hostedKeyAvailable,
+      unlimited: true,
+    };
+  }
 
   if (globalBucket.day !== today) {
     globalBucket = { day: today, count: 0 };
@@ -89,15 +129,19 @@ export function getFreeQuotaStatus(ip: string): {
     globalUsed: globalBucket.count,
     globalRemaining,
     allowed: hostedKeyAvailable && ipRemaining > 0 && globalRemaining > 0,
+    unlimited: false,
   };
 }
 
-export function consumeFreeQuota(ip: string): {
+export function consumeFreeQuota(
+  ip: string,
+  unlimited = false
+): {
   ok: boolean;
   reason?: string;
   status: ReturnType<typeof getFreeQuotaStatus>;
 } {
-  const status = getFreeQuotaStatus(ip);
+  const status = getFreeQuotaStatus(ip, unlimited);
   if (!status.hostedKeyAvailable) {
     return {
       ok: false,
@@ -105,6 +149,9 @@ export function consumeFreeQuota(ip: string): {
         "Hosted free quota is not enabled on this server. Add your own OpenRouter, Anthropic, OpenAI, or Gemini API key in Account → AI Settings (kept strictly in your browser).",
       status,
     };
+  }
+  if (unlimited) {
+    return { ok: true, status };
   }
   if (status.globalRemaining <= 0) {
     return {
@@ -128,6 +175,6 @@ export function consumeFreeQuota(ip: string): {
 
   return {
     ok: true,
-    status: getFreeQuotaStatus(ip),
+    status: getFreeQuotaStatus(ip, false),
   };
 }

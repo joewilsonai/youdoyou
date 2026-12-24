@@ -4,6 +4,7 @@ import {
   consumeFreeQuota,
   extractClientIp,
   getFreeQuotaStatus,
+  isUnlimitedQuotaUser,
   resolveHostedAiConfig,
 } from "@/lib/rate-limit";
 import type { ByokProvider, JobPosting, MasterResume } from "@/lib/types";
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
     }
 
     const ip = extractClientIp(request.headers);
+    const unlimited = await isUnlimitedQuotaUser();
     const byokKey = request.headers.get("x-byok-key")?.trim() || "";
     const useByok = body.mode === "byok" || Boolean(byokKey);
 
@@ -46,9 +48,9 @@ export async function POST(request: Request) {
       provider = body.provider || "openrouter";
       apiKey = byokKey;
     } else {
-      const preCheck = getFreeQuotaStatus(ip);
+      const preCheck = getFreeQuotaStatus(ip, unlimited);
       if (!preCheck.allowed) {
-        const check = consumeFreeQuota(ip);
+        const check = consumeFreeQuota(ip, unlimited);
         return NextResponse.json(
           { error: check.reason, quota: check.status },
           { status: 429 }
@@ -75,7 +77,9 @@ export async function POST(request: Request) {
       job: body.job,
     });
 
-    const quota = useByok ? getFreeQuotaStatus(ip) : consumeFreeQuota(ip).status;
+    const quota = useByok
+      ? getFreeQuotaStatus(ip, unlimited)
+      : consumeFreeQuota(ip, unlimited).status;
 
     return NextResponse.json({
       ...result,

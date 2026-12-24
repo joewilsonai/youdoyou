@@ -3,6 +3,7 @@ import {
   consumeFreeQuota,
   extractClientIp,
   getFreeQuotaStatus,
+  isUnlimitedQuotaUser,
 } from "@/lib/rate-limit";
 
 export const maxDuration = 30;
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
     };
 
     const ip = extractClientIp(request.headers);
+    const unlimited = await isUnlimitedQuotaUser();
     const byokKey = request.headers.get("x-byok-key")?.trim() || "";
     const useByok = body.mode === "byok" && Boolean(byokKey);
 
@@ -32,7 +34,7 @@ export async function POST(request: Request) {
     if (useByok) {
       apiKey = byokKey;
     } else {
-      const check = consumeFreeQuota(ip);
+      const check = consumeFreeQuota(ip, unlimited);
       if (!check.ok) {
         return NextResponse.json(
           { error: check.reason, quota: check.status },
@@ -217,7 +219,7 @@ ${
       expiresAt: tokenData.expires_at,
       model: "gemini-live-1",
       voice,
-      quota: getFreeQuotaStatus(ip),
+      quota: getFreeQuotaStatus(ip, unlimited),
     });
   } catch (err) {
     const message =

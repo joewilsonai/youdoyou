@@ -4,6 +4,7 @@ import {
   DEFAULT_OPENROUTER_FAST_MODEL,
   extractClientIp,
   getFreeQuotaStatus,
+  isUnlimitedQuotaUser,
   resolveHostedAiConfig,
 } from "@/lib/rate-limit";
 import type { ByokProvider } from "@/lib/types";
@@ -170,7 +171,8 @@ export async function POST(request: Request) {
     const byokKey = request.headers.get("x-byok-key")?.trim() || "";
     const hosted = resolveHostedAiConfig();
     const ip = extractClientIp(request.headers);
-    const quota = getFreeQuotaStatus(ip);
+    const unlimited = await isUnlimitedQuotaUser();
+    const quota = getFreeQuotaStatus(ip, unlimited);
 
     const canUseAi =
       Boolean(byokKey) || (Boolean(hosted) && quota.globalRemaining > 0);
