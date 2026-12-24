@@ -601,7 +601,7 @@ export function TailorDiffTab({
               </button>
             ) : (
               <div
-                className="inline-flex h-9 max-w-full items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs text-teal-800"
+                className="inline-flex h-9 max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs text-teal-800"
                 title={`Verified zero-fabrication resume — saves as ${resumeFilename}.pdf`}
               >
                 <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-teal-800">
@@ -612,7 +612,7 @@ export function TailorDiffTab({
                   className="h-3.5 w-px shrink-0 bg-teal-200"
                   aria-hidden="true"
                 />
-                <span className="inline-flex max-w-[200px] items-center rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-medium text-teal-800 ring-1 ring-teal-200/80 sm:max-w-[270px]">
+                <span className="inline-flex min-w-0 flex-1 max-w-[155px] items-center rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-medium text-teal-800 ring-1 ring-teal-200/80 sm:max-w-[270px]">
                   <span className="truncate">{resumeFilename}</span>
                   <span className="shrink-0">.pdf</span>
                 </span>
@@ -831,7 +831,7 @@ export function TailorDiffTab({
 
       {/* Split Pane: Left = Side-by-Side Diff Inspector | Right = Live ATS Preview / Live Editor */}
       <div className="grid gap-6 xl:grid-cols-12">
-        <div className="space-y-3.5 xl:col-span-5">
+        <div className="min-w-0 space-y-3.5 xl:col-span-5">
           <div className="flex items-baseline justify-between gap-2">
             <div>
               <h3 className="font-display text-base font-bold tracking-tight text-slate-900">
@@ -949,7 +949,7 @@ export function TailorDiffTab({
         </div>
 
         {/* Right: Crisp Live ATS Preview OR Direct Live Resume Editor */}
-        <div className="xl:col-span-7">
+        <div className="min-w-0 xl:col-span-7">
           <div className="overflow-hidden rounded-2xl border border-slate-300/90 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2.5 text-xs text-slate-600">
               <div className="flex flex-wrap items-center gap-2">

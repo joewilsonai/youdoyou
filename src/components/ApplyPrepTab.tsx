@@ -273,7 +273,7 @@ export function ApplyPrepTab({
       {/* 2-Column Action Studio: Left = Apply, Route & Send | Right = Interview Prep, Comms & Timeline */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
         {/* LEFT COLUMN: Apply, Route & Send */}
-        <div className="space-y-6 lg:col-span-6">
+        <div className="min-w-0 space-y-6 lg:col-span-6">
           {/* 1. Direct Apply & Manual Submit Gate ("You Press Submit") */}
           <section className="overflow-hidden rounded-2xl border border-slate-900/90 bg-white shadow-[0_16px_38px_-20px_rgba(15,23,42,0.34)]">
             {/* Architectural obsidian header strip */}
@@ -683,7 +683,7 @@ export function ApplyPrepTab({
         </div>
 
         {/* RIGHT COLUMN: Interview Prep, Comms Journal & Timeline */}
-        <div className="space-y-6 lg:col-span-6">
+        <div className="min-w-0 space-y-6 lg:col-span-6">
           {/* 1. Block F Interview Prep & Grounded STAR Bank */}
           <section className="studio-card rounded-2xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
