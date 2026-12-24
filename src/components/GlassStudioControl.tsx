@@ -137,15 +137,15 @@ export function GlassStudioControl() {
         aria-haspopup="dialog"
         aria-label="Glass appearance and ambient tint"
         title="Glass appearance: Ultra-Airy / Smoked Obsidian & Ambient Tint"
-        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--glass-border-strong)]"
+        className="inline-flex h-8 w-8 items-center justify-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--glass-border-strong)] sm:h-9 sm:w-auto sm:px-2.5"
       >
         {mode === "obsidian" ? (
-          <Moon className="h-3.5 w-3.5 text-cyan-300" />
+          <Moon className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
         ) : (
-          <Sun className="h-3.5 w-3.5 text-amber-500" />
+          <Sun className="h-3.5 w-3.5 shrink-0 text-amber-500" />
         )}
         <span
-          className="h-2.5 w-2.5 rounded-full ring-1 ring-black/15"
+          className="hidden h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15 sm:inline-block"
           style={{ backgroundColor: activePreset.hex }}
         />
       </button>

@@ -2516,14 +2516,14 @@ export function YouDoYouStudio() {
 
       {/* Floating macOS 27 Liquid Glass Window Toolbar (content glides softly beneath!) */}
       <header className="sticky top-2.5 z-30 mx-auto w-full max-w-[1440px] px-3 pt-2.5 sm:px-6">
-        <div className="ydy-glass-bar rounded-[22px] px-3 py-2 sm:px-4">
-          <div className="flex items-center justify-between gap-2 sm:gap-3">
+        <div className="ydy-glass-bar rounded-[22px] px-2.5 py-2 sm:px-4">
+          <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-3">
             {/* macOS Squircle App Identity */}
-            <div className="flex shrink-0 items-center gap-2.5">
-              <div className="ydy-app-icon flex h-8 w-8 items-center justify-center rounded-[10px] font-display text-[11.5px] font-extrabold tracking-tight text-white">
+            <div className="flex min-w-0 shrink-0 items-center gap-2">
+              <div className="ydy-app-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] font-display text-[11.5px] font-extrabold tracking-tight text-white">
                 YDY
               </div>
-              <span className="font-display text-[15.5px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
+              <span className="font-display text-[14.5px] font-bold tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[15.5px]">
                 YouDoYou
               </span>
             </div>
@@ -2584,12 +2584,12 @@ export function YouDoYouStudio() {
               </button>
             </nav>
 
-            {/* Right Utility Cluster */}
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Right Utility Cluster (tuned so all controls stay inside 390px with zero clipping) */}
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setVoiceModalOpen((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold sm:gap-2 sm:px-3.5 ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-semibold sm:h-9 sm:gap-2 sm:px-3.5 sm:text-xs ${
                   voiceModalOpen
                     ? "border-cyan-400/60 bg-cyan-500/20 text-[var(--ink-primary)] shadow-[0_0_20px_rgba(6,182,212,0.28)]"
                     : "border-[var(--glass-border)] bg-[var(--bg-well)] text-[var(--ink-primary)] hover:border-cyan-400/45"
@@ -2609,14 +2609,14 @@ export function YouDoYouStudio() {
                   postToExtension("YOUDOYOU_WEB_PING");
                   setNewJobOpen(true);
                 }}
-                className="ydy-tint-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold sm:px-4"
+                className="ydy-tint-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold sm:h-9 sm:gap-1.5 sm:px-4 sm:text-xs"
                 title="Paste a job URL/JD, search 17 live ATS boards, or open your LinkedIn Clipper queue"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden whitespace-nowrap sm:inline">
                   Add / Find Job
                 </span>
-                <span className="whitespace-nowrap sm:hidden">Add Job</span>
+                <span className="whitespace-nowrap sm:hidden">Add</span>
                 {pendingLinkedInCount > 0 && (
                   <span className="rounded-full bg-white/95 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950 tabular-nums">
                     {pendingLinkedInCount}
@@ -2632,7 +2632,7 @@ export function YouDoYouStudio() {
                   setAccountInitialTab("privacy");
                   setAccountModalOpen(true);
                 }}
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--glass-border-strong)]"
+                className="inline-flex h-8 w-8 items-center justify-center gap-2 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--glass-border-strong)] sm:h-9 sm:w-auto sm:px-2.5"
                 title="Account, Privacy, Wipe Data & Delete Account"
               >
                 {user?.avatarUrl ? (
