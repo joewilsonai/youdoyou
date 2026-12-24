@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -8,16 +8,27 @@ import {
   Ban,
   CheckCircle2,
   ExternalLink,
+  Globe,
+  Loader2,
+  Search,
   ShieldAlert,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
+import {
+  getDisplayDomain,
+  needsDirectApplyLookup,
+  type DirectApplySearchResult,
+} from "@/lib/direct-apply-utils";
 import type { ApplicationWorkspace } from "@/lib/types";
 
 interface ScorecardTabProps {
   workspace: ApplicationWorkspace;
   onGoTailor: () => void;
   onMarkSkipped: () => void;
+  onFindDirectLink?: (
+    ws: ApplicationWorkspace
+  ) => Promise<DirectApplySearchResult | null>;
 }
 
 function RadialScoreGauge({
@@ -90,10 +101,14 @@ export function ScorecardTab({
   workspace,
   onGoTailor,
   onMarkSkipped,
+  onFindDirectLink,
 }: ScorecardTabProps) {
   const { job, evaluation } = workspace;
+  const [findingDirect, setFindingDirect] = useState(false);
   const isSkip = evaluation.verdict === "skip" || evaluation.overallScore < 2.6;
   const isStrong = evaluation.verdict === "strong_apply";
+  const needsDirect = needsDirectApplyLookup(job.url);
+  const directDomain = getDisplayDomain(job.directApplyUrl);
 
   const stageBg = isSkip
     ? "bg-[radial-gradient(ellipse_at_top_left,rgba(190,18,60,0.34)_0%,#090D1D_56%,#050814_100%)] border-rose-500/35"
@@ -137,6 +152,41 @@ export function ScorecardTab({
                 <span>{job.location}</span>
                 <span className="text-slate-500">/</span>
                 <span className="text-slate-200">{job.salaryRange}</span>
+                {job.directApplyUrl ? (
+                  <a
+                    href={job.directApplyUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full border border-teal-400/45 bg-teal-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/30"
+                    title="Direct company application link found by YouDoYou"
+                  >
+                    <Globe className="h-3 w-3" />
+                    Apply Direct ({directDomain || "Company Site"})
+                    <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
+                ) : needsDirect && onFindDirectLink ? (
+                  <button
+                    type="button"
+                    disabled={findingDirect}
+                    onClick={async () => {
+                      setFindingDirect(true);
+                      try {
+                        await onFindDirectLink(workspace);
+                      } finally {
+                        setFindingDirect(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-60"
+                    title="Search the employer's website and ATS boards for a direct apply page"
+                  >
+                    {findingDirect ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Search className="h-3 w-3" />
+                    )}
+                    {findingDirect ? "Finding Direct Link..." : "Find Direct Apply Link"}
+                  </button>
+                ) : null}
                 {job.url && (
                   <a
                     href={job.url}
@@ -144,7 +194,7 @@ export function ScorecardTab({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200"
                   >
-                    Posting
+                    {needsDirect ? "Original Link" : "Posting"}
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 )}

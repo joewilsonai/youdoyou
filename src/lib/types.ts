@@ -72,6 +72,9 @@ export interface JobPosting {
   location: string;
   salaryRange: string;
   url?: string;
+  directApplyUrl?: string;
+  directApplySource?: string;
+  directApplyCheckedAt?: string;
   sourceAts: "greenhouse" | "lever" | "ashby" | "linkedin" | "direct" | "pasted";
   rawText: string;
   fetchedAt: string;

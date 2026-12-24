@@ -20,6 +20,7 @@ import {
   type BrainDumpCard,
 } from "@/lib/board-sync";
 import { masterResumeToMarkdown } from "@/lib/cv-renderer";
+import type { DirectApplySearchResult } from "@/lib/direct-apply-utils";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "@/lib/demo-data";
 import {
   clearLizMemory,
@@ -679,7 +680,10 @@ export function YouDoYouStudio() {
       const jdText = [
         `${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
         `Location: ${activeWorkspace.job.location} | Salary: ${activeWorkspace.job.salaryRange}`,
-        activeWorkspace.job.url ? `URL: ${activeWorkspace.job.url}` : "",
+        activeWorkspace.job.directApplyUrl
+          ? `Direct Apply URL: ${activeWorkspace.job.directApplyUrl}`
+          : "",
+        activeWorkspace.job.url ? `Original URL: ${activeWorkspace.job.url}` : "",
         "",
         activeWorkspace.job.rawText || "",
       ]
@@ -767,6 +771,82 @@ export function YouDoYouStudio() {
 
   const handleUpdateWorkspace = (next: ApplicationWorkspace) => {
     setWorkspaces((prev) => prev.map((w) => (w.id === next.id ? next : w)));
+  };
+
+  const handleFindDirectLink = async (
+    ws: ApplicationWorkspace
+  ): Promise<DirectApplySearchResult | null> => {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (aiSettings.mode === "byok" && aiSettings.apiKey.trim()) {
+        if (aiSettings.provider === "gemini") {
+          headers["x-gemini-key"] = aiSettings.apiKey.trim();
+        } else if (aiSettings.provider === "openrouter") {
+          headers["x-openrouter-key"] = aiSettings.apiKey.trim();
+        }
+      }
+
+      const res = await fetch("/api/find-direct-link", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: ws.job.title,
+          company: ws.job.company,
+          location: ws.job.location,
+          salaryRange: ws.job.salaryRange,
+          rawText: ws.job.rawText,
+          existingUrl: ws.job.url,
+        }),
+      });
+
+      const json = (await res.json()) as DirectApplySearchResult & {
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || "Could not search for direct apply link.");
+      }
+
+      if (json.bestMatch) {
+        const now = new Date().toISOString();
+        setWorkspaces((prev) =>
+          prev.map((item) =>
+            item.id === ws.id
+              ? {
+                  ...item,
+                  job: {
+                    ...item.job,
+                    directApplyUrl: json.bestMatch?.url,
+                    directApplySource: json.bestMatch?.domain,
+                    directApplyCheckedAt: now,
+                  },
+                  updatedAt: now,
+                }
+              : item
+          )
+        );
+        showToast(
+          "ok",
+          `Found direct apply link on ${json.bestMatch.domain} — ready to submit directly.`
+        );
+      } else {
+        showToast(
+          "ok",
+          `No indexed direct posting found for ${ws.job.company}—use the Google Search link in the Submit panel.`
+        );
+      }
+
+      return json;
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error
+          ? err.message
+          : "Could not search for direct apply link."
+      );
+      return null;
+    }
   };
 
   const handleDeleteWorkspace = (id: string) => {
@@ -1657,6 +1737,7 @@ export function YouDoYouStudio() {
                   <ScorecardTab
                     workspace={activeWorkspace}
                     onGoTailor={() => setJobStage("tailor")}
+                    onFindDirectLink={handleFindDirectLink}
                     onMarkSkipped={() => {
                       handleUpdateWorkspace({
                         ...activeWorkspace,
@@ -1683,10 +1764,12 @@ export function YouDoYouStudio() {
 
                 {jobStage === "apply" && (
                   <ApplyPrepTab
+                    key={activeWorkspace.id}
                     master={master}
                     workspace={activeWorkspace}
                     template={template}
                     onUpdateWorkspace={handleUpdateWorkspace}
+                    onFindDirectLink={handleFindDirectLink}
                     onGoTracker={() => setRoom("pipeline")}
                   />
                 )}
