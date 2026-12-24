@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import type { LinkedInCapturedContact, SavedLinkedInJob } from "@/lib/types";
 
-const LATEST_EXTENSION_VERSION = "2.0.0";
+const LATEST_EXTENSION_VERSION = "2.0.1";
 
 function isExtensionOutdated(
   version: string | null,
@@ -290,7 +290,7 @@ export function LinkedInImportModal({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/90 px-6 py-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href="/youdoyou-linkedin-clipper.zip?v=2.0.0"
+              href="/youdoyou-linkedin-clipper.zip?v=2.0.1"
               download="youdoyou-chrome-sidekick-v2.0.zip"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 font-semibold text-white hover:bg-blue-700"
             >

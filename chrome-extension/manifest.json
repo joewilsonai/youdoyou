@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouDoYou — LinkedIn Clipper & ATS Apply Sidekick",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Clip LinkedIn jobs with inside-contact capture, autofill ATS applications without auto-submitting, and send opt-in LinkedIn DMs to YouDoYou Inbox Agent.",
   "permissions": ["storage", "tabs", "scripting", "activeTab"],
   "host_permissions": [

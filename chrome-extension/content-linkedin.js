@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.0.0";
+  const VERSION = "2.0.1";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -499,13 +499,19 @@
     };
   }
 
-  function findSectionContainersByHeading(root, headingRegex, maxTextLen = 4500) {
+  function findSectionContainersByHeading(
+    root,
+    headingRegex,
+    maxTextLen = 4500,
+    options = {}
+  ) {
+    const requireProfileLinks = options.requireProfileLinks !== false;
     const containers = [];
     const seen = new Set();
     const nodes = root.querySelectorAll("h1, h2, h3, h4, p, span, strong, div");
     let scanned = 0;
     for (const el of nodes) {
-      if (scanned > 900) break;
+      if (scanned > 950) break;
       scanned += 1;
       if (el.children.length > 2) continue;
       if (isNavOrWidgetElement(el)) continue;
@@ -513,9 +519,12 @@
       if (!txt || txt.length > 120 || !headingRegex.test(txt)) continue;
 
       let cur = el.parentElement;
-      for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
+      for (let depth = 0; depth < 6 && cur && cur !== document.body; depth++) {
         const len = (cur.innerText || "").length;
-        if (len >= 30 && len <= maxTextLen && cur.querySelector('a[href*="/in/"]')) {
+        const meetsContentCheck = requireProfileLinks
+          ? Boolean(cur.querySelector('a[href*="/in/"]'))
+          : len > txt.length + 10;
+        if (len >= 24 && len <= maxTextLen && meetsContentCheck) {
           if (!seen.has(cur)) {
             seen.add(cur);
             containers.push(cur);
@@ -528,6 +537,215 @@
     return containers;
   }
 
+  function isElementVisible(el) {
+    if (!el || !(el instanceof Element)) return false;
+    try {
+      const style = window.getComputedStyle(el);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        style.opacity === "0"
+      ) {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  function findShowAllNetworkButton(detailRoot) {
+    const searchRoot = detailRoot || document.querySelector("main") || document.body;
+    if (!searchRoot) return null;
+
+    const collapsedContainers = findSectionContainersByHeading(
+      searchRoot,
+      /^(people you can reach out to|connections?\s+who\s+work\s+here|in your network|meet the hiring team)$/i,
+      1800,
+      { requireProfileLinks: false }
+    );
+
+    for (const container of collapsedContainers) {
+      const candidates = container.querySelectorAll("button, a");
+      for (const el of candidates) {
+        if (isNavOrWidgetElement(el) || !isElementVisible(el)) continue;
+        const txt = cleanText(el.innerText || el.textContent || "");
+        if (/^(show all|see all|view all)$/i.test(txt)) {
+          return el;
+        }
+      }
+    }
+
+    // Fallback: look for a "Show all" button whose immediate card mentions "in your network" or "reach out"
+    const allButtons = searchRoot.querySelectorAll("button, a");
+    for (const el of allButtons) {
+      if (isNavOrWidgetElement(el) || !isElementVisible(el)) continue;
+      const txt = cleanText(el.innerText || el.textContent || "");
+      if (!/^(show all|see all|view all)$/i.test(txt)) continue;
+      const card = el.closest("section, article, li, div")?.parentElement || el.parentElement;
+      const cardTxt = cleanText(card?.innerText || "");
+      if (
+        cardTxt.length <= 600 &&
+        /(in your network|people you can reach out to|connections?\s+work|alumni\s+work)/i.test(
+          cardTxt
+        )
+      ) {
+        return el;
+      }
+    }
+
+    return null;
+  }
+
+  function cleanAvatarAltName(alt) {
+    const raw = cleanText(alt || "")
+      .replace(/^(profile\s+photo\s+of|photo\s+of|picture\s+of|avatar\s+of|view\s+|image\s+of)\s+/i, "")
+      .replace(/\s*(’s|'s)?\s*(profile\s+photo|photo|avatar|headshot|graphic|picture).*$/i, "")
+      .trim();
+    if (!raw || raw.length < 2 || raw.length > 70) return "";
+    if (
+      /^(profile|photo|avatar|member|user|logo|company|linkedin|icon|image|graphic|people|connections?|alumni|network|others?)$/i.test(
+        raw
+      )
+    ) {
+      return "";
+    }
+    return cleanPersonName(raw);
+  }
+
+  function extractLeadNamesFromNetworkLine(line) {
+    const match =
+      line.match(
+        /^(.+?)\s+and\s+(?:(\d[\d,]*)\s+)?others?\s+in\s+your\s+network/i
+      ) ||
+      line.match(/^(.+?)\s+(?:is|are)\s+in\s+your\s+network/i) ||
+      line.match(/^(.+?)\s+and\s+(?:(\d[\d,]*)\s+)?others?\s+work(?:s)?\s+here/i);
+    if (!match) return { names: [], othersCount: 0, matched: false };
+
+    const rawLead = cleanText(match[1] || "");
+    const explicitOthers = match[2]
+      ? parseInt(match[2].replace(/,/g, ""), 10)
+      : 0;
+    const rawParts = rawLead
+      .split(/\s*,\s*|\s+and\s+/i)
+      .map((s) => cleanText(s))
+      .filter(Boolean);
+
+    const names = [];
+    for (const part of rawParts) {
+      if (
+        part.length < 2 ||
+        part.length > 50 ||
+        /\d/.test(part) ||
+        /^(people|someone|others?|connections?|alumni|members?|friends?|colleagues?|you|your|show|see|view|meet|hiring)$/i.test(
+          part
+        )
+      ) {
+        continue;
+      }
+      // Accept clean first names ("Scott") or full names ("Scott Miller")
+      if (/^[A-Z][a-zA-Z'’-]+(?:\s+[A-Z][a-zA-Z.'’-]+){0,3}$/.test(part)) {
+        names.push(part);
+      }
+    }
+
+    return {
+      names,
+      othersCount: Number.isFinite(explicitOthers) ? explicitOthers : 0,
+      matched: true,
+    };
+  }
+
+  function extractContactsFromOpenNetworkModal(company) {
+    const dialogs = document.querySelectorAll(
+      '[role="dialog"], .artdeco-modal, [data-test-modal], [aria-modal="true"]'
+    );
+    if (!dialogs || dialogs.length === 0) return [];
+
+    const safeCompany =
+      company && !/^(linkedin employer|company)$/i.test(company.trim())
+        ? company.trim()
+        : "";
+    const results = [];
+    const seen = new Set();
+
+    for (const dialog of dialogs) {
+      if (isNavOrWidgetElement(dialog) || !isElementVisible(dialog)) continue;
+      const dialogText = cleanText(dialog.innerText || dialog.textContent || "");
+      if (!dialogText) continue;
+
+      const links = Array.from(dialog.querySelectorAll('a[href*="/in/"]')).filter(
+        (a) => !isNavOrWidgetElement(a)
+      );
+      if (links.length === 0) continue;
+
+      const looksLikePeopleModal =
+        /(people you can reach out to|in your network|connections|alumni|hiring team|who work|reach out|referral|people at|job poster)/i.test(
+          dialogText.slice(0, 600)
+        ) || (isJobsPage() && links.length >= 2);
+      if (!looksLikePeopleModal) continue;
+
+      const linksByUrl = new Map();
+      for (const link of links) {
+        const url = canonicalizeProfileUrl(link.getAttribute("href") || "");
+        if (!url) continue;
+        const prev = linksByUrl.get(url);
+        const curText = visibleTextOf(link);
+        const prevText = prev ? visibleTextOf(prev) : "";
+        if (!prev || curText.length > prevText.length) {
+          linksByUrl.set(url, link);
+        }
+      }
+
+      for (const link of linksByUrl.values()) {
+        if (results.length >= 25) break;
+        const card =
+          link.closest("li, article, [class*='entity-result'], [class*='card']") ||
+          link.parentElement?.parentElement ||
+          dialog;
+        const profile = extractProfileCardData(card, link, "in your network");
+        if (!profile) continue;
+
+        const key = profile.linkedinUrl
+          ? `url:${profile.linkedinUrl.toLowerCase().replace(/\/+$/, "")}`
+          : `name:${profile.name.toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        let relationship = safeCompany
+          ? `In your network at ${safeCompany}`
+          : "In your network";
+        if (/job poster/i.test(profile.cardText)) {
+          relationship = "Hiring team · Job poster";
+        } else if (/hiring team/i.test(profile.cardText)) {
+          relationship = "Hiring team";
+        } else if (profile.degree === "1st") {
+          relationship = safeCompany
+            ? `1st-degree connection at ${safeCompany}`
+            : "1st-degree connection";
+        } else if (/alumni/i.test(profile.cardText)) {
+          relationship = safeCompany
+            ? `Alumni at ${safeCompany}`
+            : "Alumni connection";
+        }
+
+        results.push({
+          name: profile.name,
+          role: profile.role,
+          relationship,
+          linkedinUrl: profile.linkedinUrl,
+          isRecruiter:
+            profile.isRecruiter ||
+            RECRUITER_RE.test(`${profile.role} ${relationship}`),
+          degree: profile.degree,
+        });
+      }
+    }
+
+    return results;
+  }
+
   function extractInsideConnectionsAndHiringTeam(detailRoot, company) {
     const searchRoot = detailRoot || document.querySelector("main") || document.body;
     if (!searchRoot) {
@@ -536,6 +754,7 @@
         connectionsCount: undefined,
         alumniCount: undefined,
         connectionsSummary: "",
+        hasShowAllButton: false,
       };
     }
 
@@ -543,7 +762,7 @@
     const seenKeys = new Set();
 
     const addContact = (entry) => {
-      if (!entry || !entry.name || contacts.length >= 10) return;
+      if (!entry || !entry.name || contacts.length >= 25) return;
       const key = entry.linkedinUrl
         ? `url:${entry.linkedinUrl.toLowerCase().replace(/\/+$/, "")}`
         : `name:${entry.name.toLowerCase()}`;
@@ -558,6 +777,17 @@
         degree: entry.degree || "",
       });
     };
+
+    const safeCompany =
+      company && !/^(linkedin employer|company)$/i.test(company.trim())
+        ? company.trim()
+        : "";
+
+    // 0. If user already opened LinkedIn's "Show all" people modal, grab those rich full profiles first
+    const modalContacts = extractContactsFromOpenNetworkModal(safeCompany);
+    for (const mc of modalContacts) {
+      addContact(mc);
+    }
 
     // 1. Hiring Team / Job Poster containers
     const hirerContainers = [];
@@ -636,7 +866,7 @@
       }
     }
 
-    // 2. Network & Connection signal counts across detailRoot
+    // 2. Network & Connection signal counts across detailRoot (classic + 2026 "Scott and others in your network")
     const rawDetailText = String(searchRoot.innerText || searchRoot.textContent || "");
     const uniqueLines = Array.from(
       new Set(
@@ -651,6 +881,8 @@
     let companyAlumniCount = 0;
     let schoolAlumniCount = 0;
     let genericAlumniCount = 0;
+    let collapsedNetworkLine = "";
+    const collapsedLeadNames = [];
 
     for (const line of uniqueLines) {
       const connMatch =
@@ -658,10 +890,31 @@
           /(\d[\d,]*)\s+(?:1st-degree\s+)?connections?\s+work(?:s)?\s+here/i
         ) ||
         line.match(/(\d[\d,]*)\s+people\s+you\s+know\s+work(?:s)?\s+here/i) ||
-        line.match(/(\d[\d,]*)\s+connections?\s+at\s+/i);
+        line.match(/(\d[\d,]*)\s+connections?\s+(?:at\s+|in\s+your\s+network)/i) ||
+        line.match(/(\d[\d,]*)\s+people\s+(?:in\s+your\s+network|you\s+can\s+reach\s+out\s+to)/i);
       if (connMatch) {
         const n = parseInt(connMatch[1].replace(/,/g, ""), 10);
         if (Number.isFinite(n) && n > connectionsCount) connectionsCount = n;
+      }
+
+      if (
+        !collapsedNetworkLine &&
+        /(in\s+your\s+network|and\s+(?:\d+\s+)?others?\s+work(?:s)?\s+here)/i.test(line)
+      ) {
+        const parsed = extractLeadNamesFromNetworkLine(line);
+        if (parsed.matched) {
+          collapsedNetworkLine = line;
+          for (const nm of parsed.names) {
+            if (!collapsedLeadNames.includes(nm)) collapsedLeadNames.push(nm);
+          }
+          const inferred =
+            parsed.othersCount > 0
+              ? Math.max(1, parsed.names.length) + parsed.othersCount
+              : /and\s+others?/i.test(line)
+              ? Math.max(2, parsed.names.length + 1)
+              : Math.max(1, parsed.names.length);
+          if (inferred > connectionsCount) connectionsCount = inferred;
+        }
       }
 
       const compAlum = line.match(
@@ -715,16 +968,12 @@
     findSectionContainersByHeading(
       searchRoot,
       /people you can reach out to|connections?\s+who\s+work\s+here|connections?\s+work(?:s)?\s+here|company\s+alumni|school\s+alumni|ask for a referral|inside your network/i,
-      5000
+      5000,
+      { requireProfileLinks: false }
     ).forEach(pushNetwork);
 
-    const safeCompany =
-      company && !/^(linkedin employer|company)$/i.test(company.trim())
-        ? company.trim()
-        : "";
-
     for (const container of networkContainers) {
-      if (contacts.length >= 10) break;
+      if (contacts.length >= 25) break;
       const links = Array.from(container.querySelectorAll('a[href*="/in/"]')).filter(
         (a) =>
           !isNavOrWidgetElement(a) &&
@@ -743,7 +992,7 @@
       }
 
       for (const link of linksByUrl.values()) {
-        if (contacts.length >= 10) break;
+        if (contacts.length >= 25) break;
         const card =
           link.closest("li, article, [class*='entity-result'], [class*='card']") ||
           link.parentElement?.parentElement ||
@@ -770,13 +1019,78 @@
       }
     }
 
+    // 4. Collapsed "People you can reach out to" avatar count & alt-name extraction when LinkedIn hides /in/ links behind "Show all"
+    const reachOutCollapsed = findSectionContainersByHeading(
+      searchRoot,
+      /^(people you can reach out to|connections?\s+who\s+work\s+here)$/i,
+      1800,
+      { requireProfileLinks: false }
+    );
+    for (const container of reachOutCollapsed) {
+      const imgs = Array.from(container.querySelectorAll("img")).filter(
+        (img) => !isNavOrWidgetElement(img)
+      );
+      if (imgs.length > connectionsCount) {
+        connectionsCount = imgs.length;
+      }
+      if (contacts.length === 0) {
+        for (const img of imgs) {
+          const altName = cleanAvatarAltName(img.getAttribute("alt") || "");
+          if (altName) {
+            addContact({
+              name: altName,
+              role: safeCompany
+                ? `In your network at ${safeCompany}`
+                : "In your network",
+              relationship: safeCompany
+                ? `Inside connection at ${safeCompany}`
+                : "Inside connection",
+              linkedinUrl: "",
+              isRecruiter: false,
+              degree: "",
+            });
+          }
+        }
+      }
+    }
+
+    // If LinkedIn collapsed connections into "Scott and others in your network" with no full avatar/link names yet,
+    // still save the named lead so YouDoYou marks the job Warm Contact immediately (replaced cleanly once Show all is clicked).
+    if (contacts.length === 0 && collapsedLeadNames.length > 0) {
+      for (const leadName of collapsedLeadNames.slice(0, 3)) {
+        addContact({
+          name: leadName,
+          role: "Click 'Show all' on LinkedIn to pull full title & profile",
+          relationship: safeCompany
+            ? `In your network at ${safeCompany}`
+            : "In your network",
+          linkedinUrl: "",
+          isRecruiter: false,
+          degree: "",
+        });
+      }
+    }
+
+    if (modalContacts.length > connectionsCount) {
+      connectionsCount = modalContacts.length;
+    }
+
+    const hasShowAllButton = Boolean(findShowAllNetworkButton(searchRoot));
+
     const summaryParts = [];
-    if (contacts.length > 0) {
+    const richContactsCount = contacts.filter((c) => Boolean(c.linkedinUrl)).length;
+    if (richContactsCount > 0) {
+      summaryParts.push(
+        `${richContactsCount} inside contact${richContactsCount === 1 ? "" : "s"}`
+      );
+    } else if (collapsedNetworkLine) {
+      summaryParts.push(collapsedNetworkLine);
+    } else if (contacts.length > 0) {
       summaryParts.push(
         `${contacts.length} inside contact${contacts.length === 1 ? "" : "s"}`
       );
     }
-    if (connectionsCount > 0) {
+    if (connectionsCount > 0 && !collapsedNetworkLine) {
       summaryParts.push(
         `${connectionsCount} connection${connectionsCount === 1 ? "" : "s"} work here`
       );
@@ -791,17 +1105,32 @@
       connectionsCount: connectionsCount > 0 ? connectionsCount : undefined,
       alumniCount: alumniCount > 0 ? alumniCount : undefined,
       connectionsSummary,
+      hasShowAllButton,
     };
   }
 
   function expandSeeMoreIfNeeded(detailRoot) {
     const btns = detailRoot.querySelectorAll(
-      'button.jobs-description__footer-button, button[aria-label*="See more" i], button[aria-label*="Show more" i], button.show-more-less-html__button--more, button'
+      'button.jobs-description__footer-button, button[aria-label*="See more" i], button[aria-label*="Show more" i], button[aria-label*="more" i], button.show-more-less-html__button--more, button'
     );
     let clicked = false;
     btns.forEach((btn) => {
+      if (isNavOrWidgetElement(btn)) return;
       const txt = cleanText(btn.innerText || btn.textContent || "");
-      if (/^(see more|show more|\u2026\s*more|\.\.\.\s*more)$/i.test(txt)) {
+      const aria = cleanText(btn.getAttribute("aria-label") || "");
+      const isStandardMore = /^(see more|show more|\u2026\s*more|\.\.\.\s*more)$/i.test(
+        txt
+      );
+      // LinkedIn's 2026 UI renders a plain "more" button right at the end of "About the job"
+      const isInlineDescriptionMore =
+        /^more$/i.test(txt) &&
+        !/more\s+(options|actions|jobs|results|filters)/i.test(aria) &&
+        Boolean(
+          btn.closest(
+            '[class*="description"], [class*="about"], [class*="show-more"], article, section, p'
+          )
+        );
+      if (isStandardMore || isInlineDescriptionMore) {
         try {
           btn.click();
           clicked = true;
@@ -943,6 +1272,9 @@
     }
     if (network.connectionsSummary) {
       jobObj.connectionsSummary = network.connectionsSummary;
+    }
+    if (network.hasShowAllButton) {
+      jobObj.hasShowAllButton = true;
     }
 
     return jobObj;
@@ -1370,40 +1702,77 @@
   function buildNetworkPillHtml(job) {
     if (!job) return "";
     const contacts = Array.isArray(job.contacts) ? job.contacts : [];
+    const richContacts = contacts.filter((c) => Boolean(c.linkedinUrl));
     const connCount = Number(job.connectionsCount || 0);
     const alumCount = Number(job.alumniCount || 0);
-    if (contacts.length === 0 && connCount <= 0 && alumCount <= 0) return "";
+    const summary = String(job.connectionsSummary || "").trim();
+    if (
+      contacts.length === 0 &&
+      connCount <= 0 &&
+      alumCount <= 0 &&
+      !summary &&
+      !job.hasShowAllButton
+    ) {
+      return "";
+    }
 
     const statParts = [];
-    if (contacts.length > 0) {
+    if (richContacts.length > 0) {
+      statParts.push(
+        `${richContacts.length} contact${richContacts.length === 1 ? "" : "s"}`
+      );
+    } else if (summary) {
+      statParts.push(summary);
+    } else if (contacts.length > 0) {
       statParts.push(
         `${contacts.length} contact${contacts.length === 1 ? "" : "s"}`
       );
     }
-    if (connCount > 0) {
+    if (connCount > 0 && richContacts.length > 0 && connCount > richContacts.length) {
+      statParts.push(`${connCount} here`);
+    } else if (connCount > 0 && !summary && richContacts.length === 0) {
       statParts.push(
         `${connCount} connection${connCount === 1 ? "" : "s"} here`
       );
-    } else if (alumCount > 0) {
+    } else if (alumCount > 0 && !/alumni/i.test(summary)) {
       statParts.push(`${alumCount} alumni`);
     }
 
-    const previewNames = contacts
-      .slice(0, 2)
-      .map((c) => c.name)
-      .filter(Boolean)
-      .join(", ");
+    const previewSource = richContacts.length > 0 ? richContacts : contacts;
+    const previewNames =
+      richContacts.length > 0 || !summary
+        ? previewSource
+            .slice(0, 2)
+            .map((c) => c.name)
+            .filter(Boolean)
+            .join(", ")
+        : "";
+
+    const showPullNamesBtn = Boolean(
+      job.hasShowAllButton && richContacts.length === 0
+    );
 
     return `
       <div class="network-pill" title="${escapeHtml(
-        job.connectionsSummary || statParts.join(" · ")
+        summary || statParts.join(" · ")
       )}">
-        <span class="network-stat">\uD83D\uDC65 ${escapeHtml(statParts.join(" · "))}</span>
+        <div class="network-top">
+          <span class="network-stat">\uD83D\uDC65 ${escapeHtml(
+            statParts.join(" · ") || "Connections in your network"
+          )}</span>
+          ${
+            showPullNamesBtn
+              ? `<button class="pull-btn" id="ydy-pull-names" type="button" title="Opens LinkedIn's Show all list and saves full names & profile links">Pull names</button>`
+              : ""
+          }
+        </div>
         ${
           previewNames
             ? `<span class="network-names">${escapeHtml(previewNames)}${
-                contacts.length > 2 ? ` +${contacts.length - 2}` : ""
+                previewSource.length > 2 ? ` +${previewSource.length - 2}` : ""
               }</span>`
+            : showPullNamesBtn
+            ? `<span class="network-names">Click Pull names (or Show all) to capture full profiles</span>`
             : ""
         }
       </div>
@@ -1556,7 +1925,7 @@
           margin-top: 8px;
           display: flex;
           flex-direction: column;
-          gap: 2px;
+          gap: 3px;
           border-radius: 12px;
           padding: 7px 9px;
           background: rgba(15, 118, 110, 0.22);
@@ -1566,7 +1935,34 @@
           font-size: 10.5px;
           line-height: 1.3;
         }
-        .network-stat { font-weight: 700; }
+        .network-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+        }
+        .network-stat {
+          font-weight: 700;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .pull-btn {
+          flex-shrink: 0;
+          border: 1px solid rgba(94, 234, 212, 0.55);
+          background: rgba(15, 118, 110, 0.45);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+          color: #f0fdfa;
+          border-radius: 999px;
+          padding: 2px 8px;
+          font-size: 9.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .pull-btn:hover {
+          background: rgba(20, 184, 166, 0.65);
+        }
         .network-names {
           color: #ccfbf1;
           font-size: 10px;
@@ -1908,14 +2304,60 @@
       }
     });
 
+    shadowRoot.getElementById("ydy-pull-names")?.addEventListener("click", async () => {
+      const aboutHeading = findAboutTheJobHeading();
+      const detailRoot = findDetailPaneRoot(aboutHeading);
+      const showAllBtn = findShowAllNetworkButton(detailRoot);
+      if (!showAllBtn) {
+        flashMessage("Scroll to 'People you can reach out to' and click Show all.", "err");
+        return;
+      }
+
+      flashMessage("Opening LinkedIn network list...");
+      try {
+        showAllBtn.click();
+      } catch {
+        flashMessage("Click LinkedIn's 'Show all' button directly to capture names.", "err");
+        return;
+      }
+
+      const companyForModal = currentJob?.company || "";
+      let captured = [];
+      for (let attempt = 0; attempt < 12; attempt++) {
+        await new Promise((r) => setTimeout(r, 200));
+        captured = extractContactsFromOpenNetworkModal(companyForModal);
+        if (captured.length > 0) break;
+      }
+
+      const enriched = extractLinkedInJob(false, true);
+      if (enriched && enriched.contacts && enriched.contacts.length > 0) {
+        currentJob = enriched;
+        lastJobKey = "";
+        const res = await safeSendMessage({ type: "SAVE_JOB", job: enriched });
+        if (res?.ok) {
+          savedJobsCache = res.jobs || savedJobsCache;
+        }
+        const richCount = enriched.contacts.filter((c) => Boolean(c.linkedinUrl)).length;
+        const count = richCount || enriched.contacts.length;
+        flashMessage(
+          `Saved ${count} inside contact${count === 1 ? "" : "s"} at ${enriched.company}!`
+        );
+      } else {
+        flashMessage(
+          "Opened list — scroll it once and we'll auto-capture visible contacts."
+        );
+      }
+    });
+
     shadowRoot.getElementById("ydy-save")?.addEventListener("click", async () => {
       const fresh = extractLinkedInJob(true, true) || currentJob;
       if (!fresh) {
         flashMessage("Select a LinkedIn job first.", "err");
         return;
       }
-      await new Promise((r) => setTimeout(r, 160));
+      await new Promise((r) => setTimeout(r, 200));
       const finalJob = extractLinkedInJob(false, true) || fresh;
+      currentJob = finalJob;
       const res = await safeSendMessage({ type: "SAVE_JOB", job: finalJob });
       if (res?.ok) {
         savedJobsCache = res.jobs || savedJobsCache;
@@ -1935,8 +2377,9 @@
         flashMessage("Select a LinkedIn job first.", "err");
         return;
       }
-      await new Promise((r) => setTimeout(r, 160));
+      await new Promise((r) => setTimeout(r, 200));
       const finalJob = extractLinkedInJob(false, true) || fresh;
+      currentJob = finalJob;
       const res = await safeSendMessage({ type: "SAVE_AND_OPEN", job: finalJob });
       if (res?.ok) {
         savedJobsCache = res.jobs || savedJobsCache;
@@ -1946,6 +2389,8 @@
       }
     });
   }
+
+  let lastAutoEnrichedKey = "";
 
   function scanPage() {
     if (!isSupportedLinkedInPage()) {
@@ -2003,12 +2448,17 @@
     }
 
     const extracted = extractLinkedInJob(false, false);
+    const richCount = extracted?.contacts
+      ? extracted.contacts.filter((c) => Boolean(c.linkedinUrl)).length
+      : 0;
     const nextKey = extracted
       ? `${extracted.linkedinJobId}::${extracted.title}::${extracted.company}::${
           extracted.rawText.length > 100 ? "full" : "short"
-        }::c${extracted.contacts?.length || 0}::n${
+        }::c${extracted.contacts?.length || 0}::r${richCount}::n${
           extracted.connectionsCount || 0
-        }::a${extracted.alumniCount || 0}`
+        }::a${extracted.alumniCount || 0}::s${
+          extracted.connectionsSummary || ""
+        }::sa${extracted.hasShowAllButton ? 1 : 0}`
       : "none";
 
     if (nextKey !== lastJobKey || !shadowRoot) {
@@ -2016,6 +2466,46 @@
       currentInboxCapture = null;
       lastJobKey = nextKey;
       renderWidget();
+
+      // If this job is already saved and we just captured richer contacts (e.g. user clicked LinkedIn's "Show all"),
+      // automatically merge them into the saved job and push live to YouDoYou!
+      if (extracted && isJobSaved(extracted)) {
+        const savedMatch = savedJobsCache.find(
+          (j) =>
+            (extracted.linkedinJobId &&
+              j.linkedinJobId === extracted.linkedinJobId) ||
+            (j.company.toLowerCase() === extracted.company.toLowerCase() &&
+              j.title.toLowerCase() === extracted.title.toLowerCase())
+        );
+        const savedRichCount = Array.isArray(savedMatch?.contacts)
+          ? savedMatch.contacts.filter((c) => Boolean(c.linkedinUrl)).length
+          : 0;
+        const savedSummary = String(savedMatch?.connectionsSummary || "");
+        const hasNewNetworkData =
+          richCount > savedRichCount ||
+          (!savedSummary && Boolean(extracted.connectionsSummary));
+        const enrichKey = `${extracted.linkedinJobId || extracted.id}::r${richCount}::s${
+          extracted.connectionsSummary || ""
+        }`;
+
+        if (hasNewNetworkData && enrichKey !== lastAutoEnrichedKey) {
+          lastAutoEnrichedKey = enrichKey;
+          void safeSendMessage({ type: "SAVE_JOB", job: extracted }).then(
+            (res) => {
+              if (res?.ok) {
+                savedJobsCache = res.jobs || savedJobsCache;
+                if (richCount > savedRichCount) {
+                  flashMessage(
+                    `Added ${richCount} inside contact${
+                      richCount === 1 ? "" : "s"
+                    } to ${extracted.company}!`
+                  );
+                }
+              }
+            }
+          );
+        }
+      }
     }
   }
 

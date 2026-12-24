@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.0.0";
+  const VERSION = "2.0.1";
   if (window.__YOUDOYOU_ATS_SIDEKICK_VERSION__ === VERSION) return;
 
   function isDisallowedHost() {

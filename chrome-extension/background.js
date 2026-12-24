@@ -8,7 +8,7 @@ const STORAGE_PENDING_OPEN_INBOX_KEY = "ydy_pending_open_inbox";
 const DEFAULT_APP_URL = "https://youdoyou.joewilson.ai";
 const MAX_SAVED_JOBS = 100;
 const MAX_INBOX_CAPTURES = 50;
-const MAX_JOB_CONTACTS = 10;
+const MAX_JOB_CONTACTS = 25;
 
 const YOUDOYOU_URL_PATTERNS = [
   "https://youdoyou.joewilson.ai/*",
@@ -150,7 +150,24 @@ function mergeContacts(prevList, nextList) {
       byKey.set(key, item);
     }
   }
-  return Array.from(byKey.values()).slice(0, MAX_JOB_CONTACTS);
+
+  const merged = Array.from(byKey.values());
+  // Drop first-name-only placeholders (no URL) when a fuller named contact with the same first name exists
+  const fullFirstNames = new Set(
+    merged
+      .filter((c) => c.linkedinUrl || /\s+/.test(c.name))
+      .map((c) => c.name.trim().split(/\s+/)[0].toLowerCase())
+      .filter(Boolean)
+  );
+  const filtered = merged.filter((c) => {
+    const isFirstNameOnly = !c.linkedinUrl && !/\s+/.test(c.name.trim());
+    if (isFirstNameOnly && fullFirstNames.has(c.name.trim().toLowerCase())) {
+      return false;
+    }
+    return true;
+  });
+
+  return filtered.slice(0, MAX_JOB_CONTACTS);
 }
 
 function mergeOptionalCount(prevVal, nextVal) {

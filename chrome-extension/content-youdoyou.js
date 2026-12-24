@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.0.0";
+  const VERSION = "2.0.1";
   if (window.__YOUDOYOU_BRIDGE_VERSION__ === VERSION) {
     // Already running this version — just re-announce full state
     chrome.runtime
