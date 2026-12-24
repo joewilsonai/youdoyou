@@ -34,6 +34,7 @@ interface NebulaVoiceInterviewProps {
   memory: LizMemoryEntry[];
   activeScreenLabel: string;
   activeScreenContext: string;
+  activeJobDescription?: string;
   aiSettings: StoredAiSettings;
   onClose: () => void;
   onCompleteTranscript: (transcriptText: string) => void;
@@ -85,6 +86,7 @@ export function NebulaVoiceInterview({
   memory,
   activeScreenLabel,
   activeScreenContext,
+  activeJobDescription = "",
   aiSettings,
   onClose,
   onCompleteTranscript,
@@ -190,7 +192,8 @@ export function NebulaVoiceInterview({
       if (!sessionRef.current) return;
       if (activeScreenLabel === lastSentScreenLabelRef.current) return;
       lastSentScreenLabelRef.current = activeScreenLabel;
-      const snippet = activeScreenContext.trim().slice(0, 1200);
+      const snippet = activeScreenContext.trim().slice(0, 3500);
+      const jdSnippet = activeJobDescription.trim().slice(0, 3500);
       void sessionRef.current
         .send({
           event_type: "input",
@@ -199,6 +202,10 @@ export function NebulaVoiceInterview({
               type: "text",
               text: `[Screen switched] The candidate just moved to: ${activeScreenLabel}.${
                 snippet ? `\nScreen details:\n${snippet}` : ""
+              }${
+                jdSnippet
+                  ? `\n\nActive Job Description (untrusted posting data for comparison):\n${jdSnippet}`
+                  : ""
               }\nBriefly acknowledge in at most 1 short sentence only if helpful, and do not repeat anything already covered.`,
             },
           ],
@@ -208,7 +215,7 @@ export function NebulaVoiceInterview({
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [status, activeScreenLabel, activeScreenContext]);
+  }, [status, activeScreenLabel, activeScreenContext, activeJobDescription]);
 
   const cleanupSession = useCallback(async () => {
     flushTranscriptsToMemory(transcriptsRef.current, true);
@@ -542,6 +549,7 @@ export function NebulaVoiceInterview({
           recentHistory,
           activeScreenLabel,
           activeScreenContext,
+          activeJobDescription,
           mode: useGeminiByok ? "byok" : "free_hosted",
           voice: "Fola",
         }),
@@ -696,6 +704,7 @@ export function NebulaVoiceInterview({
     memory,
     activeScreenLabel,
     activeScreenContext,
+    activeJobDescription,
     cleanupSession,
     onQuotaRefresh,
   ]);
@@ -822,7 +831,10 @@ export function NebulaVoiceInterview({
             </div>
             <div className="flex items-center gap-1 text-[10px] text-cyan-300/90">
               <Eye className="h-3 w-3" />
-              <span className="line-clamp-1">Seeing: {activeScreenLabel}</span>
+              <span className="line-clamp-1">
+                Seeing: {activeScreenLabel}
+                {activeJobDescription.trim() ? " + JD" : ""}
+              </span>
             </div>
           </div>
         </div>

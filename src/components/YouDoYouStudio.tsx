@@ -631,69 +631,139 @@ export function YouDoYouStudio() {
     [boardCards]
   );
 
-  // Live screen context passed straight to Floating Voice Nebula
-  const { activeScreenLabel, activeScreenContext } = useMemo(() => {
-    if (room === "board") {
-      return {
-        activeScreenLabel: "YouDoYouCanvas & Master Resume",
-        activeScreenContext: `Candidate is editing YouDoYouCanvas (${boardCards.length} cards, ${liveBoardNotes.length} live notes) and Master Resume (${master.experience.length} roles).`,
-      };
-    }
-    if (room === "pipeline") {
-      return {
-        activeScreenLabel: `Pipeline Tracker (${workspaces.length} jobs)`,
-        activeScreenContext: workspaces
+  // Live screen context + active Job Description passed straight to Real-Talk Liz
+  const { activeScreenLabel, activeScreenContext, activeJobDescription } =
+    useMemo(() => {
+      if (room === "board") {
+        return {
+          activeScreenLabel: "YouDoYouCanvas & Master Resume",
+          activeScreenContext: `Candidate is editing YouDoYouCanvas (${boardCards.length} cards, ${liveBoardNotes.length} live notes) and Master Resume (${master.experience.length} roles).`,
+          activeJobDescription: "",
+        };
+      }
+      if (room === "pipeline") {
+        return {
+          activeScreenLabel: `Pipeline Tracker (${workspaces.length} jobs)`,
+          activeScreenContext: workspaces
+            .map(
+              (w) =>
+                `- ${w.job.company} | ${w.job.title} | ${w.evaluation.overallScore.toFixed(
+                  1
+                )}/5 | ${w.trackerStatus}`
+            )
+            .join("\n"),
+          activeJobDescription: "",
+        };
+      }
+      if (!activeWorkspace) {
+        return {
+          activeScreenLabel: "Jobs Room (Ready to Search)",
+          activeScreenContext:
+            "Candidate has no evaluated jobs yet and is ready to search live jobs or paste a job description.",
+          activeJobDescription: "",
+        };
+      }
+
+      const jobHeader = [
+        `Role: ${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
+        `Location: ${activeWorkspace.job.location} | Salary: ${activeWorkspace.job.salaryRange}`,
+        `Fit Score: ${activeWorkspace.evaluation.overallScore.toFixed(1)}/5 (${activeWorkspace.evaluation.verdict} — ${activeWorkspace.evaluation.verdictHeadline})`,
+      ].join("\n");
+
+      const gapsSummary = activeWorkspace.evaluation.blockC_gaps.length
+        ? activeWorkspace.evaluation.blockC_gaps
+            .map((g) => `- [${g.severity}] ${g.gap} (Strategy: ${g.honestStrategy})`)
+            .join("\n")
+        : "(none flagged)";
+
+      const jdText = [
+        `${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
+        `Location: ${activeWorkspace.job.location} | Salary: ${activeWorkspace.job.salaryRange}`,
+        activeWorkspace.job.url ? `URL: ${activeWorkspace.job.url}` : "",
+        "",
+        activeWorkspace.job.rawText || "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      if (jobStage === "scorecard") {
+        return {
+          activeScreenLabel: `${activeWorkspace.job.company} · Fit Score (${activeWorkspace.evaluation.overallScore.toFixed(
+            1
+          )}/5)`,
+          activeScreenContext: `${jobHeader}\nSummary: ${
+            activeWorkspace.evaluation.verdictSummary
+          }\nAxes:\n${activeWorkspace.evaluation.axes
+            .map((a) => `- ${a.label}: ${a.score.toFixed(1)}/5 (${a.note})`)
+            .join("\n")}\nGaps:\n${gapsSummary}`,
+          activeJobDescription: jdText,
+        };
+      }
+
+      if (jobStage === "tailor") {
+        const tailoredExperienceText = activeWorkspace.tailored.experience
           .map(
-            (w) =>
-              `- ${w.job.company} | ${w.job.title} | ${w.evaluation.overallScore.toFixed(
-                1
-              )}/5 | ${w.trackerStatus}`
+            (exp) =>
+              `${exp.role} @ ${exp.company} (${exp.dates}, ${exp.location})\n${exp.bullets
+                .map((b) => `  • ${b}`)
+                .join("\n")}`
           )
-          .join("\n"),
-      };
-    }
-    if (!activeWorkspace) {
+          .join("\n\n");
+
+        const tailoredDiffsText = activeWorkspace.tailored.diffs
+          .map(
+            (d) =>
+              `- [${d.kind}] ${d.section} (${d.role}): "${d.before}" -> "${d.after}" (Reason: ${d.reason})`
+          )
+          .join("\n");
+
+        const doNotClaim =
+          activeWorkspace.evaluation.blockE_tailorPlan.doNotClaim.length > 0
+            ? activeWorkspace.evaluation.blockE_tailorPlan.doNotClaim.join(", ")
+            : "(none)";
+
+        return {
+          activeScreenLabel: `${activeWorkspace.job.company} · Tailored Resume & Diff`,
+          activeScreenContext: `${jobHeader}\n\n=== TAILORED RESUME CREATED FOR THIS JOB ===\nHeadline: ${
+            activeWorkspace.tailored.headline
+          }\nSummary: ${
+            activeWorkspace.tailored.summary
+          }\nCore Competencies: ${activeWorkspace.tailored.coreCompetencies.join(
+            ", "
+          )}\n\nTailored Experience:\n${tailoredExperienceText}\n\nSide-by-Side Diffs:\n${tailoredDiffsText}\n\nKnown Gaps to Watch:\n${gapsSummary}\nDo NOT Claim (unverified in Master CV): ${doNotClaim}`,
+          activeJobDescription: jdText,
+        };
+      }
+
+      const starSummary = activeWorkspace.evaluation.blockF_interview.starStories
+        .map(
+          (s) =>
+            `- Q: ${s.question} | Result: ${s.result} (${s.sourceRole})`
+        )
+        .join("\n");
+
       return {
-        activeScreenLabel: "Jobs Room (Ready to Search)",
-        activeScreenContext:
-          "Candidate has no evaluated jobs yet and is ready to search live jobs or paste a job description.",
+        activeScreenLabel: `${activeWorkspace.job.company} · Interview & Submit Gate`,
+        activeScreenContext: `${jobHeader}\nCover Note:\n${
+          activeWorkspace.evaluation.blockH_application.coverNote
+        }\nOutreach DM: ${
+          activeWorkspace.evaluation.blockH_application.outreachMessage
+        }\nSTAR Stories:\n${starSummary}\nLikely Pushback: ${activeWorkspace.evaluation.blockF_interview.likelyPushback.join(
+          "; "
+        )}\nQuestions to Ask: ${activeWorkspace.evaluation.blockF_interview.redFlagQuestionsToAsk.join(
+          "; "
+        )}\nGaps:\n${gapsSummary}`,
+        activeJobDescription: jdText,
       };
-    }
-    if (jobStage === "scorecard") {
-      return {
-        activeScreenLabel: `${activeWorkspace.job.company} · Fit Score (${activeWorkspace.evaluation.overallScore.toFixed(
-          1
-        )}/5)`,
-        activeScreenContext: `Role: ${activeWorkspace.job.title} @ ${
-          activeWorkspace.job.company
-        }\nVerdict: ${activeWorkspace.evaluation.verdictHeadline}\nSummary: ${
-          activeWorkspace.evaluation.verdictSummary
-        }\nGaps: ${activeWorkspace.evaluation.blockC_gaps
-          .map((g) => g.gap)
-          .join("; ")}`,
-      };
-    }
-    if (jobStage === "tailor") {
-      return {
-        activeScreenLabel: `${activeWorkspace.job.company} · Honest Diff & ATS PDF`,
-        activeScreenContext: `Tailored Headline: ${
-          activeWorkspace.tailored.headline
-        }\nTailored Summary: ${
-          activeWorkspace.tailored.summary
-        }\nDiffs:\n${activeWorkspace.tailored.diffs
-          .map((d) => `- ${d.section}: ${d.after} (Reason: ${d.reason})`)
-          .join("\n")}`,
-      };
-    }
-    return {
-      activeScreenLabel: `${activeWorkspace.job.company} · Interview & Submit Gate`,
-      activeScreenContext: `Cover Note: ${
-        activeWorkspace.evaluation.blockH_application.coverNote
-      }\nQuestions to Ask: ${activeWorkspace.evaluation.blockF_interview.redFlagQuestionsToAsk.join(
-        "; "
-      )}`,
-    };
-  }, [room, jobStage, activeWorkspace, boardCards.length, liveBoardNotes.length, master.experience.length, workspaces]);
+    }, [
+      room,
+      jobStage,
+      activeWorkspace,
+      boardCards.length,
+      liveBoardNotes.length,
+      master.experience.length,
+      workspaces,
+    ]);
 
   const handleUpdateWorkspace = (next: ApplicationWorkspace) => {
     setWorkspaces((prev) => prev.map((w) => (w.id === next.id ? next : w)));
@@ -1077,6 +1147,7 @@ export function YouDoYouStudio() {
         memory={lizMemory}
         activeScreenLabel={activeScreenLabel}
         activeScreenContext={activeScreenContext}
+        activeJobDescription={activeJobDescription}
         aiSettings={aiSettings}
         onClose={() => setVoiceModalOpen(false)}
         onCompleteTranscript={(t) => void handleVoiceComplete(t)}
