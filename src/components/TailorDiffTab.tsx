@@ -612,8 +612,9 @@ export function TailorDiffTab({
                   className="h-3.5 w-px shrink-0 bg-teal-200"
                   aria-hidden="true"
                 />
-                <span className="max-w-[190px] truncate rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-medium text-teal-800 ring-1 ring-teal-200/80 sm:max-w-[250px]">
-                  {resumeFilename}.pdf
+                <span className="inline-flex max-w-[200px] items-center rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-medium text-teal-800 ring-1 ring-teal-200/80 sm:max-w-[270px]">
+                  <span className="truncate">{resumeFilename}</span>
+                  <span className="shrink-0">.pdf</span>
                 </span>
               </div>
             )}

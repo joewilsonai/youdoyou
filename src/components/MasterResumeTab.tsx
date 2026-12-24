@@ -229,13 +229,13 @@ function CollapsibleSection({
   return (
     <section
       id={id}
-      className={`studio-card scroll-mt-6 rounded-2xl transition-all duration-300 ${
+      className={`studio-card min-w-0 overflow-hidden scroll-mt-6 rounded-2xl transition-all duration-300 ${
         highlighted
           ? "border-[#1D4ED8]/70 ring-2 ring-[#1D4ED8]/30"
           : "border-slate-200/90"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-5">
         <button
           type="button"
           onClick={onToggle}
@@ -253,7 +253,7 @@ function CollapsibleSection({
               </span>
             </div>
             {subtitle && (
-              <p className="mt-0.5 truncate text-xs text-slate-500">
+              <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-slate-500 sm:truncate">
                 {subtitle}
               </p>
             )}
@@ -273,7 +273,7 @@ function CollapsibleSection({
       </div>
 
       {isOpen && (
-        <div className="border-t border-slate-100 px-5 py-5">{children}</div>
+        <div className="border-t border-slate-100 px-4 py-5 sm:px-5">{children}</div>
       )}
     </section>
   );
@@ -1220,7 +1220,7 @@ export function MasterResumeTab({
       {view === "cv" && (
         <div className="grid items-start gap-6 lg:grid-cols-12">
           {/* LEFT COLUMN (lg:col-span-8): Structured Master Resume Editor */}
-          <div className="space-y-4 lg:col-span-8">
+          <div className="min-w-0 space-y-4 lg:col-span-8">
             {/* Section 1: Identity, Contact & Links */}
             <CollapsibleSection
               id="vault-identity"
@@ -2107,7 +2107,7 @@ export function MasterResumeTab({
           </div>
 
           {/* RIGHT RAIL (lg:col-span-4, Sticky): Live Strength Coach + Interactive Impact Prompts */}
-          <aside className="space-y-5 lg:sticky lg:top-4 lg:col-span-4">
+          <aside className="min-w-0 space-y-5 lg:sticky lg:top-20 lg:col-span-4">
             {/* Live Master Resume Strength & Readiness Coach */}
             <section className="studio-card rounded-2xl p-5">
               <div className="flex items-center gap-4">
@@ -2466,7 +2466,7 @@ export function MasterResumeTab({
             </div>
 
             <div className="flex-1 overflow-hidden p-5">
-              <pre className="h-full overflow-auto rounded-xl border border-slate-800 bg-[#050816] p-4 font-mono text-xs leading-relaxed text-slate-100">
+              <pre className="h-full overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-[#050816] p-4 font-mono text-xs leading-relaxed text-slate-100">
                 {markdownPreview}
               </pre>
             </div>

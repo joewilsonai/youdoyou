@@ -1961,129 +1961,175 @@ export function YouDoYouStudio() {
         </button>
       )}
 
-      {/* ONE Single Slim Obsidian Header */}
+      {/* ONE Single Slim Obsidian Header (2-row responsive below md so 390px mobile has zero overflow) */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060A17]/95 text-white backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
-          <div className="flex shrink-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-400 font-display text-xs font-extrabold text-white shadow-[0_0_20px_rgba(37,99,235,0.45)]">
-              YDY
+        <div className="mx-auto max-w-[1440px] px-3 py-2.5 sm:px-6">
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-400 font-display text-xs font-extrabold text-white shadow-[0_0_20px_rgba(37,99,235,0.45)]">
+                YDY
+              </div>
+              <span className="font-display text-base font-extrabold tracking-tight text-white">
+                YouDoYou
+              </span>
             </div>
-            <span className="hidden font-display text-base font-extrabold tracking-tight text-white sm:inline">
-              YouDoYou
-            </span>
+
+            <nav
+              aria-label="Primary studio rooms"
+              className="hidden items-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1 md:flex"
+            >
+              <button
+                type="button"
+                onClick={() => setRoom("board")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${
+                  room === "board"
+                    ? "bg-white text-slate-950 shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="whitespace-nowrap">Career Vault</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoom("jobs")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${
+                  room === "jobs"
+                    ? "bg-white text-slate-950 shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                <span className="whitespace-nowrap">Jobs</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoom("pipeline")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${
+                  room === "pipeline"
+                    ? "bg-white text-slate-950 shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Kanban className="h-3.5 w-3.5 shrink-0" />
+                <span className="whitespace-nowrap">
+                  Pipeline{" "}
+                  <span className="font-mono text-[11px] opacity-75 tabular-nums">
+                    ({workspaces.length})
+                  </span>
+                </span>
+              </button>
+            </nav>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => setVoiceModalOpen((v) => !v)}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold sm:gap-2 sm:px-3 ${
+                  voiceModalOpen
+                    ? "border-cyan-300 bg-cyan-400/25 text-white"
+                    : "border-cyan-400/35 bg-cyan-500/12 text-cyan-200 hover:bg-cyan-500/20"
+                }`}
+                title="Pull up Real-Talk Liz anytime while viewing your screen"
+              >
+                <span className="nebula-dot h-2 w-2 shrink-0 rounded-full" />
+                <span className="hidden whitespace-nowrap lg:inline">
+                  Real-Talk Liz
+                </span>
+                <span className="whitespace-nowrap lg:hidden">Liz</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  postToExtension("YOUDOYOU_WEB_PING");
+                  setNewJobOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2563EB] px-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(37,99,235,0.38)] hover:bg-blue-500 sm:px-3"
+                title="Paste a job URL/JD, search 17 live ATS boards, or open your LinkedIn Clipper queue"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden whitespace-nowrap sm:inline">
+                  Add / Find Job
+                </span>
+                <span className="whitespace-nowrap sm:hidden">Add Job</span>
+                {pendingLinkedInCount > 0 && (
+                  <span className="rounded-full bg-teal-300 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950 tabular-nums">
+                    {pendingLinkedInCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountInitialTab("privacy");
+                  setAccountModalOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/6 px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/12"
+                title="Account, Privacy, Wipe Data & Delete Account"
+              >
+                {user?.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="h-5 w-5 rounded-full"
+                  />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-teal-300" />
+                )}
+                <span className="hidden whitespace-nowrap md:inline">
+                  {user ? user.name.split(" ")[0] : "Demo · Sign In"}
+                </span>
+              </button>
+            </div>
           </div>
 
+          {/* Compact mobile room switcher (< md) */}
           <nav
-            aria-label="Primary studio rooms"
-            className="flex items-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.05] p-1 sm:gap-1"
+            aria-label="Mobile studio rooms"
+            className="mt-2 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1 md:hidden"
           >
             <button
               type="button"
               onClick={() => setRoom("board")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold sm:px-3.5 ${
+              className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
                 room === "board"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
-              <span className="whitespace-nowrap">Career Vault</span>
+              <span className="truncate">Vault</span>
             </button>
             <button
               type="button"
               onClick={() => setRoom("jobs")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold sm:px-3.5 ${
+              className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
                 room === "jobs"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
               <Briefcase className="h-3.5 w-3.5 shrink-0" />
-              <span className="whitespace-nowrap">Jobs</span>
+              <span className="truncate">Jobs</span>
             </button>
             <button
               type="button"
               onClick={() => setRoom("pipeline")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold sm:px-3.5 ${
+              className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
                 room === "pipeline"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
               <Kanban className="h-3.5 w-3.5 shrink-0" />
-              <span className="whitespace-nowrap">
-                Pipeline{" "}
-                <span className="font-mono text-[11px] opacity-75 tabular-nums">
-                  ({workspaces.length})
-                </span>
+              <span className="truncate">
+                Pipeline ({workspaces.length})
               </span>
             </button>
           </nav>
-
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setVoiceModalOpen((v) => !v)}
-              className={`inline-flex h-9 items-center gap-2 rounded-full border px-2.5 text-xs font-semibold sm:px-3 ${
-                voiceModalOpen
-                  ? "border-cyan-300 bg-cyan-400/25 text-white"
-                  : "border-cyan-400/35 bg-cyan-500/12 text-cyan-200 hover:bg-cyan-500/20"
-              }`}
-              title="Pull up Real-Talk Liz anytime while viewing your screen"
-            >
-              <span className="nebula-dot h-2 w-2 shrink-0 rounded-full" />
-              <span className="hidden whitespace-nowrap lg:inline">
-                Real-Talk Liz
-              </span>
-              <span className="hidden whitespace-nowrap sm:inline lg:hidden">
-                Liz
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                postToExtension("YOUDOYOU_WEB_PING");
-                setNewJobOpen(true);
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white shadow-[0_0_20px_rgba(37,99,235,0.38)] hover:bg-blue-500"
-              title="Paste a job URL/JD, search 17 live ATS boards, or open your LinkedIn Clipper queue"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden whitespace-nowrap sm:inline">
-                Add / Find Job
-              </span>
-              {pendingLinkedInCount > 0 && (
-                <span className="rounded-full bg-teal-300 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950 tabular-nums">
-                  {pendingLinkedInCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountInitialTab("privacy");
-                setAccountModalOpen(true);
-              }}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/6 px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/12"
-              title="Account, Privacy, Wipe Data & Delete Account"
-            >
-              {user?.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="h-5 w-5 rounded-full"
-                />
-              ) : (
-                <ShieldCheck className="h-4 w-4 shrink-0 text-teal-300" />
-              )}
-              <span className="hidden whitespace-nowrap md:inline">
-                {user ? user.name.split(" ")[0] : "Demo · Sign In"}
-              </span>
-            </button>
-          </div>
         </div>
         <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-cyan-400/55 to-blue-600/55 opacity-75" />
       </header>
