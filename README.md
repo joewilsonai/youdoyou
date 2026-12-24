@@ -1,36 +1,23 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# YouDoYou
 
-## Getting Started
+**Filter harder. Tailor honestly. You press submit.**
 
-First, run the development server:
+YouDoYou is an independent, MIT-licensed hosted career studio based on [`career-ops`](https://github.com/career-ops-hq/career-ops) (MIT) and [`Dumped2Hire`](https://github.com/joewilsonai/d2h2). It brings rigorous AI job filtering, zero-fabrication resume tailoring, ATS linting, a living Brain Dump Canvas, and a **Gemini Live Voice Nebula Impact Interview** directly to the browser—so everyday job seekers do not need to set up Node.js or a terminal CLI.
+
+> **Not affiliated with or endorsed by `career-ops`.** YouDoYou is an independent open-source project that respects the [`career-ops` Trademark Policy](https://github.com/career-ops-hq/career-ops/blob/main/TRADEMARK.md) and exports 100% compatible `cv.md`, `profile.yml`, A–H reports, and `.zip` application kits.
+
+## What It Does (Phase 1 + Phase 2)
+
+- **Master Resume Studio + Brain Dump Canvas:** Drop career wins, metrics, shipped projects, and dealbreakers onto an open canvas as they happen, then fold them cleanly into one verified `cv.md` Master Resume.
+- **Voice or Text Impact Interview (Gemini Live `gemini-live-1` WebRTC):** Talk through your wins with a real-time audio-reactive **AI Nebula** interviewer (via interaction-scoped ephemeral tokens so API keys stay server-side).
+- **Honest A–H Fit Scorecard (1.0–5.0):** Evaluates live fetched URLs (Greenhouse, Lever, Ashby, public careers pages with Liveness Gate) or pasted JDs—including catching unicorn specs, missing comp, and prompt-injection payloads, and explicitly telling you when to **Skip This Role**.
+- **Side-by-Side Zero-Fabrication Diff + ATS PDF:** Inspect every single resume change next to its verified Master Resume source, check 8 live ATS lint rules (single-column flow, ligatures disabled, static system fonts, standard headers), and print/export a clean ATS PDF.
+- **Interview Prep, Tracker Board & `career-ops` CLI Kit Export:** Grounded STAR stories, sharp hiring-manager questions, local application pipeline board (`applications.md` / CSV export), one-click `.zip` kit export, and the **"You Press Submit"** manual gate.
+
+## Run Locally
 
 ```bash
+npm install
+cp .env.example .env.local # optional: add GEMINI_API_KEY for hosted free runs + Voice Nebula
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
