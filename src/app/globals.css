@@ -389,9 +389,8 @@ button:not(:disabled):active {
 [data-theme="obsidian"] .ydy-studio-shell .bg-white\/75,
 [data-theme="obsidian"] .ydy-studio-shell .bg-white\/70,
 [data-theme="obsidian"] .ydy-studio-shell .bg-white\/60 {
-  background-color: rgba(13, 21, 39, 0.78);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  /* Keep backdrop-filter strictly on dedicated Liquid Glass chrome (.ydy-glass-bar, .studio-card, .ydy-popover) to avoid nested GPU blur stalls */
+  background-color: rgba(13, 21, 39, 0.84);
 }
 
 [data-theme="obsidian"] .ydy-studio-shell [class~="bg-slate-50"],
@@ -612,7 +611,8 @@ button:not(:disabled):active {
     inset 0 1px 0 rgba(255, 255, 255, 0.20);
 }
 
-@media (hover: hover) and (pointer: fine) {
+/* Match Tailwind v4's exact @media (hover: hover) query so light-mode hover utilities never outmatch Obsidian */
+@media (hover: hover) {
   /* Whisper-soft glass hover on ALL light-mode hover:bg-* rows/buttons/chips (never touches *-500 primary CTAs) */
   [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-white"]:hover,
   [data-theme="obsidian"] .ydy-studio-shell [class~="hover:bg-slate-50"]:hover,
