@@ -395,43 +395,47 @@ export function TailorDiffTab({
     hasUnsyncedEdits && onSaveLiveEditToMaster ? (
       <div
         role="status"
-        className={`sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2.5 border-b border-teal-200/90 bg-teal-50/95 ${paddingClass} py-2.5 text-xs text-teal-950 backdrop-blur-xs`}
+        className="sticky top-0 z-10 border-b border-tone-pass-border bg-surface-elevated"
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className="h-2 w-2 shrink-0 rounded-full bg-[#0F766E]"
-            aria-hidden="true"
-          />
-          <p className="min-w-0 leading-snug text-teal-900">
-            <strong className="font-semibold text-teal-950">
-              Unsynced live edits
-            </strong>
-            {" — already live in your PDF. Save back to Master Resume & Canvas for future jobs?"}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              onSaveLiveEditToMaster({
-                section: "all",
-                tailored,
-              });
-              setHasUnsyncedEdits(false);
-            }}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#0F766E] px-2.5 text-[11px] font-semibold text-white shadow-2xs hover:bg-teal-800"
-            title="Push your live resume edits back into your Master Resume & YouDoYouCanvas without re-running AI"
-          >
-            <BookmarkPlus className="h-3.5 w-3.5" />
-            Sync Edits → Master &amp; Canvas
-          </button>
-          <button
-            type="button"
-            onClick={() => setHasUnsyncedEdits(false)}
-            className="inline-flex h-7 items-center rounded-md px-2 text-[11px] font-medium text-teal-800/80 hover:bg-teal-100/80 hover:text-teal-950"
-          >
-            Dismiss
-          </button>
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2.5 bg-tone-pass-bg ${paddingClass} py-2.5 text-xs`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-tone-pass-solid"
+              aria-hidden="true"
+            />
+            <p className="min-w-0 leading-snug text-ink-2">
+              <strong className="font-semibold text-tone-pass-ink">
+                Unsynced live edits
+              </strong>
+              {" — already live in your PDF. Save back to Master Resume & Canvas for future jobs?"}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onSaveLiveEditToMaster({
+                  section: "all",
+                  tailored,
+                });
+                setHasUnsyncedEdits(false);
+              }}
+              className="inline-flex h-7 items-center gap-1.5 rounded-[10px] bg-tone-pass-solid px-2.5 text-[11px] font-semibold text-white transition-colors hover:brightness-110"
+              title="Push your live resume edits back into your Master Resume & YouDoYouCanvas without re-running AI"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              Sync Edits → Master &amp; Canvas
+            </button>
+            <button
+              type="button"
+              onClick={() => setHasUnsyncedEdits(false)}
+              className="inline-flex h-7 items-center rounded-[10px] px-2 text-[11px] font-medium text-tone-pass-ink transition-colors hover:bg-tone-pass-bg-hover"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       </div>
     ) : null;
@@ -440,14 +444,14 @@ export function TailorDiffTab({
     <div className="space-y-5">
       {/* Stale Master Resume / Canvas Banner */}
       {isMasterStale && onRefreshWorkspace && (
-        <section className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/90 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5 text-xs text-amber-950">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-            <div>
-              <div className="font-bold">
+        <section className="flex flex-col gap-3 rounded-[18px] border border-tone-warn-border bg-tone-warn-bg p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-2.5 text-xs">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-tone-warn-ink" />
+            <div className="min-w-0">
+              <div className="font-semibold text-tone-warn-ink">
                 Your Master Resume or YouDoYouCanvas changed since this resume was tailored
               </div>
-              <p className="mt-0.5 text-amber-900/85">
+              <p className="mt-0.5 text-ink-2">
                 Pull your new verified wins into this resume without re-running the full A–H evaluation.
               </p>
             </div>
@@ -457,7 +461,7 @@ export function TailorDiffTab({
               type="button"
               disabled={isRefreshing}
               onClick={() => void triggerRefresh("resume_only")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-tone-warn-border bg-surface-well px-3 text-xs font-semibold text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover disabled:opacity-60"
             >
               {isRefreshing && activeScope === "resume_only" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -470,7 +474,7 @@ export function TailorDiffTab({
               type="button"
               disabled={isRefreshing}
               onClick={() => void triggerRefresh("delta_rescore")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              className="ydy-tint-btn inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold disabled:opacity-60"
             >
               {isRefreshing && activeScope === "delta_rescore" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -487,19 +491,22 @@ export function TailorDiffTab({
       {flaggedItems.length > 0 && (
         <section
           id="flagged-terms-bar"
-          className="rounded-xl border border-amber-300 bg-amber-50/90 p-4 shadow-2xs"
+          className="rounded-[18px] border border-tone-warn-border bg-tone-warn-bg p-4"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="flex items-start gap-2.5 text-xs text-amber-950">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-              <div>
-                <div className="font-bold">
+            <div className="flex min-w-0 items-start gap-2.5 text-xs">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-tone-warn-ink" />
+              <div className="min-w-0">
+                <div className="font-semibold text-tone-warn-ink tabular-nums">
                   Zero-Fabrication Audit flagged {flaggedItems.length} term
                   {flaggedItems.length === 1 ? "" : "s"} not found verbatim in your Master Resume
                 </div>
-                <p className="mt-0.5 text-amber-900/85">
+                <p className="mt-0.5 text-ink-2">
                   Highlighted in amber inside the preview below. If it&apos;s real, click{" "}
-                  <strong>True → Save to Master</strong> (zero AI rerun needed); otherwise remove or edit live.
+                  <strong className="font-semibold text-ink-1">
+                    True → Save to Master
+                  </strong>{" "}
+                  (zero AI rerun needed); otherwise remove or edit live.
                 </p>
               </div>
             </div>
@@ -509,28 +516,28 @@ export function TailorDiffTab({
             {flaggedItems.map((item) => (
               <div
                 key={item.term}
-                className="flex flex-col gap-2.5 rounded-lg border border-amber-200 bg-white p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2.5 rounded-xl border border-tone-warn-border bg-surface-panel p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-xs font-bold text-amber-900">
+                    <span className="rounded-md border border-tone-warn-border bg-tone-warn-bg px-2 py-0.5 font-mono text-xs font-semibold text-tone-warn-ink">
                       {item.term}
                     </span>
-                    <span className="text-[11px] text-slate-500">Found in:</span>
+                    <span className="text-[11px] text-ink-3">Found in:</span>
                     {item.locations.length > 0 ? (
                       item.locations.map((loc, idx) => (
                         <button
                           key={`${loc.label}-${idx}`}
                           type="button"
                           onClick={() => jumpToEditLocation(loc)}
-                          className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8] hover:bg-blue-100"
+                          className="rounded-full border border-tone-info-border bg-tone-info-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover"
                           title={`Jump to ${loc.label} in Live Editor`}
                         >
                           {loc.label}
                         </button>
                       ))
                     ) : (
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[11px] text-ink-3">
                         Core Competencies
                       </span>
                     )}
@@ -542,7 +549,7 @@ export function TailorDiffTab({
                     <button
                       type="button"
                       onClick={() => onApproveTermToMaster(item.term)}
-                      className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-800"
+                      className="inline-flex items-center gap-1 rounded-[10px] bg-tone-pass-solid px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:brightness-110"
                       title="Keep on this resume and permanently add to your Master Resume & YouDoYouCanvas"
                     >
                       <Check className="h-3.5 w-3.5" />
@@ -555,7 +562,7 @@ export function TailorDiffTab({
                       onClick={() =>
                         handleRemoveFlaggedTerm(item.term, item.locations)
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#BE123C] hover:bg-rose-100"
+                      className="inline-flex items-center gap-1 rounded-[10px] border border-tone-stop-border bg-tone-stop-bg px-2.5 py-1.5 text-[11px] font-semibold text-tone-stop-ink transition-colors hover:bg-tone-stop-bg-hover"
                       title="Remove from tailored resume immediately"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -566,7 +573,7 @@ export function TailorDiffTab({
                     <button
                       type="button"
                       onClick={() => jumpToEditLocation(item.locations[0])}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-[11px] font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                     >
                       <Pencil className="h-3 w-3" />
                       Edit Live
@@ -580,11 +587,11 @@ export function TailorDiffTab({
       )}
 
       {/* Streamlined 2-Row Executive Audit & Export Toolbar */}
-      <section className="studio-card rounded-2xl p-4 sm:px-5 sm:py-4">
+      <section className="studio-card rounded-[18px] p-4 sm:px-5 sm:py-4">
         {/* Row 1: Audit & Integrity (Left) | Export & Coach Actions (Right) */}
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           {/* Left: Audit & Integrity */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {flaggedItems.length > 0 ? (
               <button
                 type="button"
@@ -593,26 +600,26 @@ export function TailorDiffTab({
                     .getElementById("flagged-terms-bar")
                     ?.scrollIntoView({ behavior: "smooth", block: "center" })
                 }
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-tone-warn-border bg-tone-warn-bg px-3 text-xs font-semibold text-tone-warn-ink tabular-nums transition-colors hover:bg-tone-warn-bg-hover"
               >
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                <AlertTriangle className="h-3.5 w-3.5 text-tone-warn-ink" />
                 {flaggedItems.length} Term
                 {flaggedItems.length === 1 ? "" : "s"} to Verify
               </button>
             ) : (
               <div
-                className="inline-flex h-9 max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs text-teal-800"
+                className="inline-flex h-9 max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-[10px] border border-tone-pass-border bg-tone-pass-bg px-2.5 text-xs text-tone-pass-ink"
                 title={`Verified zero-fabrication resume — saves as ${resumeFilename}.pdf`}
               >
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-teal-800">
-                  <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-tone-pass-ink">
+                  <ShieldCheck className="h-3.5 w-3.5 text-tone-pass-ink" />
                   Verified &amp; Ready
                 </span>
                 <span
-                  className="h-3.5 w-px shrink-0 bg-teal-200"
+                  className="h-3.5 w-px shrink-0 bg-tone-pass-border"
                   aria-hidden="true"
                 />
-                <span className="inline-flex min-w-0 flex-1 max-w-[155px] items-center rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-medium text-teal-800 ring-1 ring-teal-200/80 sm:max-w-[270px]">
+                <span className="inline-flex min-w-0 flex-1 max-w-[155px] items-center rounded-md border border-tone-pass-border bg-surface-well px-1.5 py-0.5 font-mono text-[11px] font-medium text-tone-pass-ink sm:max-w-[270px]">
                   <span className="truncate">{resumeFilename}</span>
                   <span className="shrink-0">.pdf</span>
                 </span>
@@ -624,19 +631,19 @@ export function TailorDiffTab({
               aria-expanded={showLintDetails}
               onClick={() => setShowLintDetails((v) => !v)}
               title={`ATS Lint score: ${lint.score}% — click to inspect all ${lint.total} rules`}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold tabular-nums transition ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-semibold tabular-nums transition-colors ${
                 showLintDetails
-                  ? "border-slate-300 bg-slate-100 text-slate-900"
-                  : "border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                  ? "border-hairline-strong bg-surface-elevated text-ink-1"
+                  : "border-hairline bg-surface-well text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
               }`}
             >
               <span>
                 ATS Lint {lint.passed}/{lint.total}
               </span>
               {showLintDetails ? (
-                <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                <ChevronUp className="h-3.5 w-3.5 text-ink-3" />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                <ChevronDown className="h-3.5 w-3.5 text-ink-3" />
               )}
             </button>
 
@@ -645,15 +652,15 @@ export function TailorDiffTab({
                 type="button"
                 aria-expanded={showRewriteBar}
                 onClick={() => setShowRewriteBar((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
+                className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-semibold transition-colors ${
                   showRewriteBar
-                    ? "border-blue-200 bg-blue-50/70 text-[#1D4ED8]"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    ? "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
+                    : "border-hairline bg-surface-well text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                 }`}
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${
-                    showRewriteBar ? "text-[#1D4ED8]" : "text-slate-400"
+                    showRewriteBar ? "text-tone-info-ink" : "text-ink-3"
                   }`}
                 />
                 Rewrite
@@ -662,9 +669,9 @@ export function TailorDiffTab({
           </div>
 
           {/* Right: Export & Coach Actions (unified h-9 controls) */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div
-              className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+              className="ydy-segmented inline-flex h-9 items-center gap-0.5 rounded-xl p-1 text-xs"
               role="group"
               aria-label="Resume template"
             >
@@ -673,10 +680,10 @@ export function TailorDiffTab({
                   key={t}
                   type="button"
                   onClick={() => onChangeTemplate(t)}
-                  className={`inline-flex h-full items-center rounded-md px-2.5 text-xs font-semibold capitalize transition ${
+                  className={`inline-flex h-full items-center rounded-[8px] px-2.5 text-xs font-semibold capitalize transition-colors ${
                     template === t
-                      ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/70"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "ydy-segmented-active"
+                      : "text-ink-2 hover:text-ink-1"
                   }`}
                 >
                   {t}
@@ -689,9 +696,9 @@ export function TailorDiffTab({
                 type="button"
                 onClick={onReviewWithLiz}
                 title={`Open Real-Talk Liz with this tailored resume and the ${workspace.job.company} Job Description already loaded`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-cyan-400/40 bg-[#0A1022] px-3.5 text-xs font-semibold text-cyan-100 shadow-2xs hover:bg-slate-900"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-tone-info-border bg-tone-info-bg px-3.5 text-xs font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover"
               >
-                <Mic className="h-3.5 w-3.5 text-cyan-300" />
+                <Mic className="h-3.5 w-3.5 text-tone-info-ink" />
                 Review + JD with Liz
               </button>
             )}
@@ -700,7 +707,7 @@ export function TailorDiffTab({
               type="button"
               onClick={handlePrintPdf}
               title={`Saves as ${resumeFilename}.pdf`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-800"
+              className="ydy-tint-btn inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold"
             >
               <Printer className="h-3.5 w-3.5" />
               Save ATS PDF
@@ -710,7 +717,7 @@ export function TailorDiffTab({
               type="button"
               onClick={handleDownloadHtml}
               title={`Downloads ${resumeFilename}.html`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-2.5 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
             >
               <Download className="h-3.5 w-3.5" />
               HTML
@@ -719,16 +726,16 @@ export function TailorDiffTab({
         </div>
 
         {/* Row 2: Quiet Metadata Strip */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-          <span className="shrink-0 text-slate-600 tabular-nums">
-            <strong className="font-semibold text-slate-800">
+        <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-hairline pt-2.5 text-xs text-ink-3">
+          <span className="shrink-0 text-ink-2 tabular-nums">
+            <strong className="font-semibold text-ink-1">
               {tailored.integrityAudit.verifiedBulletCount}
             </strong>{" "}
             verified bullets
-            <span className="mx-1.5 text-slate-300" aria-hidden="true">
+            <span className="mx-1.5 text-ink-3" aria-hidden="true">
               ·
             </span>
-            <strong className="font-semibold text-slate-800">
+            <strong className="font-semibold text-ink-1">
               {tailored.integrityAudit.reframedBulletCount}
             </strong>{" "}
             honest edits
@@ -736,12 +743,12 @@ export function TailorDiffTab({
           {tailored.integrityAudit.auditNote && (
             <>
               <span
-                className="hidden text-slate-300 sm:inline"
+                className="hidden text-ink-3 sm:inline"
                 aria-hidden="true"
               >
                 ·
               </span>
-              <p className="min-w-0 leading-snug text-slate-500">
+              <p className="min-w-0 leading-snug text-ink-3">
                 {tailored.integrityAudit.auditNote}
               </p>
             </>
@@ -750,11 +757,11 @@ export function TailorDiffTab({
 
         {/* Fast Incremental Rewrite / Delta Rescore drawer */}
         {showRewriteBar && onRefreshWorkspace && (
-          <div className="mt-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 p-3.5">
-            <div className="text-xs font-bold text-slate-900">
+          <div className="mt-3.5 rounded-xl border border-tone-info-border bg-tone-info-bg p-3.5">
+            <div className="text-xs font-semibold text-ink-1">
               Incremental Refresh (No Full Re-Run)
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-600">
+            <p className="mt-0.5 text-[11px] text-ink-2">
               Weaves your latest Master Resume &amp; YouDoYouCanvas edits into this role. Optionally add a quick instruction below.
             </p>
             <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
@@ -762,13 +769,13 @@ export function TailorDiffTab({
                 value={steeringNote}
                 onChange={(e) => setSteeringNote(e.target.value)}
                 placeholder="Optional note (e.g., 'Lead with my new RAG architecture & Python production metrics')"
-                className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none"
+                className="h-9 min-w-0 flex-1 rounded-[10px] border border-hairline bg-surface-input px-3 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
               />
               <button
                 type="button"
                 disabled={isRefreshing}
                 onClick={() => void triggerRefresh("resume_only")}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover disabled:opacity-60"
               >
                 {isRefreshing && activeScope === "resume_only" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -781,7 +788,7 @@ export function TailorDiffTab({
                 type="button"
                 disabled={isRefreshing}
                 onClick={() => void triggerRefresh("delta_rescore")}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                className="ydy-tint-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold disabled:opacity-60"
               >
                 {isRefreshing && activeScope === "delta_rescore" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -796,10 +803,10 @@ export function TailorDiffTab({
 
         {/* Collapsible 8-Rule ATS Lint Details */}
         {showLintDetails && (
-          <div className="mt-3.5 border-t border-slate-100 pt-3.5">
-            <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+          <div className="mt-3.5 border-t border-hairline pt-3.5">
+            <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold text-ink-3">
               <span>8-Rule ATS Hygiene Checks</span>
-              <span className="tabular-nums text-slate-700">
+              <span className="tabular-nums text-ink-2">
                 {lint.passed}/{lint.total} passed ({lint.score}%)
               </span>
             </div>
@@ -807,20 +814,20 @@ export function TailorDiffTab({
               {lint.findings.map((f) => (
                 <div
                   key={f.id}
-                  className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
+                  className={`flex min-w-0 items-start gap-2 rounded-xl border p-2.5 text-xs ${
                     f.status === "pass"
-                      ? "border-slate-200/70 bg-slate-50/70"
-                      : "border-amber-200/80 bg-amber-50/40"
+                      ? "border-hairline bg-surface-well"
+                      : "border-tone-warn-border bg-tone-warn-bg"
                   }`}
                 >
                   {f.status === "pass" ? (
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-pass-ink" />
                   ) : (
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B45309]" />
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-warn-ink" />
                   )}
-                  <div>
-                    <div className="font-semibold text-slate-900">{f.rule}</div>
-                    <div className="text-slate-600">{f.detail}</div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-ink-1">{f.rule}</div>
+                    <div className="text-ink-2">{f.detail}</div>
                   </div>
                 </div>
               ))}
@@ -833,15 +840,15 @@ export function TailorDiffTab({
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-3.5 xl:col-span-5">
           <div className="flex items-baseline justify-between gap-2">
-            <div>
-              <h3 className="font-display text-base font-bold tracking-tight text-slate-900">
+            <div className="min-w-0">
+              <h3 className="font-display text-base font-bold tracking-tight text-ink-1">
                 Side-by-Side Honest Diff
               </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-ink-2">
                 Inspect every edit and verify its source in your Master Resume.
               </p>
             </div>
-            <span className="shrink-0 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+            <span className="shrink-0 rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-[11px] font-semibold text-ink-2 tabular-nums">
               {tailored.diffs.length}{" "}
               {tailored.diffs.length === 1 ? "edit" : "edits"}
             </span>
@@ -851,27 +858,27 @@ export function TailorDiffTab({
             {visibleDiffs.map((diff) => (
               <article
                 key={diff.id}
-                className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-slate-300/90"
+                className="studio-card overflow-hidden rounded-[18px] transition-colors hover:border-hairline-strong"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3.5 py-2">
-                  <span className="min-w-0 truncate text-xs font-semibold text-slate-800">
+                <div className="flex items-center justify-between gap-2 border-b border-hairline bg-surface-well px-3.5 py-2">
+                  <span className="min-w-0 truncate text-xs font-semibold text-ink-1">
                     {diff.section}
-                    <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                    <span className="mx-1.5 text-ink-3" aria-hidden="true">
                       ·
                     </span>
-                    <span className="font-medium text-slate-600">
+                    <span className="font-medium text-ink-2">
                       {diff.role}
                     </span>
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold capitalize ring-1 ring-inset ${
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold capitalize ${
                       diff.kind === "reframed"
-                        ? "bg-blue-50 text-[#1D4ED8] ring-blue-200/70"
+                        ? "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
                         : diff.kind === "reordered"
-                        ? "bg-teal-50 text-[#0F766E] ring-teal-200/70"
+                        ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
                         : diff.kind === "trimmed"
-                        ? "bg-amber-50 text-[#B45309] ring-amber-200/80"
-                        : "bg-slate-100 text-slate-700 ring-slate-200"
+                        ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink"
+                        : "border-hairline bg-surface-elevated text-ink-2"
                     }`}
                   >
                     {diff.kind}
@@ -879,35 +886,35 @@ export function TailorDiffTab({
                 </div>
 
                 <div className="p-3">
-                  <div className="divide-y divide-slate-200/75 overflow-hidden rounded-lg border border-slate-200/80">
-                    <div className="border-l-[3px] border-l-slate-300 bg-slate-50/75 px-3 py-2">
-                      <div className="mb-0.5 flex items-center gap-1 font-mono text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                  <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
+                    <div className="border-l-[3px] border-l-tone-stop-border bg-tone-stop-bg px-3 py-2">
+                      <div className="mb-0.5 flex items-center gap-1 font-mono text-[10px] font-semibold tracking-wider text-tone-stop-ink uppercase">
                         <span aria-hidden="true">&minus;</span>
                         <span>Before · Master Resume</span>
                       </div>
-                      <p className="text-xs leading-[1.45] text-slate-600">
+                      <p className="text-xs leading-[1.45] text-ink-2">
                         {diff.before}
                       </p>
                     </div>
-                    <div className="border-l-[3px] border-l-teal-600 bg-teal-50/40 px-3 py-2">
-                      <div className="mb-0.5 flex items-center gap-1 font-mono text-[10px] font-semibold tracking-wider text-teal-700 uppercase">
+                    <div className="border-l-[3px] border-l-tone-pass-border bg-tone-pass-bg px-3 py-2">
+                      <div className="mb-0.5 flex items-center gap-1 font-mono text-[10px] font-semibold tracking-wider text-tone-pass-ink uppercase">
                         <span aria-hidden="true">+</span>
                         <span>After · Tailored</span>
                       </div>
-                      <p className="text-xs leading-[1.45] font-medium text-slate-900">
+                      <p className="text-xs leading-[1.45] font-medium text-ink-1">
                         {diff.after}
                       </p>
                     </div>
                   </div>
 
-                  <p className="mt-2 text-[11.5px] leading-relaxed text-slate-600">
-                    <strong className="font-semibold text-slate-800">
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-ink-2">
+                    <strong className="font-semibold text-ink-1">
                       Why:
                     </strong>{" "}
                     {diff.reason}
                   </p>
-                  <div className="mt-1 font-mono text-[10.5px] leading-snug text-slate-500">
-                    <span className="text-slate-400">Source:</span>{" "}
+                  <div className="mt-1 font-mono text-[10.5px] leading-snug text-ink-2">
+                    <span className="text-ink-3">Source:</span>{" "}
                     {diff.verifiedSource}
                   </div>
                 </div>
@@ -918,18 +925,18 @@ export function TailorDiffTab({
               <button
                 type="button"
                 onClick={() => setShowAllDiffs((v) => !v)}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3.5 py-2 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
               >
                 {showAllDiffs ? (
                   <>
-                    <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                    <ChevronUp className="h-3.5 w-3.5 text-ink-3" />
                     Show fewer edits
                   </>
                 ) : (
                   <>
-                    <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                    <ChevronDown className="h-3.5 w-3.5 text-ink-3" />
                     Show all {tailored.diffs.length} edits
-                    <span className="font-normal text-slate-400 tabular-nums">
+                    <span className="font-normal text-ink-3 tabular-nums">
                       (+{tailored.diffs.length - 4} more)
                     </span>
                   </>
@@ -941,7 +948,7 @@ export function TailorDiffTab({
           <button
             type="button"
             onClick={onGoApply}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-slate-800"
+            className="ydy-tint-btn inline-flex w-full items-center justify-center gap-2 rounded-[10px] px-4 py-3 text-sm font-semibold"
           >
             Continue to Interview Prep &amp; Submit Gate
             <ArrowRight className="h-4 w-4" />
@@ -950,12 +957,12 @@ export function TailorDiffTab({
 
         {/* Right: Crisp Live ATS Preview OR Direct Live Resume Editor */}
         <div className="min-w-0 xl:col-span-7">
-          <div className="overflow-hidden rounded-2xl border border-slate-300/90 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2.5 text-xs text-slate-600">
-              <div className="flex flex-wrap items-center gap-2">
+          <div className="studio-card overflow-hidden rounded-[18px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-well px-4 py-2.5 text-xs text-ink-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {onUpdateTailored ? (
                   <div
-                    className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]"
+                    className="ydy-segmented inline-flex items-center gap-0.5 rounded-xl p-1 text-[11px]"
                     role="tablist"
                     aria-label="Resume view mode"
                   >
@@ -964,10 +971,10 @@ export function TailorDiffTab({
                       role="tab"
                       aria-selected={paneMode === "preview"}
                       onClick={() => setPaneMode("preview")}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-semibold transition-colors ${
                         paneMode === "preview"
-                          ? "bg-slate-900 text-white shadow-2xs"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "ydy-segmented-active"
+                          : "text-ink-2 hover:text-ink-1"
                       }`}
                     >
                       <Eye className="h-3 w-3" />
@@ -978,10 +985,10 @@ export function TailorDiffTab({
                       role="tab"
                       aria-selected={paneMode === "edit"}
                       onClick={() => setPaneMode("edit")}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-semibold transition-colors ${
                         paneMode === "edit"
-                          ? "bg-[#1D4ED8] text-white shadow-2xs"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "ydy-segmented-active"
+                          : "text-ink-2 hover:text-ink-1"
                       }`}
                     >
                       <Pencil className="h-3 w-3" />
@@ -989,18 +996,18 @@ export function TailorDiffTab({
                     </button>
                   </div>
                 ) : (
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-ink-1">
                     Live Single-Column ATS Resume Preview ({template})
                   </span>
                 )}
                 {flaggedItems.length > 0 && paneMode === "preview" && (
-                  <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                  <span className="rounded-full border border-tone-warn-border bg-tone-warn-bg px-2.5 py-0.5 text-[10.5px] font-semibold text-tone-warn-ink">
                     Amber highlights = preview only
                   </span>
                 )}
               </div>
 
-              <span className="font-mono text-[11px] text-slate-500">
+              <span className="font-mono text-[11px] text-ink-3">
                 Single-column · Static sans
               </span>
             </div>
@@ -1011,26 +1018,26 @@ export function TailorDiffTab({
                 <iframe
                   title="ATS Resume Preview"
                   srcDoc={previewHtml}
-                  className="h-[820px] w-full bg-white"
+                  className="ydy-paper-preview block h-[820px] w-full"
                 />
               </>
             ) : (
-              <div className="max-h-[820px] overflow-y-auto text-xs">
+              <div className="max-h-[820px] overflow-y-auto bg-surface-panel text-xs">
                 {renderUnsyncedBar("px-5")}
 
                 <div className="space-y-4 p-5">
                   {/* Headline */}
                   <div
                     id="edit-headline"
-                    className={`rounded-xl border p-3.5 transition ${
+                    className={`rounded-xl border p-3.5 transition-colors ${
                       focusedSection === "edit-headline"
-                        ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
+                        ? "border-tone-warn-border bg-tone-warn-bg ring-2 ring-tone-warn-border"
                         : textHasFlaggedTerm(tailored.headline || "")
-                        ? "border-amber-300 bg-amber-50/30"
-                        : "border-slate-200 bg-white"
+                        ? "border-tone-warn-border bg-tone-warn-bg"
+                        : "border-hairline bg-surface-well"
                     }`}
                   >
-                    <label className="block text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                    <label className="block text-[11px] font-bold tracking-wide text-ink-3 uppercase">
                       Tailored Headline
                     </label>
                     <input
@@ -1038,23 +1045,23 @@ export function TailorDiffTab({
                       onChange={(e) =>
                         commitTailored({ ...tailored, headline: e.target.value })
                       }
-                      className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                      className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 text-sm font-semibold text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                     />
                   </div>
 
                   {/* Professional Summary */}
                   <div
                     id="edit-summary"
-                    className={`rounded-xl border p-3.5 transition ${
+                    className={`rounded-xl border p-3.5 transition-colors ${
                       focusedSection === "edit-summary"
-                        ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
+                        ? "border-tone-warn-border bg-tone-warn-bg ring-2 ring-tone-warn-border"
                         : textHasFlaggedTerm(tailored.summary || "")
-                        ? "border-amber-300 bg-amber-50/30"
-                        : "border-slate-200 bg-white"
+                        ? "border-tone-warn-border bg-tone-warn-bg"
+                        : "border-hairline bg-surface-well"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <label className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                      <label className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">
                         Professional Summary
                       </label>
                       {onSaveLiveEditToMaster && (
@@ -1068,7 +1075,7 @@ export function TailorDiffTab({
                             });
                             setSavedSummary(true);
                           }}
-                          className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-[#0F766E] hover:bg-teal-100"
+                          className="inline-flex items-center gap-1 rounded-[10px] border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[10px] font-semibold text-tone-pass-ink transition-colors hover:bg-tone-pass-bg-hover"
                         >
                           {savedSummary ? (
                             <>
@@ -1091,20 +1098,20 @@ export function TailorDiffTab({
                         setSavedSummary(false);
                         commitTailored({ ...tailored, summary: e.target.value });
                       }}
-                      className="mt-1.5 w-full resize-y rounded-lg border border-slate-200 p-2.5 text-xs leading-relaxed text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                      className="mt-1.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input p-2.5 text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                     />
                   </div>
 
                 {/* Core Competencies */}
                 <div
                   id="edit-competency"
-                  className={`rounded-xl border p-3.5 transition ${
+                  className={`rounded-xl border p-3.5 transition-colors ${
                     focusedSection === "edit-competency"
-                      ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
-                      : "border-slate-200 bg-white"
+                      ? "border-tone-warn-border bg-tone-warn-bg ring-2 ring-tone-warn-border"
+                      : "border-hairline bg-surface-well"
                   }`}
                 >
-                  <label className="block text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                  <label className="block text-[11px] font-bold tracking-wide text-ink-3 uppercase tabular-nums">
                     Core Competencies ({tailored.coreCompetencies.length})
                   </label>
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1117,8 +1124,8 @@ export function TailorDiffTab({
                           key={`${skill}-${idx}`}
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
                             isFlagged
-                              ? "border-amber-400 bg-amber-100 text-amber-950"
-                              : "border-slate-200 bg-slate-50 text-slate-800"
+                              ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink"
+                              : "border-hairline bg-surface-elevated text-ink-1"
                           }`}
                         >
                           <span>{skill}</span>
@@ -1126,7 +1133,7 @@ export function TailorDiffTab({
                             <button
                               type="button"
                               onClick={() => onApproveTermToMaster(skill)}
-                              className="rounded-full bg-[#0F766E] px-1.5 py-0.5 text-[9px] font-bold text-white hover:bg-teal-800"
+                              className="rounded-full bg-tone-pass-solid px-1.5 py-0.5 text-[9px] font-bold text-white transition-colors hover:brightness-110"
                               title="Confirm true and save to Master Resume & Canvas"
                             >
                               Save to Master
@@ -1143,7 +1150,7 @@ export function TailorDiffTab({
                                   ),
                               })
                             }
-                            className="rounded-full p-0.5 text-slate-400 hover:bg-rose-100 hover:text-rose-700"
+                            className="rounded-full p-0.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                             title="Remove skill from this tailored resume"
                           >
                             <X className="h-3 w-3" />
@@ -1157,11 +1164,11 @@ export function TailorDiffTab({
                       value={newSkillText}
                       onChange={(e) => setNewSkillText(e.target.value)}
                       placeholder="Add a verified skill chip..."
-                      className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                      className="min-w-0 flex-1 rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                     />
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                      className="ydy-tint-btn inline-flex items-center gap-1 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Add
@@ -1171,29 +1178,29 @@ export function TailorDiffTab({
 
                 {/* Work Experience Bullets */}
                 <div className="space-y-3">
-                  <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                  <div className="text-[11px] font-bold tracking-wide text-ink-3 uppercase tabular-nums">
                     Work Experience ({tailored.experience.length} roles)
                   </div>
                   {tailored.experience.map((exp) => (
                     <div
                       key={exp.id}
                       id={`edit-exp-${exp.id}`}
-                      className={`rounded-xl border p-3.5 transition ${
+                      className={`rounded-xl border p-3.5 transition-colors ${
                         focusedSection === `edit-exp-${exp.id}`
-                          ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
-                          : "border-slate-200 bg-white"
+                          ? "border-tone-warn-border bg-tone-warn-bg ring-2 ring-tone-warn-border"
+                          : "border-hairline bg-surface-well"
                       }`}
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <div>
-                          <span className="text-xs font-bold text-slate-900">
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-ink-1">
                             {exp.role}
                           </span>{" "}
-                          <span className="text-xs font-semibold text-[#1D4ED8]">
+                          <span className="text-xs font-semibold text-tone-info-ink">
                             @ {exp.company}
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-[11px] text-ink-3 tabular-nums">
                           {exp.dates}
                         </span>
                       </div>
@@ -1210,10 +1217,10 @@ export function TailorDiffTab({
                           return (
                             <div
                               key={bulletKey}
-                              className={`rounded-lg border p-2 ${
+                              className={`rounded-xl border p-2 ${
                                 flaggedHere
-                                  ? "border-amber-300 bg-amber-50/40"
-                                  : "border-slate-100 bg-slate-50/60"
+                                  ? "border-tone-warn-border bg-tone-warn-bg"
+                                  : "border-hairline bg-surface-panel"
                               }`}
                             >
                               <textarea
@@ -1227,7 +1234,7 @@ export function TailorDiffTab({
                                   )
                                 }
                                 placeholder="Write a concrete, verifiable action-impact bullet..."
-                                className="w-full resize-y rounded-md border border-slate-200 bg-white p-2 text-xs leading-relaxed text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                                className="w-full resize-y rounded-[10px] border border-hairline bg-surface-input p-2 text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                               />
                               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-1">
@@ -1237,7 +1244,7 @@ export function TailorDiffTab({
                                     onClick={() =>
                                       handleMoveBullet(exp.id, bIdx, -1)
                                     }
-                                    className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-30"
+                                    className="rounded-md p-1 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1 disabled:opacity-30"
                                     title="Move bullet up"
                                   >
                                     <ArrowUp className="h-3 w-3" />
@@ -1248,7 +1255,7 @@ export function TailorDiffTab({
                                     onClick={() =>
                                       handleMoveBullet(exp.id, bIdx, 1)
                                     }
-                                    className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-30"
+                                    className="rounded-md p-1 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1 disabled:opacity-30"
                                     title="Move bullet down"
                                   >
                                     <ArrowDown className="h-3 w-3" />
@@ -1258,7 +1265,7 @@ export function TailorDiffTab({
                                     onClick={() =>
                                       handleDeleteBullet(exp.id, bIdx)
                                     }
-                                    className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                    className="rounded-md p-1 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                                     title="Delete bullet"
                                   >
                                     <Trash2 className="h-3 w-3" />
@@ -1284,7 +1291,7 @@ export function TailorDiffTab({
                                           [bulletKey]: true,
                                         }));
                                       }}
-                                      className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-[#0F766E] hover:bg-teal-100"
+                                      className="inline-flex items-center gap-1 rounded-[10px] border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[10px] font-semibold text-tone-pass-ink transition-colors hover:bg-tone-pass-bg-hover"
                                       title="Add this bullet to your Master Resume & YouDoYouCanvas for future roles"
                                     >
                                       {savedBulletKeys[bulletKey] ? (
@@ -1309,7 +1316,7 @@ export function TailorDiffTab({
                       <button
                         type="button"
                         onClick={() => handleAddBullet(exp.id)}
-                        className="mt-2 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                        className="mt-2 inline-flex items-center gap-1 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1 text-[11px] font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                       >
                         <Plus className="h-3 w-3" />
                         Add Bullet
@@ -1321,20 +1328,20 @@ export function TailorDiffTab({
                 {/* Projects */}
                 {tailored.projects && tailored.projects.length > 0 && (
                   <div className="space-y-3">
-                    <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                    <div className="text-[11px] font-bold tracking-wide text-ink-3 uppercase tabular-nums">
                       Projects ({tailored.projects.length})
                     </div>
                     {tailored.projects.map((proj) => (
                       <div
                         key={proj.id}
                         id={`edit-proj-${proj.id}`}
-                        className={`rounded-xl border p-3.5 transition ${
+                        className={`rounded-xl border p-3.5 transition-colors ${
                           focusedSection === `edit-proj-${proj.id}`
-                            ? "border-amber-400 bg-amber-50/50 ring-2 ring-amber-300"
-                            : "border-slate-200 bg-white"
+                            ? "border-tone-warn-border bg-tone-warn-bg ring-2 ring-tone-warn-border"
+                            : "border-hairline bg-surface-well"
                         }`}
                       >
-                        <div className="text-xs font-bold text-slate-900">
+                        <div className="text-xs font-bold text-ink-1">
                           {proj.name}
                         </div>
                         <textarea
@@ -1350,7 +1357,7 @@ export function TailorDiffTab({
                               ),
                             })
                           }
-                          className="mt-1.5 w-full resize-y rounded-md border border-slate-200 p-2 text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                          className="mt-1.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input p-2 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                         />
                         <input
                           value={proj.tech.join(", ")}
@@ -1371,7 +1378,7 @@ export function TailorDiffTab({
                             })
                           }
                           placeholder="Tech stack (comma-separated)"
-                          className="mt-1.5 w-full rounded-md border border-slate-200 px-2.5 py-1 text-[11px] text-slate-700 focus:border-[#1D4ED8] focus:outline-none"
+                          className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-[11px] text-ink-2 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                         />
                       </div>
                     ))}

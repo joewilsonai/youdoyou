@@ -1036,20 +1036,25 @@ export function NebulaVoiceInterview({
   // Minimized floating living Liquid Glass orb pill (keeps voice live while leaving 98% of screen free!)
   if (minimized) {
     return (
-      <div className="ydy-nebula-hud fixed right-4 bottom-4 z-40 flex items-center gap-1.5 rounded-full py-1.5 pr-2.5 pl-1.5 text-white">
+      <div
+        data-theme="obsidian"
+        className="ydy-nebula-hud fixed right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-1.5 rounded-full py-1.5 pr-2.5 pl-1.5 text-ink-1"
+      >
         <audio ref={audioElRef} autoPlay playsInline className="hidden" />
         <button
           type="button"
           onClick={() => setMinimized(false)}
-          className="flex items-center gap-2 rounded-full pr-1 text-left transition hover:opacity-90"
+          className="flex min-w-0 items-center gap-2 rounded-full pr-1 text-left transition-opacity hover:opacity-90"
           title="Expand Real-Talk Liz panel"
         >
           <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full">
             <canvas ref={canvasRef} className="h-full w-full" />
           </div>
-          <div className="text-[11px] leading-tight">
-            <div className="font-display font-bold text-white">Real-Talk Liz</div>
-            <div className="text-[10px] text-cyan-300 tabular-nums">
+          <div className="min-w-0 text-[11px] leading-tight">
+            <div className="font-display truncate font-bold text-ink-1">
+              Real-Talk Liz
+            </div>
+            <div className="truncate text-[10px] text-tone-info-ink tabular-nums">
               {status === "connected"
                 ? `Live · ${mins}:${secs}`
                 : status === "connecting"
@@ -1062,20 +1067,24 @@ export function NebulaVoiceInterview({
           <button
             type="button"
             onClick={toggleMute}
-            className="rounded-full border border-white/15 bg-white/8 p-1.5 text-slate-200 transition hover:bg-white/15"
+            className={`shrink-0 rounded-full border p-1.5 transition-colors ${
+              muted
+                ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink hover:bg-tone-warn-bg-hover"
+                : "border-hairline bg-surface-well text-tone-pass-ink hover:border-hairline-strong hover:bg-surface-hover"
+            }`}
             title={muted ? "Unmute" : "Mute"}
           >
             {muted ? (
-              <MicOff className="h-3.5 w-3.5 text-amber-300" />
+              <MicOff className="h-3.5 w-3.5" />
             ) : (
-              <Mic className="h-3.5 w-3.5 text-teal-300" />
+              <Mic className="h-3.5 w-3.5" />
             )}
           </button>
         )}
         <button
           type="button"
           onClick={() => setMinimized(false)}
-          className="rounded-full border border-white/15 bg-white/8 p-1.5 text-slate-200 transition hover:bg-white/15"
+          className="shrink-0 rounded-full border border-hairline bg-surface-well p-1.5 text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
           title="Expand Real-Talk Liz panel"
         >
           <Maximize2 className="h-3.5 w-3.5" />
@@ -1087,20 +1096,21 @@ export function NebulaVoiceInterview({
   // Non-blocking floating macOS 27 Liquid Glass companion HUD anchored bottom-right
   return (
     <aside
+      data-theme="obsidian"
       aria-label="Real-Talk Liz live voice coach"
-      className="ydy-nebula-hud modal-enter fixed right-4 bottom-4 z-40 flex max-h-[min(86vh,700px)] w-[calc(100vw-2rem)] max-w-[392px] flex-col overflow-hidden rounded-[26px] text-slate-100"
+      className="ydy-nebula-hud modal-enter fixed right-4 bottom-4 z-40 flex max-h-[min(86vh,700px)] w-[calc(100vw-2rem)] max-w-[392px] flex-col overflow-hidden rounded-[20px] text-ink-1"
     >
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
 
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-hairline px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="nebula-dot h-2.5 w-2.5 shrink-0 rounded-full" />
           <div className="min-w-0">
-            <div className="font-display text-xs font-bold text-white">
+            <div className="font-display text-xs font-bold text-ink-1">
               Real-Talk Liz
             </div>
-            <div className="flex items-center gap-1 text-[10px] text-cyan-300/90">
+            <div className="flex min-w-0 items-center gap-1 text-[10px] text-tone-info-ink">
               <Eye className="h-3 w-3 shrink-0" />
               <span className="truncate">Seeing: {activeScreenLabel}</span>
             </div>
@@ -1109,7 +1119,7 @@ export function NebulaVoiceInterview({
 
         <div className="flex shrink-0 items-center gap-1">
           {status === "connected" && (
-            <span className="mr-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-cyan-300 tabular-nums">
+            <span className="mr-1 rounded-full border border-hairline bg-surface-well px-2 py-0.5 font-mono text-[10px] text-tone-info-ink tabular-nums">
               {mins}:{secs}
             </span>
           )}
@@ -1118,7 +1128,7 @@ export function NebulaVoiceInterview({
               <button
                 type="button"
                 onClick={() => void handleConfirmResetMemory()}
-                className="rounded-lg border border-amber-400/50 bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/30"
+                className="rounded-[10px] border border-tone-warn-border bg-tone-warn-bg px-2 py-1 text-[10px] font-bold text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover"
                 title="Click again to wipe Liz's saved chat memory"
               >
                 Clear?
@@ -1127,7 +1137,7 @@ export function NebulaVoiceInterview({
               <button
                 type="button"
                 onClick={() => setConfirmResetMemory(true)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-amber-300"
+                className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-tone-warn-ink"
                 title={`Clear Liz's remembered chat (${memory.length} saved turns)`}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -1136,7 +1146,7 @@ export function NebulaVoiceInterview({
           <button
             type="button"
             onClick={() => setMinimized(true)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
             title="Minimize to floating orb"
           >
             <Minimize2 className="h-3.5 w-3.5" />
@@ -1149,7 +1159,7 @@ export function NebulaVoiceInterview({
               await cleanupSession();
               onClose();
             }}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
             title="Close Real-Talk Liz"
           >
             <X className="h-3.5 w-3.5" />
@@ -1158,26 +1168,28 @@ export function NebulaVoiceInterview({
       </div>
 
       {/* Dedicated Job Description Context Strip (never truncated — inspect, pick, or paste JD directly) */}
-      <div className="border-b border-white/10 bg-slate-950/75 px-3.5 py-1.5">
-        <div className="flex items-center justify-between gap-2">
+      <div className="border-b border-hairline bg-surface-well px-3.5 py-2">
+        <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
             <FileText
               className={`h-3.5 w-3.5 shrink-0 ${
-                effectiveJobDescription ? "text-teal-300" : "text-amber-300"
+                effectiveJobDescription
+                  ? "text-tone-pass-ink"
+                  : "text-tone-warn-ink"
               }`}
             />
             {effectiveJobDescription ? (
-              <span className="truncate text-teal-200">
-                <strong className="font-semibold text-teal-300">
+              <span className="truncate text-ink-1">
+                <strong className="font-semibold text-tone-pass-ink">
                   JD loaded
                 </strong>
                 {effectiveJobLabel ? ` · ${effectiveJobLabel}` : ""}
-                <span className="ml-1 text-[10px] text-teal-300/75">
+                <span className="ml-1 text-[10px] text-ink-3 tabular-nums">
                   ({effectiveJobDescription.length.toLocaleString()} chars)
                 </span>
               </span>
             ) : (
-              <span className="truncate text-amber-200/90">
+              <span className="truncate text-tone-warn-ink">
                 No JD attached on this screen
               </span>
             )}
@@ -1186,10 +1198,10 @@ export function NebulaVoiceInterview({
           <button
             type="button"
             onClick={() => setJdDrawerOpen((v) => !v)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+            className={`inline-flex shrink-0 items-center gap-1 rounded-[10px] border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
               effectiveJobDescription
-                ? "border-teal-400/35 bg-teal-500/15 text-teal-200 hover:bg-teal-500/25"
-                : "border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink hover:bg-tone-pass-bg-hover"
+                : "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink hover:bg-tone-warn-bg-hover"
             }`}
           >
             {effectiveJobDescription ? "View / Change JD" : "+ Attach JD"}
@@ -1202,15 +1214,15 @@ export function NebulaVoiceInterview({
         </div>
 
         {jdDrawerOpen && (
-          <div className="mt-2 space-y-2 border-t border-white/10 pt-2 text-[11px]">
+          <div className="mt-2 space-y-2 border-t border-hairline pt-2 text-[11px]">
             <div className="space-y-1">
-              <label className="block text-[10px] font-semibold tracking-wide text-slate-400 uppercase">
+              <label className="block text-[10px] font-semibold tracking-wide text-ink-3 uppercase">
                 Job Description Liz Sees
               </label>
               <select
                 value={selectedJobOverrideId}
                 onChange={(e) => setSelectedJobOverrideId(e.target.value)}
-                className="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-100 focus:border-cyan-400 focus:outline-none"
+                className="w-full rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-[11px] text-ink-1 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
               >
                 <option value="">
                   Auto — active job on screen
@@ -1231,23 +1243,23 @@ export function NebulaVoiceInterview({
                 value={customJdText}
                 onChange={(e) => setCustomJdText(e.target.value)}
                 placeholder="Paste the full job description here so Liz can check your resume against every requirement..."
-                className="w-full resize-none rounded-lg border border-white/15 bg-slate-900/90 p-2 text-[11px] leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                className="w-full resize-none rounded-[10px] border border-hairline bg-surface-input p-2 text-[11px] leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
               />
             ) : effectiveJobDescription ? (
-              <div className="max-h-24 overflow-y-auto rounded-lg border border-white/10 bg-black/40 p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-slate-300">
+              <div className="max-h-24 overflow-y-auto rounded-xl border border-hairline bg-surface-input p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-ink-2">
                 {effectiveJobDescription.slice(0, 1500)}
                 {effectiveJobDescription.length > 1500 ? "\n…(full JD up to 7,500 chars sent to Liz)" : ""}
               </div>
             ) : (
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[10px] text-ink-3">
                 Pick one of your saved jobs above, switch to a job in the{" "}
-                <strong className="text-slate-200">Jobs</strong> tab, or choose{" "}
-                <strong className="text-slate-200">Paste a custom Job Description</strong>.
+                <strong className="text-ink-1">Jobs</strong> tab, or choose{" "}
+                <strong className="text-ink-1">Paste a custom Job Description</strong>.
               </p>
             )}
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] text-slate-400">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <span className="min-w-0 text-[10px] text-ink-3">
                 {status === "connected"
                   ? "Live session syncs automatically when you change this."
                   : "Loaded automatically when you click Talk to Liz."}
@@ -1256,7 +1268,7 @@ export function NebulaVoiceInterview({
                 <button
                   type="button"
                   onClick={() => void handleSendJdNow()}
-                  className="shrink-0 rounded-md bg-teal-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-teal-500"
+                  className="shrink-0 rounded-[10px] bg-tone-pass-solid px-2.5 py-1 text-[10px] font-bold text-white transition-colors hover:brightness-110"
                 >
                   {jdSentFlash ? "Sent to Liz!" : "Push JD now"}
                 </button>
@@ -1268,22 +1280,22 @@ export function NebulaVoiceInterview({
 
       {/* Incoming Coaching Focus Banner */}
       {trimmedFocusPrompt && (
-        <div className="border-b border-cyan-400/20 bg-cyan-950/35 px-3.5 py-1.5">
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/10 px-2.5 py-1.5">
+        <div className="border-b border-hairline bg-surface-well px-3.5 py-2">
+          <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-tone-info-border bg-tone-info-bg px-2.5 py-1.5">
             <div className="flex min-w-0 items-start gap-1.5">
-              <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
+              <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-info-ink" />
               <p
-                className="line-clamp-2 text-[11px] leading-snug text-cyan-100"
+                className="line-clamp-2 text-[11px] leading-snug text-ink-1"
                 title={trimmedFocusPrompt}
               >
-                <span className="font-semibold text-cyan-300">Focus:</span>{" "}
+                <span className="font-semibold text-tone-info-ink">Focus:</span>{" "}
                 {trimmedFocusPrompt}
               </p>
             </div>
             <button
               type="button"
               onClick={() => void handleStarterChipClick(trimmedFocusPrompt)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/35 bg-cyan-400/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 transition hover:bg-cyan-400/30"
+              className="inline-flex shrink-0 items-center gap-1 rounded-[10px] border border-tone-info-border bg-tone-info-bg px-2 py-1 text-[10px] font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover"
               title={
                 status === "connected"
                   ? "Send this focus prompt to Liz now"
@@ -1312,15 +1324,15 @@ export function NebulaVoiceInterview({
       )}
 
       {/* Volumetric Voice Orb Stage (screen stays visible behind & beside!) */}
-      <div className="relative flex flex-col items-center bg-[radial-gradient(circle_at_center,rgba(29,78,216,0.22)_0%,rgba(5,8,22,0.96)_72%)] px-3.5 pt-2.5 pb-3">
-        <div className="max-w-full px-1 text-center text-[11px] font-medium text-slate-300">
+      <div className="relative flex flex-col items-center bg-[radial-gradient(circle_at_center,rgba(var(--ydy-tint-rgb),0.20)_0%,var(--surface-canvas)_74%)] px-3.5 pt-2.5 pb-3">
+        <div className="max-w-full px-1 text-center text-[11px] font-medium text-ink-2 tabular-nums">
           {status === "idle" &&
             (memory.length > 0
               ? `Ready to pick up where you left off (${memory.length} saved turns)`
               : "Straight talk on your resume, knockouts, or jobs")}
           {status === "connecting" && (
             <span
-              className="inline-flex max-w-full items-center gap-1.5 text-cyan-300"
+              className="inline-flex max-w-full items-center gap-1.5 text-tone-info-ink"
               title={queuedPrompt || undefined}
             >
               <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
@@ -1332,28 +1344,34 @@ export function NebulaVoiceInterview({
             </span>
           )}
           {status === "connected" && speakerState === "ai_speaking" && (
-            <span className="inline-flex items-center gap-1.5 text-cyan-300">
+            <span className="inline-flex items-center gap-1.5 text-tone-info-ink">
               <Volume2 className="h-3 w-3" />
               Liz speaking
             </span>
           )}
           {status === "connected" && speakerState === "user_speaking" && (
-            <span className="inline-flex items-center gap-1.5 text-teal-300">
+            <span className="inline-flex items-center gap-1.5 text-tone-pass-ink">
               <Mic className="h-3 w-3" />
               Listening to you
             </span>
           )}
           {status === "connected" && speakerState === "listening" && (
-            <span className="inline-flex items-center gap-1.5 text-blue-300">
+            <span
+              className={`inline-flex items-center gap-1.5 ${
+                muted ? "text-tone-warn-ink" : "text-tone-info-ink"
+              }`}
+            >
               <Sparkles className="h-3 w-3" />
               {muted ? "Mic muted" : "Live · Talk while you browse"}
             </span>
           )}
-          {status === "error" && "Connection interrupted"}
+          {status === "error" && (
+            <span className="text-tone-stop-ink">Connection interrupted</span>
+          )}
         </div>
 
         <div
-          className={`my-1 w-full transition-all ${
+          className={`my-1 w-full transition-[height] duration-200 ${
             jdDrawerOpen ? "h-[84px]" : "h-[145px]"
           }`}
         >
@@ -1365,7 +1383,7 @@ export function NebulaVoiceInterview({
         </div>
 
         {errorMsg && (
-          <div className="mb-2 w-full rounded-lg border border-rose-500/40 bg-rose-950/70 px-3 py-1.5 text-[11px] text-rose-200">
+          <div className="mb-2 w-full rounded-xl border border-tone-stop-border bg-tone-stop-bg px-3 py-1.5 text-[11px] text-tone-stop-ink">
             {errorMsg}
           </div>
         )}
@@ -1400,10 +1418,10 @@ export function NebulaVoiceInterview({
               <button
                 type="button"
                 onClick={toggleMute}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
                   muted
-                    ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
-                    : "border-white/15 bg-white/8 text-slate-200 hover:bg-white/15"
+                    ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink hover:bg-tone-warn-bg-hover"
+                    : "border-hairline bg-surface-well text-ink-1 hover:border-hairline-strong hover:bg-surface-hover"
                 }`}
               >
                 {muted ? (
@@ -1417,7 +1435,7 @@ export function NebulaVoiceInterview({
               <button
                 type="button"
                 onClick={handleFinishAndPin}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-teal-600"
+                className="inline-flex items-center gap-1.5 rounded-full bg-tone-pass-solid px-3.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:brightness-110"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Pin to Canvas
@@ -1431,7 +1449,7 @@ export function NebulaVoiceInterview({
                   await cleanupSession();
                   setStatus("idle");
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-950/60 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200 hover:bg-rose-900/70"
+                className="inline-flex items-center gap-1 rounded-full border border-tone-stop-border bg-tone-stop-bg px-2.5 py-1.5 text-[11px] font-semibold text-tone-stop-ink transition-colors hover:bg-tone-stop-bg-hover"
                 title="End call"
               >
                 <PhoneOff className="h-3 w-3" />
@@ -1442,40 +1460,46 @@ export function NebulaVoiceInterview({
       </div>
 
       {/* Compact Rolling Transcript (shows remembered prior chat + live turns) */}
-      <div className="min-h-[60px] max-h-[168px] flex-1 space-y-2 overflow-y-auto border-t border-white/10 bg-black/30 px-3 py-2.5 text-[11px]">
+      <div className="min-h-[60px] max-h-[168px] flex-1 space-y-2 overflow-y-auto border-t border-hairline bg-surface-input px-3 py-2.5 text-[11px]">
         {priorMemory.length === 0 && transcripts.length === 0 ? (
-          <p className="text-center text-slate-400">
+          <p className="text-center text-ink-3">
             Your resume &amp; screen stay visible right beside me. Tap a quick ask below or click{" "}
-            <strong className="text-slate-200">Talk to Liz</strong> for zero-BS coaching.
+            <strong className="text-ink-1">Talk to Liz</strong> for zero-BS coaching.
           </p>
         ) : (
           <>
             {priorMemory.length > 0 && (
               <>
-                <div className="flex items-center justify-center gap-1.5 pb-1 text-[10px] font-semibold text-slate-400">
-                  <History className="h-3 w-3 text-cyan-400/80" />
+                <div className="flex items-center justify-center gap-1.5 pb-1 text-[10px] font-semibold text-ink-3">
+                  <History className="h-3 w-3 text-tone-info-ink" />
                   <span>Remembered from earlier · Liz won&apos;t repeat herself</span>
                 </div>
                 {priorMemory.map((entry) => (
                   <div
                     key={entry.id}
-                    className={`rounded-xl px-3 py-2 leading-relaxed opacity-75 ${
+                    className={`rounded-xl border px-3 py-2 leading-relaxed text-ink-2 ${
                       entry.source === "user"
-                        ? "ml-4 border border-teal-500/20 bg-teal-950/25 text-teal-100"
-                        : "mr-4 border border-blue-500/15 bg-slate-900/60 text-slate-200"
+                        ? "ml-4 border-tone-pass-border bg-tone-pass-bg"
+                        : "mr-4 border-hairline bg-surface-well"
                     }`}
                   >
-                    <span className="mr-1.5 font-bold text-slate-400">
+                    <span
+                      className={`mr-1.5 font-bold ${
+                        entry.source === "user"
+                          ? "text-tone-pass-ink"
+                          : "text-ink-3"
+                      }`}
+                    >
                       {entry.source === "user" ? "You:" : "Liz:"}
                     </span>
                     {entry.text}
                   </div>
                 ))}
                 {transcripts.length > 0 && (
-                  <div className="flex items-center gap-2 py-1 text-[10px] font-semibold text-cyan-300/80">
-                    <span className="h-px flex-1 bg-cyan-400/20" />
+                  <div className="flex items-center gap-2 py-1 text-[10px] font-semibold text-tone-info-ink">
+                    <span className="h-px flex-1 bg-tone-info-border" />
                     <span>Live now</span>
-                    <span className="h-px flex-1 bg-cyan-400/20" />
+                    <span className="h-px flex-1 bg-tone-info-border" />
                   </div>
                 )}
               </>
@@ -1483,13 +1507,19 @@ export function NebulaVoiceInterview({
             {transcripts.map((entry) => (
               <div
                 key={entry.id}
-                className={`rounded-xl px-3 py-2 leading-relaxed ${
+                className={`rounded-xl border px-3 py-2 leading-relaxed text-ink-1 ${
                   entry.source === "user"
-                    ? "ml-4 border border-teal-500/30 bg-teal-950/40 text-teal-50"
-                    : "mr-4 border border-blue-500/25 bg-slate-900/90 text-slate-100"
+                    ? "ml-4 border-tone-pass-border bg-tone-pass-bg"
+                    : "mr-4 border-tone-info-border bg-surface-panel"
                 }`}
               >
-                <span className="mr-1.5 font-bold text-slate-400">
+                <span
+                  className={`mr-1.5 font-bold ${
+                    entry.source === "user"
+                      ? "text-tone-pass-ink"
+                      : "text-tone-info-ink"
+                  }`}
+                >
                   {entry.source === "user" ? "You:" : "Liz:"}
                 </span>
                 {entry.text}
@@ -1501,9 +1531,9 @@ export function NebulaVoiceInterview({
       </div>
 
       {/* 3 Contextual 1-Click Starter Prompt Chips */}
-      <div className="border-t border-white/10 bg-slate-950/55 px-3 pt-2 pb-1.5">
-        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-          <span className="font-semibold tracking-wide text-slate-300/90 uppercase">
+      <div className="border-t border-hairline bg-surface-well px-3 pt-2 pb-1.5">
+        <div className="mb-1 flex min-w-0 items-center justify-between gap-2 text-[10px] text-ink-3">
+          <span className="shrink-0 font-semibold tracking-wide text-ink-2 uppercase">
             Quick asks
           </span>
           <span className="truncate">
@@ -1522,17 +1552,17 @@ export function NebulaVoiceInterview({
                 key={prompt}
                 type="button"
                 onClick={() => void handleStarterChipClick(prompt)}
-                className={`group flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-left text-[11px] leading-snug transition ${
+                className={`group flex w-full min-w-0 items-center justify-between gap-2 rounded-[10px] border px-2.5 py-1 text-left text-[11px] leading-snug transition-colors ${
                   isQueued
-                    ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-100"
-                    : "border-white/12 bg-white/[0.04] text-slate-200 hover:border-cyan-400/40 hover:bg-cyan-500/12 hover:text-white"
+                    ? "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
+                    : "border-hairline bg-surface-well text-ink-1 hover:border-tone-info-border hover:bg-tone-info-bg"
                 }`}
               >
                 <span className="truncate">{prompt}</span>
                 {isQueued ? (
-                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-cyan-300" />
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-tone-info-ink" />
                 ) : (
-                  <ArrowUpRight className="h-3 w-3 shrink-0 text-slate-500 transition group-hover:text-cyan-300" />
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-ink-3 transition-colors group-hover:text-tone-info-ink" />
                 )}
               </button>
             );
@@ -1541,8 +1571,8 @@ export function NebulaVoiceInterview({
       </div>
 
       {/* Text barge-in bar */}
-      <div className="border-t border-white/10 px-3 py-2">
-        <div className="flex gap-1.5">
+      <div className="border-t border-hairline px-3 py-2">
+        <div className="flex min-w-0 gap-1.5">
           <input
             value={textInput}
             disabled={status !== "connected"}
@@ -1558,13 +1588,14 @@ export function NebulaVoiceInterview({
                 ? "Type a number, link, or question..."
                 : "Start voice to speak or type..."
             }
-            className="w-full rounded-lg border border-white/15 bg-white/6 px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none disabled:opacity-45"
+            className="min-w-0 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-1.5 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg disabled:opacity-45"
           />
           <button
             type="button"
+            aria-label="Send message to Liz"
             disabled={status !== "connected" || !textInput.trim()}
             onClick={() => void handleSendTextBargeIn()}
-            className="rounded-lg bg-white/10 px-2.5 py-1.5 text-slate-200 hover:bg-white/20 disabled:opacity-40"
+            className="shrink-0 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover disabled:opacity-40"
           >
             <Send className="h-3.5 w-3.5" />
           </button>

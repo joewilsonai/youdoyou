@@ -134,32 +134,32 @@ export function OnboardingWizard({
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-wizard-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-md sm:p-5"
     >
-      <div className="ydy-nebula-hud modal-enter relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[26px] text-white">
+      <div className="ydy-modal-shell modal-enter relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[20px] text-ink-1">
         {/* Progress Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.015] px-6 py-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 font-display text-xs font-extrabold tracking-tight text-white shadow-sm">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface-well px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="ydy-app-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] font-display text-xs font-extrabold tracking-tight text-white">
               YDY
             </div>
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
               {STEPS.map((s) => {
                 const isActive = step === s.num;
                 const isCompleted = step > s.num;
                 return (
                   <span
                     key={s.num}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 font-semibold transition-colors ${
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 font-semibold transition-colors ${
                       isActive
-                        ? "bg-white text-slate-950 shadow-sm"
+                        ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
                         : isCompleted
-                        ? "border border-teal-400/25 bg-teal-500/15 text-teal-200"
-                        : "border border-white/[0.07] bg-white/[0.04] text-slate-400"
+                        ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
+                        : "border-hairline bg-surface-well text-ink-3"
                     }`}
                   >
                     {isCompleted ? (
-                      <Check className="h-3 w-3 text-teal-300" />
+                      <Check className="h-3 w-3 text-tone-pass-ink" />
                     ) : (
                       <span className="tabular-nums">{s.num}.</span>
                     )}
@@ -173,7 +173,7 @@ export function OnboardingWizard({
           <button
             type="button"
             onClick={onStartBlank}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-400 hover:bg-white/[0.07] hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-transparent px-2.5 text-xs font-medium text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1 focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
           >
             Start blank
             <X className="h-3.5 w-3.5" />
@@ -181,20 +181,20 @@ export function OnboardingWizard({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 sm:p-8">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8">
           {step === 1 && (
             <div className="space-y-7">
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-300/90">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tone-info-ink">
                   Career Vault · Zero Fabrication
                 </p>
                 <h2
                   id="onboarding-wizard-title"
-                  className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-[26px]"
+                  className="font-display text-2xl font-extrabold tracking-tight text-ink-1 sm:text-[26px]"
                 >
                   Welcome, {userName}. One Career Vault, zero clutter.
                 </h2>
-                <p className="max-w-2xl text-sm leading-relaxed text-slate-300">
+                <p className="max-w-2xl text-sm leading-relaxed text-ink-2">
                   Most AI job tools either spam generic applications or lock you
                   into a static document. YouDoYou pairs a living visual board
                   with your verified Master Resume so every application stays
@@ -203,99 +203,99 @@ export function OnboardingWizard({
               </div>
 
               <div className="grid gap-4 sm:grid-cols-3">
-                <div className="flex flex-col rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                <div className="flex min-w-0 flex-col rounded-[18px] border border-hairline bg-surface-well p-5">
                   <div className="flex items-center justify-between">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-500/12 text-cyan-300 ring-1 ring-cyan-400/20">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-tone-info-border bg-tone-info-bg text-tone-info-ink">
                       <Layers className="h-4 w-4" />
                     </div>
-                    <span className="font-mono text-[11px] font-medium text-slate-500">
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-ink-3">
                       01
                     </span>
                   </div>
-                  <h3 className="mt-4 font-display text-sm font-bold text-white">
+                  <h3 className="mt-4 font-display text-sm font-bold text-ink-1">
                     Career Vault (Canvas + Master)
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300/90">
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
                     Dump raw wins, proof links, and voice notes on{" "}
-                    <strong className="font-semibold text-white">
+                    <strong className="font-semibold text-ink-1">
                       YouDoYouCanvas
                     </strong>
                     ; keep your complete, structured{" "}
-                    <strong className="font-semibold text-white">
+                    <strong className="font-semibold text-ink-1">
                       Master Resume
                     </strong>{" "}
                     (never forced into 1 page) as your verified source of truth.
                   </p>
                   <div className="mt-auto pt-4">
-                    <div className="border-t border-white/[0.07] pt-3 text-[11px] font-medium text-cyan-200/80">
+                    <div className="border-t border-hairline pt-3 text-[11px] font-medium text-tone-info-ink">
                       YouDoYouCanvas ↔{" "}
-                      <code className="font-mono text-slate-200">cv.md</code>{" "}
+                      <code className="font-mono text-ink-1">cv.md</code>{" "}
                       synced
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-col rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                <div className="flex min-w-0 flex-col rounded-[18px] border border-hairline bg-surface-well p-5">
                   <div className="flex items-center justify-between">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-500/12 text-teal-300 ring-1 ring-teal-400/20">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink">
                       <Gauge className="h-4 w-4" />
                     </div>
-                    <span className="font-mono text-[11px] font-medium text-slate-500">
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-ink-3">
                       02
                     </span>
                   </div>
-                  <h3 className="mt-4 font-display text-sm font-bold text-white">
+                  <h3 className="mt-4 font-display text-sm font-bold text-ink-1">
                     Jobs (Score → Tailor → Submit)
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300/90">
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
                     Evaluate real openings with brutal honesty (including clear{" "}
-                    <strong className="font-semibold text-white">Skip</strong>{" "}
+                    <strong className="font-semibold text-ink-1">Skip</strong>{" "}
                     calls), inspect zero-fabrication resume diffs, and export
                     recruiter-ready PDFs.
                   </p>
                   <div className="mt-auto pt-4">
-                    <div className="border-t border-white/[0.07] pt-3 text-[11px] font-medium text-teal-200/80">
+                    <div className="border-t border-hairline pt-3 text-[11px] font-medium text-tone-pass-ink">
                       Honest 1–5 fit · ATS-clean PDF
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-col rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                <div className="flex min-w-0 flex-col rounded-[18px] border border-hairline bg-surface-well p-5">
                   <div className="flex items-center justify-between">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/12 text-blue-300 ring-1 ring-blue-400/20">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-tone-info-border bg-tone-info-bg text-tone-info-ink">
                       <ShieldCheck className="h-4 w-4" />
                     </div>
-                    <span className="font-mono text-[11px] font-medium text-slate-500">
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-ink-3">
                       03
                     </span>
                   </div>
-                  <h3 className="mt-4 font-display text-sm font-bold text-white">
+                  <h3 className="mt-4 font-display text-sm font-bold text-ink-1">
                     Private &amp; You Press Submit
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300/90">
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
                     Row-level security locked to your Google account, in-memory
                     file parsing, 1-click wipe/delete, and zero auto-submitting.
                   </p>
                   <div className="mt-auto pt-4">
-                    <div className="border-t border-white/[0.07] pt-3 text-[11px] font-medium text-blue-200/80">
+                    <div className="border-t border-hairline pt-3 text-[11px] font-medium text-tone-info-ink">
                       RLS vault · Manual submit gate
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
                 <button
                   type="button"
                   onClick={onStartBlank}
-                  className="inline-flex h-10 items-center rounded-xl px-3 text-xs font-medium text-slate-400 hover:bg-white/[0.06] hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                  className="inline-flex h-10 items-center rounded-[10px] border border-transparent px-3 text-xs font-medium text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1 focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 >
                   Skip and start from a blank canvas
                 </button>
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2563EB] px-5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(37,99,235,0.42)] hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                  className="ydy-tint-btn inline-flex h-10 items-center gap-2 rounded-[10px] px-5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 >
                   Upload My First Master Resume
                   <ArrowRight className="h-4 w-4" />
@@ -307,23 +307,23 @@ export function OnboardingWizard({
           {step === 2 && (
             <div className="space-y-6">
               <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-300/90">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tone-info-ink">
                   Step 2 · In-Memory Parsing
                 </p>
                 <h2
                   id="onboarding-wizard-title"
-                  className="font-display text-2xl font-extrabold tracking-tight text-white"
+                  className="font-display text-2xl font-extrabold tracking-tight text-ink-1"
                 >
                   Drop your existing resume(s) here
                 </h2>
-                <p className="text-sm leading-relaxed text-slate-300">
+                <p className="text-sm leading-relaxed text-ink-2">
                   Upload 1 or more PDF, DOCX, TXT, or Markdown files. Parsed in
                   memory only (never stored as raw files) to build both your{" "}
-                  <strong className="font-semibold text-white">
+                  <strong className="font-semibold text-ink-1">
                     Master Resume
                   </strong>{" "}
                   and{" "}
-                  <strong className="font-semibold text-white">
+                  <strong className="font-semibold text-ink-1">
                     YouDoYouCanvas
                   </strong>
                   .
@@ -351,10 +351,10 @@ export function OnboardingWizard({
                     fileInputRef.current?.click();
                   }
                 }}
-                className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-7 text-center transition focus:outline-none focus:ring-2 focus:ring-cyan-400/30 ${
+                className={`flex cursor-pointer flex-col items-center justify-center rounded-[18px] border border-dashed px-6 py-7 text-center transition-colors focus:outline-none focus:ring-2 focus:ring-tone-info-bg ${
                   dragActive
-                    ? "border-cyan-400 bg-cyan-500/12"
-                    : "border-white/20 bg-white/[0.025] hover:border-cyan-400/60 hover:bg-white/[0.05]"
+                    ? "border-tone-info-border bg-surface-selected"
+                    : "border-hairline-strong bg-surface-well hover:border-tone-info-border hover:bg-surface-hover"
                 }`}
               >
                 <input
@@ -370,26 +370,26 @@ export function OnboardingWizard({
                 />
                 {parsing ? (
                   <>
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/12 text-cyan-300">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-tone-info-border bg-tone-info-bg text-tone-info-ink">
                       <Loader2 className="h-5 w-5 animate-spin" />
                     </div>
-                    <p className="mt-3 text-sm font-semibold text-white">
+                    <p className="mt-3 text-sm font-semibold text-ink-1">
                       Reading your resume in memory...
                     </p>
-                    <p className="mt-1 text-xs text-slate-400">
+                    <p className="mt-1 text-xs text-ink-3">
                       Extracting roles, skills, and metrics without saving raw
                       uploads
                     </p>
                   </>
                 ) : (
                   <>
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-500/10 text-cyan-300">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-tone-info-border bg-tone-info-bg text-tone-info-ink">
                       <Upload className="h-5 w-5" />
                     </div>
-                    <p className="mt-3 text-sm font-semibold text-white">
+                    <p className="mt-3 text-sm font-semibold text-ink-1">
                       Drop PDF, DOCX, TXT, or Markdown resume(s)
                     </p>
-                    <p className="mt-1 text-xs text-slate-400">
+                    <p className="mt-1 text-xs text-ink-3">
                       Click to browse · Up to 5 files (even messy older drafts)
                     </p>
                   </>
@@ -401,11 +401,11 @@ export function OnboardingWizard({
                   {uploadedFiles.map((f, i) => (
                     <span
                       key={`${f.name}-${i}`}
-                      className="inline-flex h-8 items-center gap-2 rounded-full border border-teal-400/30 bg-teal-500/12 px-3 text-xs font-medium text-teal-200"
+                      className="inline-flex h-8 items-center gap-2 rounded-full border border-tone-pass-border bg-tone-pass-bg px-3 text-xs font-medium text-tone-pass-ink"
                     >
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-tone-pass-ink" />
                       <span className="max-w-[220px] truncate">{f.name}</span>
-                      <span className="tabular-nums text-teal-300/80">
+                      <span className="tabular-nums opacity-80">
                         ({Math.max(0.1, Math.round(f.chars / 100) / 10)}k chars)
                       </span>
                     </span>
@@ -418,9 +418,9 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={() => setShowPasteBox((v) => !v)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.03] px-3.5 text-xs font-medium text-slate-200 hover:border-white/20 hover:bg-white/[0.07] hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3.5 text-xs font-medium text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1 focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 >
-                  <FileText className="h-3.5 w-3.5 text-slate-400" />
+                  <FileText className="h-3.5 w-3.5 text-ink-3" />
                   {showPasteBox
                     ? "Hide pasted text preview"
                     : extractedCharLabel
@@ -431,9 +431,9 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={onLaunchVoiceInstead}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400/50 hover:bg-cyan-500/18 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                  className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-tone-info-border bg-tone-info-bg px-3.5 text-xs font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 >
-                  <Mic className="h-3.5 w-3.5 text-cyan-300" />
+                  <Mic className="h-3.5 w-3.5 text-tone-info-ink" />
                   Prefer talking? Ask Real-Talk Liz
                 </button>
               </div>
@@ -443,12 +443,12 @@ export function OnboardingWizard({
                   <div className="flex items-center justify-between text-xs">
                     <label
                       htmlFor="onboarding-resume-text"
-                      className="font-medium text-slate-300"
+                      className="font-medium text-ink-2"
                     >
                       Resume or LinkedIn text
                     </label>
                     {extractedCharLabel && (
-                      <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                      <span className="font-mono text-[11px] tabular-nums text-ink-3">
                         {extractedCharLabel}
                       </span>
                     )}
@@ -459,20 +459,20 @@ export function OnboardingWizard({
                     value={extractedText}
                     onChange={(e) => setExtractedText(e.target.value)}
                     placeholder="Paste your resume or LinkedIn profile text here..."
-                    className="w-full rounded-xl border border-white/12 bg-slate-950/90 px-3.5 py-3 font-mono text-xs leading-relaxed text-slate-200 placeholder:text-slate-500 focus:border-cyan-400/70 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                    className="w-full rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                   />
                 </div>
               )}
 
               {/* Optional fast targeting context */}
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                   <label
                     htmlFor="onboarding-target-roles"
-                    className="block text-xs font-medium text-slate-300"
+                    className="block text-xs font-medium text-ink-2"
                   >
                     Target Roles{" "}
-                    <span className="font-normal text-slate-500">
+                    <span className="font-normal text-ink-3">
                       (optional)
                     </span>
                   </label>
@@ -482,16 +482,16 @@ export function OnboardingWizard({
                     value={targetRoles}
                     onChange={(e) => setTargetRoles(e.target.value)}
                     placeholder="e.g. Staff Architect, VP Engineering"
-                    className="h-10 w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-400/70 focus:outline-none focus:ring-2 focus:ring-cyan-400/30 sm:text-sm"
+                    className="h-10 w-full rounded-[10px] border border-hairline bg-surface-input px-3.5 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg sm:text-sm"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                   <label
                     htmlFor="onboarding-dealbreakers"
-                    className="block text-xs font-medium text-slate-300"
+                    className="block text-xs font-medium text-ink-2"
                   >
                     Dealbreakers{" "}
-                    <span className="font-normal text-slate-500">
+                    <span className="font-normal text-ink-3">
                       (optional)
                     </span>
                   </label>
@@ -501,7 +501,7 @@ export function OnboardingWizard({
                     value={nonNegotiables}
                     onChange={(e) => setNonNegotiables(e.target.value)}
                     placeholder="e.g. Remote US, $180k+, no 5-day on-site"
-                    className="h-10 w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-400/70 focus:outline-none focus:ring-2 focus:ring-cyan-400/30 sm:text-sm"
+                    className="h-10 w-full rounded-[10px] border border-hairline bg-surface-input px-3.5 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg sm:text-sm"
                   />
                 </div>
               </div>
@@ -509,17 +509,17 @@ export function OnboardingWizard({
               {parseError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-rose-400/35 bg-rose-950/65 px-4 py-3 text-xs leading-relaxed text-rose-200"
+                  className="rounded-xl border border-tone-stop-border bg-tone-stop-bg px-4 py-3 text-xs leading-relaxed text-tone-stop-ink"
                 >
                   {parseError}
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="inline-flex h-10 items-center rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.08] hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                  className="inline-flex h-10 items-center rounded-[10px] border border-hairline bg-surface-well px-4 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 >
                   Back
                 </button>
@@ -527,7 +527,7 @@ export function OnboardingWizard({
                   type="button"
                   disabled={isBuilding || extractedText.trim().length < 40}
                   onClick={() => void handleBuild()}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2563EB] px-5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(37,99,235,0.42)] hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-cyan-400/30 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="ydy-tint-btn inline-flex h-10 items-center gap-2 rounded-[10px] px-5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-tone-info-bg disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {isBuilding ? (
                     <>
@@ -547,35 +547,35 @@ export function OnboardingWizard({
 
           {step === 3 && (
             <div className="space-y-6 py-3 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-500/15 text-teal-300 ring-1 ring-teal-400/35">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[18px] border border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink">
                 <CheckCircle2 className="h-7 w-7" />
               </div>
 
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-teal-300/90">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tone-pass-ink">
                   Career Vault Ready
                 </p>
                 <h2
                   id="onboarding-wizard-title"
-                  className="font-display text-2xl font-extrabold tracking-tight text-white"
+                  className="font-display text-2xl font-extrabold tracking-tight text-ink-1"
                 >
                   Your Career Vault is live and cloud-synced
                 </h2>
-                <p className="mx-auto max-w-xl text-sm leading-relaxed text-slate-300">
+                <p className="mx-auto max-w-xl text-sm leading-relaxed text-ink-2">
                   Both surfaces are ready: your complete{" "}
-                  <strong className="font-semibold text-white">
+                  <strong className="font-semibold text-ink-1">
                     Master Resume
                   </strong>{" "}
                   (
-                  <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-cyan-200">
+                  <code className="rounded-md border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-xs text-tone-info-ink">
                     cv.md
                   </code>{" "}
                   with the live{" "}
-                  <strong className="font-semibold text-white">
+                  <strong className="font-semibold text-ink-1">
                     Strength Coach
                   </strong>
                   ) and your interactive{" "}
-                  <strong className="font-semibold text-white">
+                  <strong className="font-semibold text-ink-1">
                     YouDoYouCanvas
                   </strong>
                   . Pin wins, paste proof links, or talk through gaps with
@@ -587,38 +587,38 @@ export function OnboardingWizard({
               {builtResume && (
                 <div className="mx-auto max-w-lg space-y-3">
                   <div className="grid grid-cols-3 gap-3 text-center">
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3.5">
-                      <div className="font-display text-xl font-extrabold text-white tabular-nums">
+                    <div className="min-w-0 rounded-xl border border-hairline bg-surface-well px-3 py-3.5">
+                      <div className="font-display text-xl font-extrabold text-ink-1 tabular-nums">
                         {builtResume.experience.length}
                       </div>
-                      <div className="mt-0.5 text-[11px] font-medium text-slate-400">
+                      <div className="mt-0.5 text-[11px] font-medium text-ink-3">
                         Verified Roles
                       </div>
                     </div>
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3.5">
-                      <div className="font-display text-xl font-extrabold text-teal-300 tabular-nums">
+                    <div className="min-w-0 rounded-xl border border-hairline bg-surface-well px-3 py-3.5">
+                      <div className="font-display text-xl font-extrabold text-tone-pass-ink tabular-nums">
                         {builtResume.coreCompetencies.length}
                       </div>
-                      <div className="mt-0.5 text-[11px] font-medium text-slate-400">
+                      <div className="mt-0.5 text-[11px] font-medium text-ink-3">
                         Verified Skills
                       </div>
                     </div>
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3.5">
-                      <div className="font-display text-xl font-extrabold text-cyan-300 tabular-nums">
+                    <div className="min-w-0 rounded-xl border border-hairline bg-surface-well px-3 py-3.5">
+                      <div className="font-display text-xl font-extrabold text-tone-info-ink tabular-nums">
                         0
                       </div>
-                      <div className="mt-0.5 text-[11px] font-medium text-slate-400">
+                      <div className="mt-0.5 text-[11px] font-medium text-ink-3">
                         Invented Claims
                       </div>
                     </div>
                   </div>
 
                   {weakBulletCount > 0 && (
-                    <div className="flex items-center justify-center gap-2.5 rounded-xl border border-amber-400/25 bg-amber-500/[0.08] px-4 py-2.5 text-left text-xs leading-relaxed text-amber-100">
-                      <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
+                    <div className="flex items-center justify-center gap-2.5 rounded-xl border border-tone-warn-border bg-tone-warn-bg px-4 py-2.5 text-left text-xs leading-relaxed text-tone-warn-ink">
+                      <Sparkles className="h-4 w-4 shrink-0 text-tone-warn-ink" />
                       <span>
                         Your Career Vault Coach found{" "}
-                        <strong className="font-semibold text-white tabular-nums">
+                        <strong className="font-semibold text-ink-1 tabular-nums">
                           {weakBulletCount}
                         </strong>{" "}
                         {weakBulletCount === 1 ? "bullet" : "bullets"} ready to
@@ -633,7 +633,7 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={onSearchJobsNow}
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#2563EB] px-6 text-sm font-semibold text-white shadow-[0_0_24px_rgba(37,99,235,0.42)] hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                  className="ydy-tint-btn inline-flex h-11 items-center gap-2 rounded-[10px] px-6 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 >
                   Search Live Open Jobs
                   <ArrowRight className="h-4 w-4" />
@@ -641,7 +641,7 @@ export function OnboardingWizard({
                 <button
                   type="button"
                   onClick={onComplete}
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-slate-950 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                  className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-hairline bg-surface-well px-6 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 >
                   Open Career Vault
                 </button>

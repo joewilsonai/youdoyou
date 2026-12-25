@@ -276,34 +276,34 @@ function AddJobHubModalContent({
       onClick={() => {
         if (!isEvaluating) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-md sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="modal-enter studio-card max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[24px] bg-white/95 shadow-[0_32px_84px_-20px_rgba(2,6,23,0.42)]"
+        className="ydy-modal-shell modal-enter flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-[20px]"
       >
         {/* Top header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 pt-5 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-hairline px-5 pt-5 pb-4 sm:px-6">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full border border-tone-info-border bg-tone-info-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-info-ink">
                 <Sparkles className="h-3 w-3" />
                 Add / Find Job
               </span>
               {hasMasterResume && (
-                <span className="hidden items-center gap-1 text-[11px] text-slate-500 sm:inline-flex">
-                  <ShieldCheck className="h-3 w-3 text-[#0F766E]" />
+                <span className="hidden items-center gap-1 text-[11px] text-ink-3 sm:inline-flex">
+                  <ShieldCheck className="h-3 w-3 text-tone-pass-ink" />
                   Honest A–H Scoring
                 </span>
               )}
             </div>
             <h2
               id="add-job-hub-title"
-              className="mt-1.5 font-display text-lg font-bold tracking-tight text-slate-900"
+              className="mt-1.5 font-display text-lg font-bold tracking-tight text-ink-1"
             >
               Bring in a role to score honestly
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-ink-2">
               Paste any ATS URL or raw job description below, search 17 live
               boards, or import clipped LinkedIn roles.
             </p>
@@ -313,13 +313,13 @@ function AddJobHubModalContent({
             onClick={onClose}
             disabled={isEvaluating}
             aria-label="Close Add Job modal"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1 disabled:opacity-40"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="px-6 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
           {/* 3-way route strip */}
           <div
             role="tablist"
@@ -330,21 +330,21 @@ function AddJobHubModalContent({
             <div
               role="tab"
               aria-selected="true"
-              className="relative flex flex-col justify-between rounded-xl border border-blue-200 bg-blue-50/60 p-3 text-left ring-1 ring-blue-600/10"
+              className="relative flex min-w-0 flex-col justify-between rounded-xl border border-tone-info-border bg-surface-selected p-3 text-left"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563EB] text-white shadow-xs">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-tone-info-solid text-white">
                   <ClipboardPaste className="h-3.5 w-3.5" />
                 </span>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1D4ED8] shadow-2xs ring-1 ring-blue-100">
+                <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 text-[10px] font-semibold text-tone-info-ink">
                   Active
                 </span>
               </div>
               <div className="mt-2.5">
-                <div className="text-xs font-semibold text-slate-900">
+                <div className="text-xs font-semibold text-ink-1">
                   Paste URL or JD
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[11px] text-ink-2">
                   Auto-detects ATS links &amp; raw text
                 </div>
               </div>
@@ -356,19 +356,19 @@ function AddJobHubModalContent({
               role="tab"
               aria-selected="false"
               onClick={handleRouteToSearch}
-              className="studio-card-interactive group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-3 text-left hover:border-slate-300"
+              className="studio-card-interactive group flex min-w-0 flex-col justify-between rounded-xl border border-hairline bg-surface-well p-3 text-left transition-colors hover:border-hairline-strong hover:bg-surface-hover"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-slate-900 group-hover:text-white">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] border border-hairline bg-surface-elevated text-ink-2 transition-colors group-hover:border-tone-info-border group-hover:bg-tone-info-bg group-hover:text-tone-info-ink">
                   <Search className="h-3.5 w-3.5" />
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-600" />
+                <ArrowRight className="h-3.5 w-3.5 text-ink-3 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-1" />
               </div>
               <div className="mt-2.5">
-                <div className="text-xs font-semibold text-slate-900">
+                <div className="text-xs font-semibold text-ink-1">
                   Search 17 Live Boards
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                <div className="mt-0.5 truncate text-[11px] text-ink-2">
                   {primaryTargetRole
                     ? `Match "${primaryTargetRole}"`
                     : "Greenhouse, Ashby, Remotive & more"}
@@ -382,39 +382,39 @@ function AddJobHubModalContent({
               role="tab"
               aria-selected="false"
               onClick={handleRouteToLinkedIn}
-              className="studio-card-interactive group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-3 text-left hover:border-slate-300"
+              className="studio-card-interactive group flex min-w-0 flex-col justify-between rounded-xl border border-hairline bg-surface-well p-3 text-left transition-colors hover:border-hairline-strong hover:bg-surface-hover"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="relative inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-[#1D4ED8] group-hover:text-white">
+                <span className="relative inline-flex h-7 w-7 items-center justify-center rounded-[8px] border border-hairline bg-surface-elevated text-ink-2 transition-colors group-hover:border-tone-info-border group-hover:bg-tone-info-bg group-hover:text-tone-info-ink">
                   <Puzzle className="h-3.5 w-3.5" />
                   {extensionConnected && (
                     <span
                       title="Chrome extension connected"
-                      className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                      className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-tone-pass-solid ring-2 ring-surface-elevated"
                     />
                   )}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
                     linkedInQueueCount > 0
-                      ? "bg-blue-50 text-[#1D4ED8] ring-1 ring-blue-200/80"
-                      : "bg-slate-100 text-slate-500"
+                      ? "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
+                      : "border-hairline bg-surface-elevated text-ink-3"
                   }`}
                 >
                   {extensionConnected && (
                     <span
                       aria-hidden="true"
-                      className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                      className="h-1.5 w-1.5 rounded-full bg-tone-pass-solid"
                     />
                   )}
                   {linkedInQueueCount} queued
                 </span>
               </div>
               <div className="mt-2.5">
-                <div className="text-xs font-semibold text-slate-900">
+                <div className="text-xs font-semibold text-ink-1">
                   LinkedIn Clipper
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[11px] text-ink-2">
                   {extensionConnected
                     ? "Extension connected · 1-click import"
                     : "Clip LinkedIn roles behind login"}
@@ -429,16 +429,16 @@ function AddJobHubModalContent({
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="add-job-smart-paste"
-                  className="text-xs font-semibold text-slate-800"
+                  className="text-xs font-semibold text-ink-1"
                 >
                   Paste a posting URL or full Job Description
                 </label>
-                <div className="flex items-center gap-3">
+                <div className="flex shrink-0 items-center gap-3">
                   {pasteInput.length > 0 && (
                     <button
                       type="button"
                       onClick={handleClearInput}
-                      className="text-[11px] font-medium text-slate-400 hover:text-slate-700"
+                      className="text-[11px] font-medium text-ink-3 transition-colors hover:text-ink-1"
                     >
                       Clear
                     </button>
@@ -446,7 +446,7 @@ function AddJobHubModalContent({
                   <button
                     type="button"
                     onClick={handleLoadSample}
-                    className="text-[11px] font-semibold text-slate-500 hover:text-[#1D4ED8] hover:underline"
+                    className="text-[11px] font-semibold text-tone-info-ink transition-colors hover:underline"
                   >
                     Load sample JD
                   </button>
@@ -462,7 +462,7 @@ function AddJobHubModalContent({
                   onChange={(e) => handlePasteChange(e.target.value)}
                   onKeyDown={handleTextareaKeyDown}
                   placeholder="Paste https://boards.greenhouse.io/company/jobs/... OR paste the full job description text directly..."
-                  className="w-full resize-y rounded-xl border border-slate-200/95 bg-slate-50/55 px-3.5 py-3 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  className="w-full resize-y rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-xs leading-relaxed text-ink-1 placeholder:font-sans placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 />
               </div>
 
@@ -470,9 +470,9 @@ function AddJobHubModalContent({
               <div className="mt-2 space-y-2">
                 {/* Case 1: Bare LinkedIn Job URL */}
                 {isLinkedInBareUrl && (
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-blue-200/90 bg-blue-50/85 px-3.5 py-2.5 text-xs text-slate-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-tone-info-border bg-tone-info-bg px-3.5 py-2.5 text-xs text-ink-2">
                     <div className="flex min-w-0 flex-1 items-start gap-2">
-                      <Puzzle className="mt-0.5 h-4 w-4 shrink-0 text-[#1D4ED8]" />
+                      <Puzzle className="mt-0.5 h-4 w-4 shrink-0 text-tone-info-ink" />
                       <span className="leading-snug">
                         LinkedIn blocks server-side scraping behind login. Clip
                         it in 1 click with the LinkedIn Extension, or paste the
@@ -482,7 +482,7 @@ function AddJobHubModalContent({
                     <button
                       type="button"
                       onClick={handleRouteToLinkedIn}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-[11px] font-semibold text-white shadow-2xs hover:bg-blue-700"
+                      className="ydy-tint-btn inline-flex shrink-0 items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold"
                     >
                       <Puzzle className="h-3.5 w-3.5" />
                       Open LinkedIn Clipper
@@ -492,15 +492,15 @@ function AddJobHubModalContent({
 
                 {/* Case 2: Bare ATS / Careers URL */}
                 {isFetchableBareUrl && detectedAtsLabel && (
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-teal-200/90 bg-teal-50/75 px-3.5 py-2.5">
-                    <div className="flex min-w-0 items-center gap-2 text-xs text-[#0F766E]">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-teal-100/90 px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-tone-pass-border bg-tone-pass-bg px-3.5 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2 text-xs text-tone-pass-ink">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[11px] font-semibold text-tone-pass-ink">
                         <Globe className="h-3 w-3" />
                         {detectedAtsLabel}
                       </span>
-                      <span className="truncate text-slate-600">
+                      <span className="truncate text-ink-2">
                         Press{" "}
-                        <kbd className="rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[10px] text-slate-700">
+                        <kbd className="rounded border border-hairline bg-surface-elevated px-1 py-0.5 font-mono text-[10px] text-ink-1">
                           Enter
                         </kbd>{" "}
                         or fetch live posting with liveness check
@@ -510,7 +510,7 @@ function AddJobHubModalContent({
                       type="button"
                       disabled={fetching}
                       onClick={() => void handleFetchUrl()}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-teal-800 disabled:opacity-55"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] bg-tone-pass-solid px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-55"
                     >
                       {fetching ? (
                         <>
@@ -533,14 +533,14 @@ function AddJobHubModalContent({
                     role={fetchFeedback.kind === "ok" ? "status" : "alert"}
                     className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
                       fetchFeedback.kind === "ok"
-                        ? "border-teal-200/80 bg-teal-50/80 text-[#0F766E]"
+                        ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
                         : fetchFeedback.kind === "closed"
-                        ? "border-amber-200/90 bg-amber-50/90 text-[#B45309]"
-                        : "border-rose-200/90 bg-rose-50/90 text-[#BE123C]"
+                        ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink"
+                        : "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink"
                     }`}
                   >
                     {fetchFeedback.kind === "ok" ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0F766E]" />
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-tone-pass-ink" />
                     ) : (
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     )}
@@ -550,15 +550,15 @@ function AddJobHubModalContent({
 
                 {/* Case 4: Raw Job Description detected (when not just showing fetch ok banner) */}
                 {isRawJdReady && fetchFeedback?.kind !== "ok" && (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/85 bg-slate-50/90 px-3.5 py-2 text-xs text-slate-700">
-                    <div className="flex items-center gap-2">
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-well px-3.5 py-2 text-xs text-ink-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-tone-pass-ink" />
                       <span>
                         Raw Job Description detected — ready for honest A–H
                         scoring
                       </span>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-slate-400 tabular-nums">
+                    <span className="shrink-0 font-mono text-[11px] text-ink-3 tabular-nums">
                       {trimmed.length.toLocaleString()} chars
                     </span>
                   </div>
@@ -569,12 +569,12 @@ function AddJobHubModalContent({
                   trimmed.length < 60 &&
                   !isBareUrl &&
                   !isLinkedInBareUrl && (
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3">
                       <span>
                         Paste a full https:// posting URL or at least 60
                         characters of job description text.
                       </span>
-                      <span className="font-mono tabular-nums">
+                      <span className="shrink-0 font-mono tabular-nums">
                         {trimmed.length}/60
                       </span>
                     </div>
@@ -583,16 +583,16 @@ function AddJobHubModalContent({
             </div>
 
             {/* Optional collapsible Title & Company overrides */}
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/45">
+            <div className="rounded-xl border border-hairline bg-surface-well">
               <button
                 type="button"
                 onClick={() => setShowOverrides((prev) => !prev)}
                 aria-expanded={showOverrides}
-                className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-slate-600 hover:text-slate-900"
+                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-medium text-ink-2 transition-colors hover:text-ink-1"
               >
-                <span className="flex items-center gap-2">
-                  <span>Role title &amp; company overrides</span>
-                  <span className="text-[11px] font-normal text-slate-400">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="shrink-0">Role title &amp; company overrides</span>
+                  <span className="truncate text-[11px] font-normal text-ink-3">
                     {title || company
                       ? `${title || "Auto-detected role"}${
                           company ? ` · ${company}` : ""
@@ -601,19 +601,19 @@ function AddJobHubModalContent({
                   </span>
                 </span>
                 {showOverrides ? (
-                  <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                 )}
               </button>
 
               {showOverrides && (
-                <div className="border-t border-slate-200/75 px-3.5 pt-3 pb-3.5">
+                <div className="border-t border-hairline px-3.5 pt-3 pb-3.5">
                   <div className="grid gap-2.5 sm:grid-cols-2">
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor="add-job-title-override"
-                        className="text-[11px] font-medium text-slate-500"
+                        className="text-[11px] font-medium text-ink-3"
                       >
                         Role title
                       </label>
@@ -623,13 +623,13 @@ function AddJobHubModalContent({
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="Auto-detected from posting"
-                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                        className="mt-1 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-1.5 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor="add-job-company-override"
-                        className="text-[11px] font-medium text-slate-500"
+                        className="text-[11px] font-medium text-ink-3"
                       >
                         Company
                       </label>
@@ -639,25 +639,25 @@ function AddJobHubModalContent({
                         value={company}
                         onChange={(e) => setCompany(e.target.value)}
                         placeholder="Auto-detected from posting"
-                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                        className="mt-1 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-1.5 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                       />
                     </div>
                   </div>
                   {(location || salaryRange || sourceUrl) && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-2">
                       {location && (
-                        <span className="rounded-md bg-white px-2 py-0.5 ring-1 ring-slate-200/80">
+                        <span className="rounded-full border border-hairline bg-surface-elevated px-2.5 py-0.5">
                           {location}
                         </span>
                       )}
                       {salaryRange &&
                         salaryRange !== "Not listed in posting" && (
-                          <span className="rounded-md bg-white px-2 py-0.5 ring-1 ring-slate-200/80">
+                          <span className="rounded-full border border-hairline bg-surface-elevated px-2.5 py-0.5 tabular-nums">
                             {salaryRange}
                           </span>
                         )}
                       {sourceUrl && (
-                        <span className="max-w-xs truncate rounded-md bg-white px-2 py-0.5 font-mono text-[10px] text-slate-400 ring-1 ring-slate-200/80">
+                        <span className="max-w-xs truncate rounded-full border border-hairline bg-surface-elevated px-2.5 py-0.5 font-mono text-[10px] text-ink-3">
                           {sourceUrl}
                         </span>
                       )}
@@ -668,17 +668,17 @@ function AddJobHubModalContent({
             </div>
 
             {!hasMasterResume && (
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2 text-[11px] text-[#B45309]">
+              <div className="rounded-xl border border-tone-warn-border bg-tone-warn-bg px-3.5 py-2 text-[11px] text-tone-warn-ink">
                 Your Master Resume is still sparse — adding roles or{" "}
-                <strong className="font-semibold">YouDoYouCanvas</strong> proof
+                <strong className="font-semibold text-ink-1">YouDoYouCanvas</strong> proof
                 cards makes fit scoring sharper.
               </div>
             )}
 
             {/* Footer actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-              <p className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                <ShieldCheck className="h-3.5 w-3.5 text-slate-400" />
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
+              <p className="flex items-center gap-1.5 text-[11px] text-ink-3">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                 JD text is treated strictly as untrusted data.
               </p>
 
@@ -687,14 +687,14 @@ function AddJobHubModalContent({
                   type="button"
                   onClick={onClose}
                   disabled={isEvaluating}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-[10px] border border-hairline bg-surface-well px-4 py-2 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!isRawJdReady || isEvaluating || fetching}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="ydy-tint-btn inline-flex items-center gap-2 rounded-[10px] px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {isEvaluating ? (
                     <>

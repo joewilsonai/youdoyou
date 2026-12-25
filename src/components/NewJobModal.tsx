@@ -112,59 +112,71 @@ export function NewJobModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="font-display text-lg font-bold text-slate-900">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-job-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-md sm:p-5"
+    >
+      <div className="ydy-modal-shell modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[20px]">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-hairline px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h2
+              id="new-job-modal-title"
+              className="font-display text-base font-bold text-ink-1"
+            >
               Evaluate a New Job (A-H Scorecard + Honest Tailor)
             </h2>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs text-ink-2">
               Fetch any public Greenhouse, Lever, or Ashby URL—or paste the job description directly. YouDoYou treats JD text strictly as untrusted data.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
+            aria-label="Close Evaluate New Job modal"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6"
+        >
           {/* Live URL Fetcher */}
           <div>
-            <label className="text-xs font-semibold text-slate-800">
+            <label className="block text-xs font-semibold text-ink-1">
               Job Posting URL (Greenhouse / Lever / Ashby / Careers Page)
             </label>
-            <div className="mt-1 flex gap-2">
+            <div className="mt-1.5 flex gap-2">
               <input
                 type="url"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
                 placeholder="https://boards.greenhouse.io/company/jobs/123456"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                className="min-w-0 flex-1 rounded-[10px] border border-hairline bg-surface-input px-3 py-2 text-sm text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
               />
               <button
                 type="button"
                 disabled={fetching || !urlInput.trim()}
                 onClick={() => void handleFetchUrl()}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3.5 py-2 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover disabled:opacity-50"
               >
                 {fetching ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Globe className="h-3.5 w-3.5" />
+                  <Globe className="h-3.5 w-3.5 text-ink-2" />
                 )}
                 Fetch Live
               </button>
             </div>
             {isLinkedInUrl && onOpenLinkedInImport && (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-slate-700">
-                <span>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-tone-info-border bg-tone-info-bg px-3.5 py-2.5 text-xs text-ink-2">
+                <span className="min-w-0 flex-1">
                   LinkedIn blocks server-side fetching behind login—use the{" "}
-                  <strong className="text-[#1D4ED8]">YouDoYou LinkedIn Clipper</strong>{" "}
+                  <strong className="font-semibold text-tone-info-ink">YouDoYou LinkedIn Clipper</strong>{" "}
                   Chrome extension to clip &amp; import LinkedIn jobs in 1 click.
                 </span>
                 <button
@@ -173,7 +185,7 @@ export function NewJobModal({
                     onClose();
                     onOpenLinkedInImport();
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#1D4ED8] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                  className="ydy-tint-btn inline-flex shrink-0 items-center gap-1 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold"
                 >
                   <Puzzle className="h-3 w-3" />
                   Open Clipper
@@ -182,12 +194,12 @@ export function NewJobModal({
             )}
             {fetchMsg && (
               <div
-                className={`mt-2 rounded-lg px-3 py-2 text-xs ${
+                className={`mt-2 rounded-xl border px-3.5 py-2 text-xs ${
                   fetchMsg.kind === "ok"
-                    ? "bg-teal-50 text-[#0F766E]"
+                    ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
                     : fetchMsg.kind === "closed"
-                    ? "bg-amber-50 text-[#B45309]"
-                    : "bg-rose-50 text-[#BE123C]"
+                    ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink"
+                    : "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink"
                 }`}
               >
                 {fetchMsg.text}
@@ -200,19 +212,19 @@ export function NewJobModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Role title (optional — auto-detected)"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+              className="min-w-0 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
             />
             <input
               value={company}
               onChange={(e) => setCompany(e.target.value)}
               placeholder="Company (optional — auto-detected)"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+              className="min-w-0 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
             />
           </div>
 
           <div>
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-800">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-ink-1">
                 Job Description Text
               </label>
               <button
@@ -224,7 +236,7 @@ export function NewJobModal({
                   setSalaryRange("$210,000 - $245,000 + equity");
                   setRawText(SAMPLE_LIVE_JD);
                 }}
-                className="text-xs font-semibold text-[#1D4ED8] hover:underline"
+                className="text-xs font-semibold text-tone-info-ink transition-colors hover:underline"
               >
                 Load sample JD
               </button>
@@ -235,27 +247,27 @@ export function NewJobModal({
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               placeholder="Paste the full job description here..."
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50/50 p-3 font-mono text-xs leading-relaxed text-slate-800 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+              className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input p-3 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 border-t border-hairline pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-[10px] border border-hairline bg-surface-well px-4 py-2 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isEvaluating || rawText.trim().length < 40}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50"
+              className="ydy-tint-btn inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isEvaluating ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Running A-H Scorecard & Honest Tailor...
+                  Running A-H Scorecard &amp; Honest Tailor...
                 </>
               ) : (
                 <>

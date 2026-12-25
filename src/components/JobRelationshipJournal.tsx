@@ -62,29 +62,42 @@ const CHANNEL_ORDER: ActivityChannel[] = [
   "note",
 ];
 
+const WARMTH_BADGE_CLASSES: Record<RelationshipWarmth, string> = {
+  cold: "border-hairline bg-surface-well text-ink-2",
+  warm_contact: "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink",
+  referral_requested:
+    "border-tone-info-border bg-tone-info-bg text-tone-info-ink",
+  referral_submitted:
+    "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink",
+  recruiter_active:
+    "border-tone-info-border bg-tone-info-bg text-tone-info-ink",
+  hiring_manager_direct:
+    "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink",
+};
+
 const CHANNEL_BADGE_CLASSES: Record<ActivityChannel, string> = {
-  email: "border-blue-200 bg-blue-50 text-[#1D4ED8]",
-  linkedin_dm: "border-sky-200 bg-sky-50 text-sky-800",
-  recruiter_call: "border-teal-200 bg-teal-50 text-[#0F766E]",
-  interview: "border-indigo-200 bg-indigo-50 text-indigo-800",
-  referral: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  note: "border-slate-200 bg-slate-100 text-slate-700",
+  email: "border-tone-info-border bg-tone-info-bg text-tone-info-ink",
+  linkedin_dm: "border-tone-info-border bg-tone-info-bg text-tone-info-ink",
+  recruiter_call: "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink",
+  interview: "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink",
+  referral: "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink",
+  note: "border-hairline bg-surface-well text-ink-2",
 };
 
 const TIMELINE_DOT_CLASSES: Record<StatusHistoryEventType, string> = {
-  evaluated: "bg-slate-400",
-  status_change: "bg-[#0F766E]",
-  rescored: "bg-[#1D4ED8]",
-  resume_rewritten: "bg-[#1D4ED8]",
-  resume_edited: "bg-blue-400",
-  direct_link_found: "bg-teal-500",
-  warmth_change: "bg-amber-500",
-  contact_added: "bg-emerald-500",
-  comms_logged: "bg-indigo-500",
+  evaluated: "bg-ink-3",
+  status_change: "bg-tone-pass-solid",
+  rescored: "bg-tone-info-solid",
+  resume_rewritten: "bg-tone-info-solid",
+  resume_edited: "bg-tone-info-ink",
+  direct_link_found: "bg-tone-pass-solid",
+  warmth_change: "bg-tone-warn-solid",
+  contact_added: "bg-tone-pass-ink",
+  comms_logged: "bg-tone-info-solid",
 };
 
 const INPUT_CLASS =
-  "h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-blue-500/15 focus:outline-none";
+  "h-9 w-full min-w-0 rounded-[10px] border border-hairline bg-surface-input px-3 text-xs text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg";
 
 export function JobRelationshipJournal({
   workspace,
@@ -234,24 +247,24 @@ export function JobRelationshipJournal({
   };
 
   const relationshipCard = (
-    <section className={`studio-card rounded-2xl ${cardPadding}`}>
+    <section className={`studio-card min-w-0 rounded-[18px] ${cardPadding}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-teal-200/80 bg-teal-50 text-[#0F766E]">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] border border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink">
             <Users className="h-3.5 w-3.5" />
           </span>
-          <h3 className="font-display text-sm font-bold text-slate-900">
+          <h3 className="font-display text-sm font-bold text-ink-1">
             Warm Intro &amp; Inside Contacts
           </h3>
         </div>
         <span
-          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${warmthMeta.badgeClass}`}
+          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${WARMTH_BADGE_CLASSES[relationship.warmth]}`}
         >
           {warmthMeta.label}
         </span>
       </div>
 
-      <p className="mt-2 text-xs leading-relaxed text-slate-600">
+      <p className="mt-2 text-xs leading-relaxed text-ink-2">
         {warmthMeta.nudge}
       </p>
 
@@ -264,10 +277,10 @@ export function JobRelationshipJournal({
               key={w}
               type="button"
               onClick={() => saveRelationship({ ...relationship, warmth: w })}
-              className={`h-7 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+              className={`h-7 rounded-[10px] border px-2.5 text-[11px] font-semibold transition-colors ${
                 active
-                  ? "border-slate-900 bg-slate-900 text-white shadow-xs"
-                  : "border-slate-200 bg-slate-50/90 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+                  ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
+                  : "border-hairline bg-surface-well text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
               }`}
             >
               {WARMTH_META[w].shortLabel}
@@ -287,23 +300,23 @@ export function JobRelationshipJournal({
             })
           }
           placeholder="Routing note (e.g., 'Ask Sarah for referral link before applying direct')"
-          className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-800 placeholder:text-slate-400 transition focus:border-[#1D4ED8] focus:bg-white focus:ring-2 focus:ring-blue-500/15 focus:outline-none"
+          className={INPUT_CLASS}
         />
       </div>
 
       {/* Contacts list */}
-      <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3.5">
+      <div className="mt-4 space-y-2.5 border-t border-hairline pt-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+          <span className="text-[11px] font-bold tracking-wide text-ink-3 uppercase tabular-nums">
             Inside Contacts &amp; Recruiters ({relationship.contacts.length})
           </span>
           <button
             type="button"
             onClick={() => setAddingContact((v) => !v)}
-            className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[10px] border px-2.5 text-[11px] font-semibold transition-colors ${
               addingContact
-                ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200/70"
-                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                ? "border-hairline-strong bg-surface-elevated text-ink-1 hover:bg-surface-hover"
+                : "border-hairline bg-surface-well text-ink-1 hover:border-hairline-strong hover:bg-surface-hover"
             }`}
           >
             <UserPlus className="h-3 w-3" />
@@ -314,7 +327,7 @@ export function JobRelationshipJournal({
         {addingContact && (
           <form
             onSubmit={handleAddContact}
-            className="space-y-2.5 rounded-xl border border-blue-200/90 bg-blue-50/40 p-3 text-xs"
+            className="space-y-2.5 rounded-xl border border-tone-info-border bg-tone-info-bg p-3 text-xs"
           >
             <div className="grid gap-2 sm:grid-cols-2">
               <input
@@ -351,19 +364,19 @@ export function JobRelationshipJournal({
                   placeholder="LinkedIn URL (optional)"
                   className={INPUT_CLASS}
                 />
-                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-ink-2">
                   <input
                     type="checkbox"
                     checked={contactIsRecruiter}
                     onChange={(e) => setContactIsRecruiter(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#1D4ED8] focus:ring-2 focus:ring-blue-500/20"
+                    className="h-3.5 w-3.5 rounded border-hairline-strong bg-surface-input accent-[var(--tone-info-solid)] focus:ring-2 focus:ring-tone-info-bg"
                   />
                   Recruiter
                 </label>
               </div>
               <button
                 type="submit"
-                className="h-8 rounded-lg bg-slate-900 px-3.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                className="ydy-tint-btn h-8 rounded-[10px] px-3.5 text-[11px] font-semibold transition-colors"
               >
                 Save Contact
               </button>
@@ -372,7 +385,7 @@ export function JobRelationshipJournal({
         )}
 
         {relationship.contacts.length === 0 && !addingContact ? (
-          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3.5 py-3 text-xs leading-relaxed text-slate-500">
+          <p className="rounded-xl border border-dashed border-hairline bg-surface-well px-3.5 py-3 text-xs leading-relaxed text-ink-3">
             Know someone at {workspace.job.company} or talking to a recruiter?
             Add them here so your Pipeline &amp; Real-Talk Liz track your warm
             path.
@@ -385,41 +398,41 @@ export function JobRelationshipJournal({
               return (
                 <div
                   key={c.id}
-                  className="flex items-start justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3.5 py-2.5 text-xs transition hover:border-slate-300/80 hover:bg-slate-50"
+                  className="flex items-start justify-between gap-2.5 rounded-xl border border-hairline bg-surface-well px-3.5 py-2.5 text-xs transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-slate-900">{c.name}</span>
+                      <span className="font-bold text-ink-1">{c.name}</span>
                       {c.role && (
-                        <span className="text-slate-600">· {c.role}</span>
+                        <span className="text-ink-2">· {c.role}</span>
                       )}
                       {c.isRecruiter && (
-                        <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[10px] font-bold text-cyan-800">
+                        <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 text-[10px] font-bold text-tone-info-ink">
                           Recruiter
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500">
-                      <span className="font-medium text-slate-600">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-ink-3">
+                      <span className="font-medium text-ink-2">
                         {c.relationship}
                       </span>
                       {c.email && (
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex min-w-0 items-center gap-1">
                           <a
                             href={`mailto:${c.email}`}
-                            className="inline-flex items-center gap-1 font-medium text-[#1D4ED8] hover:underline"
+                            className="inline-flex items-center gap-1 truncate font-medium text-tone-info-ink hover:underline"
                           >
-                            <Mail className="h-3 w-3" />
-                            {c.email}
+                            <Mail className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{c.email}</span>
                           </a>
                           <button
                             type="button"
                             onClick={() => void handleCopy(emailCopyKey, c.email!)}
                             title="Copy email address"
-                            className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                            className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
                               isEmailCopied
-                                ? "border-teal-300 bg-teal-50 text-[#0F766E]"
-                                : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                                ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
+                                : "border-hairline bg-surface-panel text-ink-2 hover:border-hairline-strong hover:text-ink-1"
                             }`}
                           >
                             {isEmailCopied ? (
@@ -445,7 +458,7 @@ export function JobRelationshipJournal({
                           }
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-0.5 font-medium text-[#0A66C2] hover:underline"
+                          className="inline-flex items-center gap-0.5 font-medium text-tone-info-ink hover:underline"
                         >
                           LinkedIn
                           <ExternalLink className="h-2.5 w-2.5" />
@@ -456,7 +469,7 @@ export function JobRelationshipJournal({
                   <button
                     type="button"
                     onClick={() => handleDeleteContact(c.id)}
-                    className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                    className="shrink-0 rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                     title="Remove contact"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -471,26 +484,26 @@ export function JobRelationshipJournal({
   );
 
   const journalCard = (
-    <section className={`studio-card rounded-2xl ${cardPadding}`}>
+    <section className={`studio-card min-w-0 rounded-[18px] ${cardPadding}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-blue-200/80 bg-blue-50 text-[#1D4ED8]">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] border border-tone-info-border bg-tone-info-bg text-tone-info-ink">
             <MessageSquareText className="h-3.5 w-3.5" />
           </span>
-          <h3 className="font-display text-sm font-bold text-slate-900">
+          <h3 className="font-display text-sm font-bold text-ink-1">
             Communication Journal
           </h3>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-600 tabular-nums">
+          <span className="rounded-full border border-hairline bg-surface-well px-2 py-0.5 font-mono text-[10px] font-bold text-ink-2 tabular-nums">
             {activityLog.length}
           </span>
         </div>
         <button
           type="button"
           onClick={() => setAddingEntry((v) => !v)}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition ${
+          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[11px] font-semibold transition-colors ${
             addingEntry
-              ? "border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200/70"
-              : "bg-slate-900 text-white hover:bg-slate-800"
+              ? "border border-hairline-strong bg-surface-elevated text-ink-1 hover:bg-surface-hover"
+              : "ydy-tint-btn"
           }`}
         >
           <Plus className="h-3.5 w-3.5" />
@@ -498,7 +511,7 @@ export function JobRelationshipJournal({
         </button>
       </div>
 
-      <p className="mt-2 text-xs leading-relaxed text-slate-600">
+      <p className="mt-2 text-xs leading-relaxed text-ink-2">
         Paste email threads, LinkedIn DMs, recruiter screen notes, or comp
         details here—Real-Talk Liz sees them automatically when coaching you on
         this role.
@@ -507,7 +520,7 @@ export function JobRelationshipJournal({
       {addingEntry && (
         <form
           onSubmit={handleAddActivity}
-          className="mt-3 space-y-2.5 rounded-xl border border-blue-200/90 bg-blue-50/40 p-3 text-xs"
+          className="mt-3 space-y-2.5 rounded-xl border border-tone-info-border bg-tone-info-bg p-3 text-xs"
         >
           <div className="grid gap-2 sm:grid-cols-2">
             <select
@@ -515,7 +528,7 @@ export function JobRelationshipJournal({
               onChange={(e) =>
                 setEntryChannel(e.target.value as ActivityChannel)
               }
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-blue-500/15 focus:outline-none"
+              className="h-9 w-full min-w-0 rounded-[10px] border border-hairline bg-surface-input px-3 text-xs font-medium text-ink-1 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
             >
               {CHANNEL_ORDER.map((ch) => (
                 <option key={ch} value={ch}>
@@ -543,13 +556,13 @@ export function JobRelationshipJournal({
             value={entryRawContent}
             onChange={(e) => setEntryRawContent(e.target.value)}
             placeholder="Paste the raw email chain, LinkedIn message, or call notes here (optional)..."
-            className="w-full resize-y rounded-lg border border-slate-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-blue-500/15 focus:outline-none"
+            className="w-full resize-y rounded-[10px] border border-hairline bg-surface-input p-2.5 font-mono text-[11px] leading-relaxed text-ink-1 placeholder:font-sans placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
           />
 
           <div className="flex justify-end">
             <button
               type="submit"
-              className="h-8 rounded-lg bg-[#1D4ED8] px-3.5 text-[11px] font-semibold text-white hover:bg-blue-800"
+              className="ydy-tint-btn h-8 rounded-[10px] px-3.5 text-[11px] font-semibold transition-colors"
             >
               Save to Journal
             </button>
@@ -559,7 +572,7 @@ export function JobRelationshipJournal({
 
       <div className="mt-3.5 max-h-80 space-y-2 overflow-y-auto pr-0.5">
         {activityLog.length === 0 && !addingEntry ? (
-          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3.5 py-3 text-xs leading-relaxed text-slate-500">
+          <p className="rounded-xl border border-dashed border-hairline bg-surface-well px-3.5 py-3 text-xs leading-relaxed text-ink-3">
             No messages or call notes logged yet. Paste any recruiter email or
             LinkedIn thread so you never dig through inboxes before an
             interview.
@@ -572,7 +585,7 @@ export function JobRelationshipJournal({
             return (
               <article
                 key={entry.id}
-                className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-3 text-xs transition hover:border-slate-300/80 hover:bg-slate-50"
+                className="rounded-xl border border-hairline bg-surface-well p-3 text-xs transition-colors hover:border-hairline-strong hover:bg-surface-hover"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
@@ -583,18 +596,18 @@ export function JobRelationshipJournal({
                         {ACTIVITY_CHANNEL_LABELS[entry.channel]}
                       </span>
                       {entry.contactName && (
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-ink-1">
                           {entry.contactName}
                         </span>
                       )}
                       <span
-                        className="text-[10px] text-slate-400 tabular-nums"
+                        className="text-[10px] text-ink-3 tabular-nums"
                         title={formatTimestampFull(entry.date)}
                       >
                         {formatTimestampShort(entry.date)}
                       </span>
                     </div>
-                    <p className="mt-1.5 leading-relaxed font-medium text-slate-900">
+                    <p className="mt-1.5 leading-relaxed font-medium text-ink-1">
                       {entry.summary}
                     </p>
                   </div>
@@ -609,7 +622,7 @@ export function JobRelationshipJournal({
                             [entry.id]: !prev[entry.id],
                           }))
                         }
-                        className="inline-flex h-6 items-center gap-0.5 rounded-md border border-blue-200/70 bg-white px-2 text-[10px] font-semibold text-[#1D4ED8] hover:bg-blue-50"
+                        className="inline-flex h-6 items-center gap-0.5 rounded-[8px] border border-tone-info-border bg-tone-info-bg px-2 text-[10px] font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover"
                       >
                         {expanded ? "Hide" : "Thread"}
                         {expanded ? (
@@ -622,7 +635,7 @@ export function JobRelationshipJournal({
                     <button
                       type="button"
                       onClick={() => handleDeleteActivity(entry.id)}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                       title="Delete entry"
                     >
                       <Trash2 className="h-3 w-3" />
@@ -631,9 +644,9 @@ export function JobRelationshipJournal({
                 </div>
 
                 {entry.rawContent && expanded && (
-                  <div className="mt-2.5 overflow-hidden rounded-lg border border-slate-200 bg-white">
-                    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-2.5 py-1">
-                      <span className="text-[10px] font-semibold text-slate-500">
+                  <div className="mt-2.5 overflow-hidden rounded-xl border border-hairline bg-surface-panel">
+                    <div className="flex items-center justify-between border-b border-hairline bg-surface-well px-2.5 py-1">
+                      <span className="text-[10px] font-semibold text-ink-3">
                         Saved Thread / Notes
                       </span>
                       <button
@@ -641,16 +654,16 @@ export function JobRelationshipJournal({
                         onClick={() =>
                           void handleCopy(threadCopyKey, entry.rawContent!)
                         }
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                           isThreadCopied
-                            ? "border-teal-300 bg-teal-50 text-[#0F766E]"
-                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                            ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
+                            : "border-hairline bg-surface-panel text-ink-2 hover:border-hairline-strong hover:text-ink-1"
                         }`}
                       >
                         {isThreadCopied ? "Copied ✓" : "Copy"}
                       </button>
                     </div>
-                    <pre className="max-h-48 overflow-y-auto p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-slate-700">
+                    <pre className="max-h-48 overflow-y-auto p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-2">
                       {entry.rawContent}
                     </pre>
                   </div>
@@ -666,26 +679,26 @@ export function JobRelationshipJournal({
   const timeline = getEffectiveStatusHistory(workspace);
   const timelineCard = (
     <section
-      className={`studio-card rounded-2xl ${cardPadding} ${
+      className={`studio-card min-w-0 rounded-[18px] ${cardPadding} ${
         sections === "all" ? "lg:col-span-2" : ""
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] border border-hairline bg-surface-well text-ink-2">
             <Clock className="h-3.5 w-3.5" />
           </span>
-          <h3 className="font-display text-sm font-bold text-slate-900">
+          <h3 className="font-display text-sm font-bold text-ink-1">
             Step &amp; Change Timeline
           </h3>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-600 tabular-nums">
+          <span className="rounded-full border border-hairline bg-surface-well px-2 py-0.5 font-mono text-[10px] font-bold text-ink-2 tabular-nums">
             {timeline.length}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-500 tabular-nums">
+        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-ink-3 tabular-nums">
           <span>
             Evaluated:{" "}
-            <strong className="text-slate-700">
+            <strong className="text-ink-1">
               {formatTimestampShort(
                 workspace.createdAt ||
                   workspace.job.fetchedAt ||
@@ -694,7 +707,7 @@ export function JobRelationshipJournal({
             </strong>
           </span>
           {workspace.appliedAt && (
-            <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 font-semibold text-[#0F766E]">
+            <span className="rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 font-semibold text-tone-pass-ink">
               Applied: {formatTimestampShort(workspace.appliedAt)}
             </span>
           )}
@@ -705,23 +718,23 @@ export function JobRelationshipJournal({
         {timeline.map((item) => (
           <li
             key={item.id}
-            className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/75 px-3 py-2"
+            className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-hairline bg-surface-well px-3 py-2"
           >
             <div className="flex min-w-0 items-center gap-2">
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${
-                  TIMELINE_DOT_CLASSES[item.type] || "bg-[#1D4ED8]"
+                  TIMELINE_DOT_CLASSES[item.type] || "bg-tone-info-solid"
                 }`}
               />
-              <span className="font-semibold text-slate-800">{item.label}</span>
+              <span className="font-semibold text-ink-1">{item.label}</span>
               {item.detail && (
-                <span className="truncate text-[11px] text-slate-500">
+                <span className="truncate text-[11px] text-ink-3">
                   — {item.detail}
                 </span>
               )}
             </div>
             <span
-              className="shrink-0 font-mono text-[10px] text-slate-500 tabular-nums"
+              className="shrink-0 font-mono text-[10px] text-ink-3 tabular-nums"
               title={formatTimestampFull(item.timestamp)}
             >
               {formatTimestampFull(item.timestamp)}
@@ -738,7 +751,7 @@ export function JobRelationshipJournal({
 
   if (sections === "journal_and_timeline") {
     return (
-      <div className="space-y-5">
+      <div className="min-w-0 space-y-5">
         {journalCard}
         {timelineCard}
       </div>
@@ -748,7 +761,9 @@ export function JobRelationshipJournal({
   return (
     <div
       className={
-        compact ? "grid gap-4 lg:grid-cols-2" : "grid gap-6 lg:grid-cols-2"
+        compact
+          ? "grid min-w-0 gap-4 lg:grid-cols-2"
+          : "grid min-w-0 gap-6 lg:grid-cols-2"
       }
     >
       {relationshipCard}

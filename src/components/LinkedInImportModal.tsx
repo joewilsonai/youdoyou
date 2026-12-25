@@ -234,22 +234,30 @@ export function LinkedInImportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md">
-      <div className="modal-enter studio-card flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[24px] bg-white/95 shadow-[0_32px_84px_-20px_rgba(2,6,23,0.45)]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="linkedin-import-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-md sm:p-5"
+    >
+      <div className="modal-enter ydy-modal-shell flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[20px]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-[#060A17] px-6 py-4 text-white">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-400 shadow-[0_0_20px_rgba(37,99,235,0.45)]">
-              <Puzzle className="h-4.5 w-4.5 text-white" />
+        <div className="flex items-start justify-between gap-4 border-b border-hairline px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="ydy-app-icon mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white">
+              <Puzzle className="h-4.5 w-4.5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-lg font-bold text-white">
+                <h2
+                  id="linkedin-import-title"
+                  className="font-display text-lg font-bold text-ink-1"
+                >
                   Chrome Sidekick v2.0 &amp; LinkedIn Queue
                 </h2>
                 {extensionConnected ? (
                   <>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/40 bg-teal-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-pass-ink tabular-nums">
                       <CheckCircle2 className="h-3 w-3" />
                       Extension Connected{extensionVersion ? ` v${extensionVersion}` : ""}
                     </span>
@@ -257,7 +265,7 @@ export function LinkedInImportModal({
                       <button
                         type="button"
                         onClick={() => setShowInstallGuide(true)}
-                        className="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/30"
+                        className="inline-flex items-center gap-1 rounded-full border border-tone-warn-border bg-tone-warn-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover"
                         title="Download Chrome Sidekick v2.0 and reload in chrome://extensions"
                       >
                         <ArrowUpCircle className="h-3 w-3" />
@@ -266,12 +274,12 @@ export function LinkedInImportModal({
                     )}
                   </>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-tone-warn-border bg-tone-warn-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-warn-ink">
                     Extension not detected yet
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-xs text-slate-300">
+              <p className="mt-0.5 text-xs leading-relaxed text-ink-2">
                 Clips LinkedIn JDs + visible inside connections &amp; hiring team into Warm Contacts, autofills ATS forms on Greenhouse/Lever/Ashby/Workday (strictly manual &ldquo;You Press Submit&rdquo;), and captures LinkedIn DMs &amp; notifications into Inbox Agent.
               </p>
             </div>
@@ -280,19 +288,20 @@ export function LinkedInImportModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            aria-label="Close modal"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/90 px-6 py-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-well px-5 py-3 text-xs sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <a
               href="/youdoyou-linkedin-clipper.zip?v=2.0.1"
               download="youdoyou-chrome-sidekick-v2.0.zip"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 font-semibold text-white hover:bg-blue-700"
+              className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
               Download Chrome Sidekick v2.0 (.zip)
@@ -301,7 +310,7 @@ export function LinkedInImportModal({
             <button
               type="button"
               onClick={() => setShowInstallGuide((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+              className="inline-flex items-center gap-1 rounded-[10px] border border-hairline bg-surface-panel px-3 py-1.5 font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
             >
               {showInstallGuide ? "Hide Setup Steps" : "30-sec Install Guide"}
               {showInstallGuide ? (
@@ -321,9 +330,9 @@ export function LinkedInImportModal({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-panel px-3 py-1.5 font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
             >
-              <FileJson className="h-3.5 w-3.5 text-slate-500" />
+              <FileJson className="h-3.5 w-3.5 text-ink-3" />
               Import JSON
             </button>
           </div>
@@ -332,7 +341,7 @@ export function LinkedInImportModal({
             <button
               type="button"
               onClick={onSyncExtension}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-600 hover:text-slate-900"
+              className="inline-flex items-center gap-1 rounded-[10px] border border-hairline bg-surface-panel px-2.5 py-1.5 font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
               title="Re-sync saved LinkedIn jobs & contacts from Chrome Sidekick"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -342,7 +351,7 @@ export function LinkedInImportModal({
               <button
                 type="button"
                 onClick={onClearEvaluated}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-600 hover:text-rose-700"
+                className="rounded-[10px] border border-hairline bg-surface-panel px-2.5 py-1.5 font-semibold text-ink-2 transition-colors hover:border-tone-stop-border hover:bg-tone-stop-bg hover:text-tone-stop-ink tabular-nums"
               >
                 Clear Scored ({evaluatedCount})
               </button>
@@ -351,13 +360,13 @@ export function LinkedInImportModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-6">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
           {importFeedback && (
             <div
               className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
                 importFeedback.kind === "ok"
-                  ? "border-teal-200 bg-teal-50 text-[#0F766E]"
-                  : "border-rose-200 bg-rose-50 text-[#BE123C]"
+                  ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
+                  : "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink"
               }`}
             >
               {importFeedback.text}
@@ -366,16 +375,16 @@ export function LinkedInImportModal({
 
           {/* Setup Guide */}
           {(showInstallGuide || !extensionConnected) && (
-            <div className="rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-cyan-50/50 p-4">
+            <div className="studio-card rounded-[18px] p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-slate-900">
+                <h3 className="font-display text-sm font-bold text-ink-1">
                   Install YouDoYou Chrome Sidekick v2.0 (30 seconds)
                 </h3>
                 {extensionConnected && (
                   <button
                     type="button"
                     onClick={() => setShowInstallGuide(false)}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                    className="text-xs font-semibold text-ink-3 transition-colors hover:text-ink-1"
                   >
                     Hide
                   </button>
@@ -383,14 +392,14 @@ export function LinkedInImportModal({
               </div>
 
               {hasExtensionUpdate && (
-                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
+                <div className="mt-2.5 rounded-xl border border-tone-warn-border bg-tone-warn-bg px-3 py-2 text-xs text-tone-warn-ink">
                   <strong>Upgrade ready:</strong> You&apos;re connected with{" "}
-                  <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">
+                  <code className="rounded-md border border-tone-warn-border bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                     v{extensionVersion}
                   </code>
                   . Download v2.0 above, replace your unzipped extension folder, and click{" "}
                   <strong>&#8635; Reload</strong> in{" "}
-                  <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">
+                  <code className="rounded-md border border-tone-warn-border bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                     chrome://extensions
                   </code>{" "}
                   to unlock Inside Connections Capture, ATS Autofill Sidekick, and Inbox Capture.
@@ -398,74 +407,74 @@ export function LinkedInImportModal({
               )}
 
               {/* 3 v2.0 Capabilities */}
-              <div className="mt-2.5 grid gap-2 text-xs sm:grid-cols-3">
-                <div className="rounded-lg border border-teal-200/80 bg-teal-50/50 p-2.5">
-                  <div className="flex items-center gap-1.5 font-bold text-[#0F766E]">
+              <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-3">
+                <div className="min-w-0 rounded-xl border border-tone-pass-border bg-tone-pass-bg p-3">
+                  <div className="flex items-center gap-1.5 font-bold text-tone-pass-ink">
                     <Users className="h-3.5 w-3.5 shrink-0" />
                     Inside Connections Capture
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    Clips full LinkedIn JDs <strong>+ auto-captures visible inside connections &amp; hiring team</strong> into Warm Contacts.
+                  <p className="mt-1 text-[11px] leading-relaxed text-ink-2">
+                    Clips full LinkedIn JDs <strong className="text-ink-1">+ auto-captures visible inside connections &amp; hiring team</strong> into Warm Contacts.
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-blue-200/80 bg-blue-50/50 p-2.5">
-                  <div className="flex items-center gap-1.5 font-bold text-[#1D4ED8]">
+                <div className="min-w-0 rounded-xl border border-tone-info-border bg-tone-info-bg p-3">
+                  <div className="flex items-center gap-1.5 font-bold text-tone-info-ink">
                     <Wand2 className="h-3.5 w-3.5 shrink-0" />
                     ATS Autofill Sidekick
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    Fills Greenhouse, Lever, Ashby, Workday &amp; more from your tailored Apply Packet — strictly manual <strong>&ldquo;You Press Submit&rdquo;</strong>.
+                  <p className="mt-1 text-[11px] leading-relaxed text-ink-2">
+                    Fills Greenhouse, Lever, Ashby, Workday &amp; more from your tailored Apply Packet — strictly manual <strong className="text-ink-1">&ldquo;You Press Submit&rdquo;</strong>.
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/50 p-2.5">
-                  <div className="flex items-center gap-1.5 font-bold text-indigo-700">
-                    <Inbox className="h-3.5 w-3.5 shrink-0" />
+                <div className="min-w-0 rounded-xl border border-hairline-strong bg-surface-elevated p-3">
+                  <div className="flex items-center gap-1.5 font-bold text-ink-1">
+                    <Inbox className="h-3.5 w-3.5 shrink-0 text-tone-info-ink" />
                     LinkedIn Inbox Capture
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    <strong>1-click LinkedIn Messaging &amp; Notification capture</strong> straight into Inbox Agent for recruiter triage.
+                  <p className="mt-1 text-[11px] leading-relaxed text-ink-2">
+                    <strong className="text-ink-1">1-click LinkedIn Messaging &amp; Notification capture</strong> straight into Inbox Agent for recruiter triage.
                   </p>
                 </div>
               </div>
 
-              <ol className="mt-2.5 grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
-                <li className="rounded-lg border border-slate-200/80 bg-white p-2.5">
-                  <strong className="text-[#1D4ED8]">1. Download &amp; Unzip</strong>
-                  <p className="mt-0.5 text-slate-600">
-                    Click <strong>Download Chrome Sidekick v2.0 (.zip)</strong> above and unzip the folder.
+              <ol className="mt-3 grid gap-2 text-xs text-ink-2 sm:grid-cols-2">
+                <li className="min-w-0 rounded-xl border border-hairline bg-surface-well p-3">
+                  <strong className="text-tone-info-ink">1. Download &amp; Unzip</strong>
+                  <p className="mt-0.5 text-ink-2">
+                    Click <strong className="text-ink-1">Download Chrome Sidekick v2.0 (.zip)</strong> above and unzip the folder.
                   </p>
                 </li>
-                <li className="rounded-lg border border-slate-200/80 bg-white p-2.5">
-                  <strong className="text-[#1D4ED8]">2. Open Extensions</strong>
-                  <p className="mt-0.5 text-slate-600">
+                <li className="min-w-0 rounded-xl border border-hairline bg-surface-well p-3">
+                  <strong className="text-tone-info-ink">2. Open Extensions</strong>
+                  <p className="mt-0.5 text-ink-2">
                     In Chrome, Brave, Arc, or Edge go to{" "}
-                    <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">
+                    <code className="rounded-md border border-hairline bg-surface-input px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                       chrome://extensions
                     </code>{" "}
-                    and turn <strong>Developer mode</strong> ON.
+                    and turn <strong className="text-ink-1">Developer mode</strong> ON.
                   </p>
                 </li>
-                <li className="rounded-lg border border-slate-200/80 bg-white p-2.5">
-                  <strong className="text-[#1D4ED8]">3. Load Unpacked (or Reload)</strong>
-                  <p className="mt-0.5 text-slate-600">
-                    Click <strong>Load unpacked</strong> and select the unzipped{" "}
-                    <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">
+                <li className="min-w-0 rounded-xl border border-hairline bg-surface-well p-3">
+                  <strong className="text-tone-info-ink">3. Load Unpacked (or Reload)</strong>
+                  <p className="mt-0.5 text-ink-2">
+                    Click <strong className="text-ink-1">Load unpacked</strong> and select the unzipped{" "}
+                    <code className="rounded-md border border-hairline bg-surface-input px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                       youdoyou-linkedin-clipper
                     </code>{" "}
-                    folder (updating from v1.x? Replace the folder &amp; click <strong>Reload</strong>).
+                    folder (updating from v1.x? Replace the folder &amp; click <strong className="text-ink-1">Reload</strong>).
                   </p>
                 </li>
-                <li className="rounded-lg border border-slate-200/80 bg-white p-2.5">
-                  <strong className="text-[#1D4ED8]">4. Clip, Autofill &amp; Capture</strong>
-                  <p className="mt-0.5 text-slate-600">
+                <li className="min-w-0 rounded-xl border border-hairline bg-surface-well p-3">
+                  <strong className="text-tone-info-ink">4. Clip, Autofill &amp; Capture</strong>
+                  <p className="mt-0.5 text-ink-2">
                     Browse{" "}
                     <a
                       href="https://www.linkedin.com/jobs/"
                       target="_blank"
                       rel="noreferrer"
-                      className="font-semibold text-[#1D4ED8] underline"
+                      className="font-semibold text-tone-info-ink underline"
                     >
                       linkedin.com/jobs
                     </a>{" "}
@@ -473,7 +482,7 @@ export function LinkedInImportModal({
                   </p>
                 </li>
               </ol>
-              <p className="mt-2.5 text-[11px] text-slate-500">
+              <p className="mt-2.5 text-[11px] text-ink-3">
                 100% browser-local: reads only the LinkedIn or ATS pages you open and actively trigger. Never touches credentials and never auto-submits.
               </p>
             </div>
@@ -481,7 +490,7 @@ export function LinkedInImportModal({
 
           {/* Queue Header */}
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-ink-3 tabular-nums">
               Saved LinkedIn Jobs ({pendingCount} ready to score
               {evaluatedCount > 0 ? ` · ${evaluatedCount} scored` : ""})
             </h3>
@@ -489,12 +498,12 @@ export function LinkedInImportModal({
 
           {/* Saved LinkedIn Jobs List */}
           {jobs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-10 text-center">
-              <Puzzle className="mx-auto h-7 w-7 text-slate-300" />
-              <p className="mt-2.5 text-sm font-semibold text-slate-700">
+            <div className="rounded-[18px] border border-dashed border-hairline-strong bg-surface-well py-10 text-center">
+              <Puzzle className="mx-auto h-7 w-7 text-ink-3" />
+              <p className="mt-2.5 text-sm font-semibold text-ink-1">
                 No LinkedIn jobs queued yet
               </p>
-              <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+              <p className="mx-auto mt-1 max-w-md text-xs text-ink-2">
                 {extensionConnected
                   ? "Your Chrome Sidekick is live! Head to linkedin.com/jobs and click + Save Job on any posting—the JD and visible inside connections will appear here automatically."
                   : "Install Chrome Sidekick v2.0 above (or click Import JSON) to pull saved LinkedIn roles & warm connections straight into YouDoYou."}
@@ -547,49 +556,49 @@ export function LinkedInImportModal({
                 return (
                   <article
                     key={job.id}
-                    className={`rounded-xl border p-4 transition ${
+                    className={`rounded-[18px] p-4 transition-colors ${
                       isHighlighted
-                        ? "border-[#1D4ED8] bg-blue-50/40 ring-2 ring-blue-500/20"
-                        : "border-slate-200 bg-white hover:border-slate-300"
+                        ? "border border-tone-info-border bg-surface-selected ring-2 ring-tone-info-bg"
+                        : "studio-card studio-card-interactive"
                     }`}
                   >
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="font-display text-sm font-bold text-slate-900">
+                          <h4 className="font-display text-sm font-bold text-ink-1">
                             {job.title}
                           </h4>
-                          <span className="rounded-full bg-[#0A66C2]/10 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#0A66C2]">
+                          <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-tone-info-ink">
                             LinkedIn
                           </span>
                           {hasWarmPath && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[10px] font-bold text-tone-pass-ink tabular-nums">
                               <Users className="h-3 w-3" />
                               Warm Path · {warmPathBadgeDetail}
                             </span>
                           )}
                           {isScored && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[10px] font-bold text-tone-pass-ink">
                               <CheckCircle2 className="h-3 w-3" />
                               Scored
                             </span>
                           )}
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-500">
+                          <span className="rounded-full border border-hairline bg-surface-well px-2 py-0.5 font-mono text-[10px] text-ink-3 tabular-nums">
                             {job.rawText.length.toLocaleString()} chars
                           </span>
                         </div>
 
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-600">
-                          <span className="inline-flex items-center gap-1 font-semibold text-slate-900">
-                            <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-ink-2">
+                          <span className="inline-flex items-center gap-1 font-semibold text-ink-1">
+                            <Building2 className="h-3.5 w-3.5 text-ink-3" />
                             {job.company}
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                            <MapPin className="h-3.5 w-3.5 text-ink-3" />
                             {job.location}
                           </span>
                           {hasSalary && (
-                            <span className="inline-flex items-center gap-0.5 font-medium text-emerald-700">
+                            <span className="inline-flex items-center gap-0.5 font-medium text-tone-pass-ink tabular-nums">
                               <DollarSign className="h-3.5 w-3.5" />
                               {job.salaryRange.replace(/^\$/, "")}
                             </span>
@@ -597,9 +606,9 @@ export function LinkedInImportModal({
                         </div>
 
                         {hasWarmPath && (
-                          <div className="mt-2.5 rounded-lg border border-teal-200/80 bg-teal-50/60 px-3 py-2 text-xs">
+                          <div className="mt-2.5 rounded-xl border border-tone-pass-border bg-tone-pass-bg px-3 py-2.5 text-xs">
                             {connectionsSummaryLine && (
-                              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0F766E]">
+                              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-tone-pass-ink">
                                 <Users className="h-3.5 w-3.5 shrink-0" />
                                 <span>{connectionsSummaryLine}</span>
                               </div>
@@ -622,23 +631,23 @@ export function LinkedInImportModal({
                                   return (
                                     <li
                                       key={`${contact.name}-${contact.linkedinUrl || idx}`}
-                                      className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-700"
+                                      className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-ink-2"
                                     >
-                                      <span className="font-semibold text-slate-900">
+                                      <span className="font-semibold text-ink-1">
                                         {contact.name}
                                       </span>
                                       {contact.degree && (
-                                        <span className="rounded bg-teal-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0F766E]">
+                                        <span className="rounded-full border border-tone-pass-border bg-surface-well px-1.5 py-0.5 font-mono text-[10px] font-bold text-tone-pass-ink">
                                           {contact.degree}
                                         </span>
                                       )}
                                       {contact.isRecruiter && (
-                                        <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                                        <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-1.5 py-0.5 text-[10px] font-bold text-tone-info-ink">
                                           Recruiter
                                         </span>
                                       )}
                                       {roleText && (
-                                        <span className="text-slate-600">
+                                        <span className="text-ink-2">
                                           · {roleText}
                                         </span>
                                       )}
@@ -647,7 +656,7 @@ export function LinkedInImportModal({
                                           href={profileUrl}
                                           target="_blank"
                                           rel="noreferrer"
-                                          className="inline-flex items-center gap-0.5 font-semibold text-[#0A66C2] hover:underline"
+                                          className="inline-flex items-center gap-0.5 font-semibold text-tone-info-ink hover:underline"
                                           title={`Open ${contact.name} on LinkedIn`}
                                         >
                                           LinkedIn
@@ -660,7 +669,7 @@ export function LinkedInImportModal({
                               </ul>
                             )}
 
-                            <p className="mt-1.5 text-[11px] text-[#0F766E]/80">
+                            <p className="mt-1.5 text-[11px] text-tone-pass-ink/85">
                               Auto-seeded into Warm Contacts when you click Evaluate Fit.
                             </p>
                           </div>
@@ -669,9 +678,9 @@ export function LinkedInImportModal({
                         {job.rawText && (
                           <div className="mt-2">
                             <p
-                              className={`text-xs leading-relaxed text-slate-600 ${
+                              className={`text-xs leading-relaxed text-ink-2 ${
                                 isExpanded
-                                  ? "whitespace-pre-line rounded-lg border border-slate-100 bg-slate-50 p-3 font-mono text-[11px]"
+                                  ? "whitespace-pre-line rounded-xl border border-hairline bg-surface-input p-3 font-mono text-[11px]"
                                   : "line-clamp-2"
                               }`}
                             >
@@ -683,7 +692,7 @@ export function LinkedInImportModal({
                                 onClick={() =>
                                   setExpandedId(isExpanded ? null : job.id)
                                 }
-                                className="mt-1 text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                                className="mt-1 text-[11px] font-semibold text-tone-info-ink hover:underline"
                               >
                                 {isExpanded ? "Collapse JD" : "Preview captured JD"}
                               </button>
@@ -698,7 +707,7 @@ export function LinkedInImportModal({
                             href={job.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="inline-flex items-center gap-1 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-2 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                             title="Open original LinkedIn posting"
                           >
                             LinkedIn
@@ -709,7 +718,7 @@ export function LinkedInImportModal({
                           type="button"
                           disabled={isEvaluating || busyThis}
                           onClick={() => void handleEvaluate(job)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
                         >
                           {busyThis ? (
                             <>
@@ -718,7 +727,7 @@ export function LinkedInImportModal({
                             </>
                           ) : (
                             <>
-                              <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+                              <Sparkles className="h-3.5 w-3.5" />
                               {isScored ? "Re-Score" : "Evaluate Fit"}
                             </>
                           )}
@@ -726,7 +735,7 @@ export function LinkedInImportModal({
                         <button
                           type="button"
                           onClick={() => onRemoveSavedJob(job.id)}
-                          className="rounded-lg border border-slate-200 p-2 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-[10px] border border-hairline bg-surface-well p-2 text-ink-3 transition-colors hover:border-tone-stop-border hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                           title="Remove from saved LinkedIn queue"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

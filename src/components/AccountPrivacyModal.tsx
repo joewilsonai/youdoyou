@@ -69,39 +69,48 @@ export function AccountPrivacyModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md">
-      <div className="modal-enter studio-card max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[24px] bg-white/95 shadow-[0_32px_84px_-20px_rgba(2,6,23,0.45)]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="account-privacy-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-md sm:p-5"
+    >
+      <div className="ydy-modal-shell modal-enter flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-[20px]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-[#0F766E]" />
-            <h2 className="font-display text-base font-bold text-slate-900">
-              Account, Privacy & AI Engine
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ShieldCheck className="h-5 w-5 shrink-0 text-tone-pass-ink" />
+            <h2
+              id="account-privacy-modal-title"
+              className="font-display truncate text-[15px] font-semibold text-ink-1"
+            >
+              Account, Privacy &amp; AI Engine
             </h2>
           </div>
           <button
             type="button"
+            aria-label="Close account modal"
             onClick={() => {
               setConfirmWipe(false);
               setConfirmDelete(false);
               onClose();
             }}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Clean 2-tab macOS segmented glass switch */}
-        <div className="border-b border-slate-100 px-6 py-3">
+        <div className="shrink-0 border-b border-hairline px-5 py-3 sm:px-6">
           <div className="ydy-segmented inline-flex gap-1 rounded-xl p-1">
             <button
               type="button"
               onClick={() => setTab("privacy")}
-              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold ${
+              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 tab === "privacy"
                   ? "ydy-segmented-active"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  : "text-ink-2 hover:text-ink-1"
               }`}
             >
               Privacy &amp; Data Control
@@ -109,10 +118,10 @@ export function AccountPrivacyModal({
             <button
               type="button"
               onClick={() => setTab("ai")}
-              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold ${
+              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 tab === "ai"
                   ? "ydy-segmented-active"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  : "text-ink-2 hover:text-ink-1"
               }`}
             >
               AI Engine &amp; BYOK
@@ -120,69 +129,71 @@ export function AccountPrivacyModal({
           </div>
         </div>
 
-        <div className="p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
           {tab === "privacy" && (
             <div className="space-y-5">
               {/* Signed-in identity card */}
               {user ? (
-                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-well p-4">
+                  <div className="flex min-w-0 items-center gap-3">
                     {user.avatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={user.avatarUrl}
                         alt={user.name}
-                        className="h-10 w-10 rounded-full border border-slate-200"
+                        className="h-10 w-10 shrink-0 rounded-full border border-hairline"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-tone-info-border bg-tone-info-bg text-xs font-bold text-tone-info-ink">
                         {user.name.slice(0, 2).toUpperCase()}
                       </div>
                     )}
-                    <div>
-                      <div className="text-sm font-bold text-slate-900">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-ink-1">
                         {user.name}
                       </div>
-                      <div className="text-xs text-slate-500">{user.email}</div>
+                      <div className="truncate text-xs text-ink-2">
+                        {user.email}
+                      </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         onClose();
                         onRestartOnboarding();
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                       title="Re-run onboarding wizard"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" />
+                      <RotateCcw className="h-3.5 w-3.5 text-ink-2" />
                       Wizard
                     </button>
                     <button
                       type="button"
                       onClick={() => void onSignOut()}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                     >
-                      <LogOut className="h-3.5 w-3.5" />
+                      <LogOut className="h-3.5 w-3.5 text-ink-2" />
                       Sign Out
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50/60 p-4">
-                  <div>
-                    <div className="text-sm font-bold text-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-tone-info-border bg-tone-info-bg p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-ink-1">
                       Exploring Interactive Demo
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600">
+                    <p className="mt-0.5 text-xs text-ink-2">
                       Sign in with Google to save your Master CV &amp; YouDoYouCanvas privately across devices.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={onSignInGoogle}
-                    className="shrink-0 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="ydy-tint-btn shrink-0 rounded-[10px] px-3.5 py-2 text-xs font-semibold"
                   >
                     Sign in with Google
                   </button>
@@ -190,60 +201,60 @@ export function AccountPrivacyModal({
               )}
 
               {/* Hard Privacy Vow */}
-              <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 text-xs text-teal-950">
-                <div className="flex items-center gap-2 font-bold text-[#0F766E]">
-                  <Lock className="h-4 w-4" />
+              <div className="rounded-xl border border-tone-pass-border bg-tone-pass-bg p-4 text-xs text-tone-pass-ink">
+                <div className="flex items-center gap-2 font-semibold text-tone-pass-ink">
+                  <Lock className="h-4 w-4 shrink-0" />
                   Strong Privacy Architecture
                 </div>
-                <ul className="mt-2 space-y-1 leading-relaxed">
+                <ul className="mt-2 space-y-1.5 leading-relaxed text-ink-2">
                   <li>
-                    • <strong>Database Row-Level Security:</strong> Every table enforces{" "}
-                    <code className="rounded bg-white/80 px-1 py-0.5 font-mono text-[11px]">
+                    • <strong className="font-semibold text-ink-1">Database Row-Level Security:</strong> Every table enforces{" "}
+                    <code className="rounded-md border border-hairline bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] text-tone-pass-ink">
                       auth.uid() = user_id
                     </code>{" "}
                     inside Postgres.
                   </li>
                   <li>
-                    • <strong>Zero file retention:</strong> Uploaded PDF & DOCX resumes are parsed strictly in memory and discarded immediately.
+                    • <strong className="font-semibold text-ink-1">Zero file retention:</strong> Uploaded PDF &amp; DOCX resumes are parsed strictly in memory and discarded immediately.
                   </li>
                   <li>
-                    • <strong>Zero selling or training:</strong> Your resume, career board, and pipeline are never sold, shared with recruiters, or used to train models.
+                    • <strong className="font-semibold text-ink-1">Zero selling or training:</strong> Your resume, career board, and pipeline are never sold, shared with recruiters, or used to train models.
                   </li>
                   <li>
-                    • <strong>Browser-only BYOK:</strong> Optional API keys live strictly in your browser and are never logged or stored server-side.
+                    • <strong className="font-semibold text-ink-1">Browser-only BYOK:</strong> Optional API keys live strictly in your browser and are never logged or stored server-side.
                   </li>
                 </ul>
               </div>
 
               {/* Export + Wipe + Permanent Account Delete */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5">
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-well p-3.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-ink-1">
                       Export All My Data
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="mt-0.5 text-[11px] text-ink-2">
                       Download your Master Resume, YouDoYouCanvas, and entire Pipeline as portable JSON.
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={onExportAllData}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                   >
-                    <Download className="h-3.5 w-3.5" />
+                    <Download className="h-3.5 w-3.5 text-ink-2" />
                     Export JSON
                   </button>
                 </div>
 
                 {/* Wipe Data Only */}
-                <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">
+                <div className="rounded-xl border border-tone-warn-border bg-tone-warn-bg p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-tone-warn-ink">
                         Wipe All Career Data
                       </div>
-                      <div className="text-[11px] text-slate-600">
+                      <div className="mt-0.5 text-[11px] text-ink-2">
                         Permanently erases your Master CV, YouDoYouCanvas, and job pipeline so you can start from a clean blank slate.
                       </div>
                     </div>
@@ -251,7 +262,7 @@ export function AccountPrivacyModal({
                       <button
                         type="button"
                         onClick={() => setConfirmWipe(true)}
-                        className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#B45309] hover:bg-amber-50"
+                        className="shrink-0 rounded-[10px] border border-tone-warn-border bg-tone-warn-bg px-3 py-1.5 text-xs font-semibold text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover"
                       >
                         Wipe Data
                       </button>
@@ -260,7 +271,7 @@ export function AccountPrivacyModal({
                         <button
                           type="button"
                           onClick={() => setConfirmWipe(false)}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600"
+                          className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                         >
                           Cancel
                         </button>
@@ -276,7 +287,7 @@ export function AccountPrivacyModal({
                               setBusyAction(null);
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#B45309] px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-[10px] bg-tone-warn-solid px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-50"
                         >
                           {busyAction === "wipe" && (
                             <Loader2 className="h-3 w-3 animate-spin" />
@@ -290,14 +301,14 @@ export function AccountPrivacyModal({
 
                 {/* Permanent Account Deletion */}
                 {user && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3.5">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#BE123C]">
-                          <AlertTriangle className="h-3.5 w-3.5" />
-                          Delete Account & All Data Permanently
+                  <div className="rounded-xl border border-tone-stop-border bg-tone-stop-bg p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-tone-stop-ink">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                          Delete Account &amp; All Data Permanently
                         </div>
-                        <div className="mt-0.5 text-[11px] text-rose-900/80">
+                        <div className="mt-0.5 text-[11px] text-ink-2">
                           Hard-deletes all database records, deletes your YouDoYou auth account immediately, and signs you out. Cannot be undone.
                         </div>
                       </div>
@@ -305,7 +316,7 @@ export function AccountPrivacyModal({
                         <button
                           type="button"
                           onClick={() => setConfirmDelete(true)}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#BE123C] hover:bg-rose-50"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-tone-stop-border bg-tone-stop-bg px-3 py-1.5 text-xs font-semibold text-tone-stop-ink transition-colors hover:bg-tone-stop-bg-hover"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Delete Account
@@ -315,7 +326,7 @@ export function AccountPrivacyModal({
                           <button
                             type="button"
                             onClick={() => setConfirmDelete(false)}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600"
+                            className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                           >
                             Cancel
                           </button>
@@ -331,7 +342,7 @@ export function AccountPrivacyModal({
                                 setBusyAction(null);
                               }
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#BE123C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-[10px] bg-tone-stop-solid px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-50"
                           >
                             {busyAction === "delete" && (
                               <Loader2 className="h-3 w-3 animate-spin" />
@@ -349,22 +360,22 @@ export function AccountPrivacyModal({
 
           {tab === "ai" && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() =>
                     onChangeSettings({ ...settings, mode: "free_hosted" })
                   }
-                  className={`rounded-xl border p-3.5 text-left transition ${
+                  className={`min-w-0 rounded-xl border p-3.5 text-left transition-colors ${
                     settings.mode !== "byok"
-                      ? "border-[#1D4ED8] bg-blue-50/70"
-                      : "border-slate-200 hover:bg-slate-50"
+                      ? "border-tone-info-border bg-surface-selected"
+                      : "border-hairline bg-surface-well hover:border-hairline-strong hover:bg-surface-hover"
                   }`}
                 >
-                  <div className="text-xs font-bold text-slate-900">
+                  <div className="text-xs font-semibold text-ink-1">
                     Free Hosted Trial
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-600">
+                  <div className="mt-1 text-[11px] tabular-nums text-ink-2">
                     {quota?.hostedKeyAvailable
                       ? quota.unlimited
                         ? `Unlimited runs active · Owner testing mode (${
@@ -386,26 +397,26 @@ export function AccountPrivacyModal({
                   onClick={() =>
                     onChangeSettings({ ...settings, mode: "byok" })
                   }
-                  className={`rounded-xl border p-3.5 text-left transition ${
+                  className={`min-w-0 rounded-xl border p-3.5 text-left transition-colors ${
                     settings.mode === "byok"
-                      ? "border-[#1D4ED8] bg-blue-50/70"
-                      : "border-slate-200 hover:bg-slate-50"
+                      ? "border-tone-info-border bg-surface-selected"
+                      : "border-hairline bg-surface-well hover:border-hairline-strong hover:bg-surface-hover"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                    <KeyRound className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-1">
+                    <KeyRound className="h-3.5 w-3.5 shrink-0 text-tone-info-ink" />
                     Bring Your Own Key
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-600">
+                  <div className="mt-1 text-[11px] text-ink-2">
                     Unlimited runs · OpenRouter, Anthropic, OpenAI, or Gemini
                   </div>
                 </button>
               </div>
 
               {settings.mode === "byok" && (
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="space-y-3.5 rounded-xl border border-hairline bg-surface-well p-4">
                   <div>
-                    <label className="text-xs font-semibold text-slate-800">
+                    <label className="block text-xs font-semibold text-ink-1">
                       Provider
                     </label>
                     <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -427,10 +438,10 @@ export function AccountPrivacyModal({
                               model: "",
                             })
                           }
-                          className={`rounded-lg border py-1.5 text-xs font-semibold ${
+                          className={`min-w-0 rounded-[10px] border py-1.5 text-xs font-semibold transition-colors ${
                             settings.provider === p.id
-                              ? "border-slate-900 bg-slate-900 text-white"
-                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                              ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
+                              : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                           }`}
                         >
                           {p.label}
@@ -440,7 +451,7 @@ export function AccountPrivacyModal({
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-slate-800">
+                    <label className="block text-xs font-semibold text-ink-1">
                       API Key (stored strictly in this browser)
                     </label>
                     <input
@@ -461,12 +472,12 @@ export function AccountPrivacyModal({
                           ? "sk-..."
                           : "AIza..."
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                      className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 font-mono text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-slate-800">
+                    <label className="block text-xs font-semibold text-ink-1">
                       Model {settings.provider === "openrouter" ? "(OpenRouter slug)" : "(optional override)"}
                     </label>
                     <input
@@ -484,7 +495,7 @@ export function AccountPrivacyModal({
                           ? "Default: gpt-4.1-mini"
                           : "Default: gemini-2.5-flash"
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none"
+                      className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 font-mono text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                     />
                     {settings.provider === "openrouter" && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -507,10 +518,10 @@ export function AccountPrivacyModal({
                                   model: preset.id,
                                 })
                               }
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                                 active
-                                  ? "bg-[#1D4ED8] text-white"
-                                  : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                                  ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
+                                  : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                               }`}
                             >
                               {preset.label}
@@ -524,19 +535,20 @@ export function AccountPrivacyModal({
               )}
 
               {/* Reasoning Effort A/B Toggle (applies to hosted OpenRouter and BYOK) */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-xl border border-hairline bg-surface-well p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-ink-1">
                       Reasoning Effort (Speed vs. Depth)
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-ink-2">
                       Controls OpenRouter / Gemini thinking budget on full evaluations and delta rescores. Default is{" "}
-                      <strong>Low</strong> (~20–30s); try <strong>Minimal</strong> for fastest runs.
+                      <strong className="font-semibold text-ink-1">Low</strong> (~20–30s); try{" "}
+                      <strong className="font-semibold text-ink-1">Minimal</strong> for fastest runs.
                     </p>
                   </div>
                 </div>
-                <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {(
                     [
                       { id: "minimal", label: "Minimal", sub: "Fastest" },
@@ -556,16 +568,16 @@ export function AccountPrivacyModal({
                             reasoningEffort: opt.id,
                           })
                         }
-                        className={`rounded-lg border px-2 py-2 text-center transition ${
+                        className={`min-w-0 rounded-[10px] border px-2 py-2 text-center transition-colors ${
                           active
-                            ? "border-[#1D4ED8] bg-[#1D4ED8] text-white shadow-2xs"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                            ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
+                            : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                         }`}
                       >
-                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div className="text-xs font-semibold">{opt.label}</div>
                         <div
                           className={`text-[10px] ${
-                            active ? "text-blue-100" : "text-slate-400"
+                            active ? "text-tone-info-ink/80" : "text-ink-3"
                           }`}
                         >
                           {opt.sub}

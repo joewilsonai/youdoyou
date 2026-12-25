@@ -81,13 +81,16 @@ type SectionKey =
 const VAULT_GUIDE_STORAGE_KEY = "youdoyou.vaultGuideDismissed.v1";
 
 const INPUT_CLS =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#1D4ED8] focus:ring-2 focus:ring-blue-500/15 focus:outline-none";
+  "w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 text-sm text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg";
 
 const COMPACT_INPUT_CLS =
-  "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#1D4ED8] focus:ring-2 focus:ring-blue-500/15 focus:outline-none";
+  "w-full rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-xs text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg";
 
 const TOOLBAR_BTN_CLS =
-  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:border-[#1D4ED8] focus-visible:ring-2 focus-visible:ring-blue-500/15 focus-visible:outline-none disabled:opacity-45";
+  "inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover focus-visible:border-tone-info-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-bg disabled:opacity-45";
+
+const SECONDARY_SM_BTN_CLS =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover focus-visible:border-tone-info-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-bg disabled:opacity-45";
 
 function downloadTextFile(
   filename: string,
@@ -154,21 +157,21 @@ function estimateBulletRows(text: string): number {
 }
 
 function getScoreStrokeColor(score: number): string {
-  if (score >= 80) return "#0F766E";
-  if (score >= 60) return "#1D4ED8";
-  return "#B45309";
+  if (score >= 80) return "var(--tone-pass-solid)";
+  if (score >= 60) return "var(--tone-info-solid)";
+  return "var(--tone-warn-solid)";
 }
 
 function getDimensionStatusClasses(
   status: "strong" | "good" | "needs_work"
 ): { bar: string; text: string } {
   if (status === "strong") {
-    return { bar: "bg-[#0F766E]", text: "text-[#0F766E]" };
+    return { bar: "bg-tone-pass-solid", text: "text-tone-pass-ink" };
   }
   if (status === "good") {
-    return { bar: "bg-[#1D4ED8]", text: "text-[#1D4ED8]" };
+    return { bar: "bg-tone-info-solid", text: "text-tone-info-ink" };
   }
-  return { bar: "bg-[#B45309]", text: "text-[#B45309]" };
+  return { bar: "bg-tone-warn-solid", text: "text-tone-warn-ink" };
 }
 
 function getPriorityDotClass(priority: CoachActionItem["priority"]): string {
@@ -178,12 +181,12 @@ function getPriorityDotClass(priority: CoachActionItem["priority"]): string {
     normalized === "critical" ||
     normalized === "1"
   ) {
-    return "bg-[#B45309]";
+    return "bg-tone-warn-solid";
   }
   if (normalized === "medium" || normalized === "2") {
-    return "bg-[#1D4ED8]";
+    return "bg-tone-info-solid";
   }
-  return "bg-slate-400";
+  return "bg-ink-3";
 }
 
 function stripTrailingStackLine(summary: string, hasTech: boolean): string {
@@ -234,10 +237,8 @@ function CollapsibleSection({
   return (
     <section
       id={id}
-      className={`studio-card min-w-0 overflow-hidden scroll-mt-6 rounded-2xl transition-all duration-300 ${
-        highlighted
-          ? "border-[#1D4ED8]/70 ring-2 ring-[#1D4ED8]/30"
-          : "border-slate-200/90"
+      className={`studio-card min-w-0 overflow-hidden scroll-mt-6 rounded-[18px] transition-colors duration-200 ${
+        highlighted ? "border-tone-info-border ring-2 ring-tone-info-bg" : ""
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-5">
@@ -245,25 +246,27 @@ function CollapsibleSection({
           type="button"
           onClick={onToggle}
           aria-expanded={isOpen}
-          className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none"
+          className="group flex min-w-0 flex-1 items-center gap-3 rounded-[10px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-slate-50 text-slate-600 transition-colors group-hover:border-slate-300 group-hover:text-slate-900">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-hairline bg-surface-well text-ink-2 transition-colors group-hover:border-hairline-strong group-hover:text-ink-1">
             {icon}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-              <span className="tabular-nums rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+              <h3 className="font-display text-sm font-semibold text-ink-1">
+                {title}
+              </h3>
+              <span className="tabular-nums rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-[11px] font-medium text-ink-2">
                 {badge}
               </span>
             </div>
             {subtitle && (
-              <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-slate-500 sm:truncate">
+              <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-ink-2 sm:truncate">
                 {subtitle}
               </p>
             )}
           </div>
-          <span className="shrink-0 text-slate-400 group-hover:text-slate-600">
+          <span className="shrink-0 text-ink-3 transition-colors group-hover:text-ink-1">
             {isOpen ? (
               <ChevronDown className="h-4 w-4" />
             ) : (
@@ -278,7 +281,9 @@ function CollapsibleSection({
       </div>
 
       {isOpen && (
-        <div className="border-t border-slate-100 px-4 py-5 sm:px-5">{children}</div>
+        <div className="border-t border-hairline px-4 py-5 sm:px-5">
+          {children}
+        </div>
       )}
     </section>
   );
@@ -973,10 +978,10 @@ export function MasterResumeTab({
 
   const scorePillColor =
     clampedScore >= 80
-      ? "bg-teal-50 text-[#0F766E] border-teal-200"
+      ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
       : clampedScore >= 60
-      ? "bg-blue-50 text-[#1D4ED8] border-blue-200"
-      : "bg-amber-50 text-[#B45309] border-amber-200";
+      ? "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
+      : "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink";
 
   return (
     <div className="space-y-3">
@@ -985,33 +990,33 @@ export function MasterResumeTab({
         <div
           role="tablist"
           aria-label="Career Vault surfaces"
-          className="ydy-segmented inline-flex flex-wrap items-stretch gap-1 rounded-[18px] p-1"
+          className="ydy-segmented inline-flex flex-wrap items-stretch gap-1 rounded-xl p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={view === "board"}
             onClick={() => setView("board")}
-            className={`flex flex-col items-start rounded-[13px] px-3.5 py-2 text-left transition-colors focus-visible:outline-none ${
+            className={`flex flex-col items-start rounded-[10px] px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border ${
               view === "board"
                 ? "ydy-segmented-active"
-                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                : "text-ink-2 hover:text-ink-1"
             }`}
           >
             <span className="flex items-center gap-2 text-xs font-semibold">
               <Layers className="h-3.5 w-3.5 shrink-0" />
               <span>YouDoYouCanvas</span>
-              <span className="tabular-nums rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-1.5 py-0.5 text-[10px] font-semibold">
+              <span className="tabular-nums rounded-full border border-hairline bg-surface-well px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
                 {boardCards.length} {boardCards.length === 1 ? "card" : "cards"}
               </span>
               {liveUserNotes > 0 && (
-                <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+                <span className="tabular-nums inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-1.5 py-0.5 text-[10px] font-semibold text-tone-pass-ink">
+                  <span className="h-1.5 w-1.5 rounded-full bg-tone-pass-solid" />
                   {liveUserNotes} live
                 </span>
               )}
             </span>
-            <span className="mt-0.5 pl-5 text-[11px] opacity-70">
+            <span className="mt-0.5 pl-5 text-[11px] opacity-75">
               Brain Dump &amp; Proof Board
             </span>
           </button>
@@ -1021,10 +1026,10 @@ export function MasterResumeTab({
             role="tab"
             aria-selected={view === "cv"}
             onClick={() => setView("cv")}
-            className={`flex flex-col items-start rounded-[13px] px-3.5 py-2 text-left transition-colors focus-visible:outline-none ${
+            className={`flex flex-col items-start rounded-[10px] px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border ${
               view === "cv"
                 ? "ydy-segmented-active"
-                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                : "text-ink-2 hover:text-ink-1"
             }`}
           >
             <span className="flex items-center gap-2 text-xs font-semibold">
@@ -1036,23 +1041,23 @@ export function MasterResumeTab({
                 {clampedScore}/100
               </span>
             </span>
-            <span className="mt-0.5 pl-5 text-[11px] opacity-70">
+            <span className="mt-0.5 pl-5 text-[11px] opacity-75">
               Structured Career Record
             </span>
           </button>
         </div>
 
-        {/* Clean Secondary Glass Toolbar Actions */}
+        {/* Clean Secondary Toolbar Actions */}
         <div className="flex flex-wrap items-center gap-2">
           {saveStatus === "saving" && (
-            <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3 text-[11px] font-semibold text-[var(--ink-secondary)] backdrop-blur-xl">
-              <Loader2 className="h-3 w-3 animate-spin text-[#1D4ED8]" />
+            <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-hairline bg-surface-well px-3 text-[11px] font-semibold text-ink-2">
+              <Loader2 className="h-3 w-3 animate-spin text-tone-info-ink" />
               Saving…
             </span>
           )}
           {saveStatus === "saved" && (
             <span
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-teal-200/80 bg-teal-50/70 px-3 text-[11px] font-semibold text-[#0F766E] backdrop-blur-xl"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-tone-pass-border bg-tone-pass-bg px-3 text-[11px] font-semibold text-tone-pass-ink"
               title={
                 isSignedIn
                   ? "All edits synced to your private cloud vault"
@@ -1067,7 +1072,7 @@ export function MasterResumeTab({
             <button
               type="button"
               onClick={onSaveNow}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-3 text-[11px] font-semibold text-[#BE123C] hover:bg-rose-100"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-tone-stop-border bg-tone-stop-bg px-3 text-[11px] font-semibold text-tone-stop-ink transition-colors hover:bg-tone-stop-bg-hover"
             >
               <RefreshCw className="h-3 w-3" />
               Save failed — Retry
@@ -1077,9 +1082,9 @@ export function MasterResumeTab({
           <button
             type="button"
             onClick={onOpenUploader}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] shadow-[inset_0_1px_0_var(--glass-specular)] backdrop-blur-xl hover:border-[var(--glass-border-strong)]"
+            className={TOOLBAR_BTN_CLS}
           >
-            <Upload className="h-3.5 w-3.5 text-[#1D4ED8]" />
+            <Upload className="h-3.5 w-3.5 text-tone-info-ink" />
             Upload Resume
           </button>
 
@@ -1087,9 +1092,9 @@ export function MasterResumeTab({
             <button
               type="button"
               onClick={tidyBoard}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] shadow-[inset_0_1px_0_var(--glass-specular)] backdrop-blur-xl hover:border-[var(--glass-border-strong)]"
+              className={TOOLBAR_BTN_CLS}
             >
-              <LayoutGrid className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+              <LayoutGrid className="h-3.5 w-3.5 text-ink-3" />
               Tidy
             </button>
           )}
@@ -1097,10 +1102,10 @@ export function MasterResumeTab({
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] shadow-[inset_0_1px_0_var(--glass-specular)] backdrop-blur-xl hover:border-[var(--glass-border-strong)]"
+            className={TOOLBAR_BTN_CLS}
             title="Preview & export career-ops compatible cv.md and profile.yml"
           >
-            <FileCode2 className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+            <FileCode2 className="h-3.5 w-3.5 text-ink-3" />
             Export / cv.md
           </button>
 
@@ -1108,7 +1113,7 @@ export function MasterResumeTab({
             <button
               type="button"
               onClick={restoreGuide}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-well)] px-3 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
               title="Show 3-step Career Vault guide"
             >
               <HelpCircle className="h-3.5 w-3.5" />
@@ -1120,27 +1125,27 @@ export function MasterResumeTab({
 
       {/* 2. DISMISSIBLE 3-STEP MICRO-GUIDE BANNER (auto-collapsed once Canvas has cards so Canvas owns the viewport) */}
       {showGuideBanner && (
-        <div className="studio-card rounded-[20px] px-4 py-3.5">
+        <div className="studio-card rounded-[18px] px-4 py-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-wide text-[var(--ink-muted)]">
+            <span className="text-[11px] font-semibold tracking-wide text-ink-3">
               How your Career Vault works
             </span>
             <button
               type="button"
               onClick={dismissGuide}
               aria-label="Dismiss Career Vault guide"
-              className="rounded-full p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+              className="rounded-[10px] p-1 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="mt-2.5 grid gap-3 md:grid-cols-3">
             <div className="flex min-w-0 items-start gap-2.5">
-              <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
+              <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-tone-info-border bg-tone-info-bg text-[11px] font-bold text-tone-info-ink">
                 1
               </span>
-              <div className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-                <span className="font-semibold text-[var(--ink-primary)]">
+              <div className="min-w-0 text-xs leading-relaxed text-ink-2">
+                <span className="font-semibold text-ink-1">
                   Brain-dump on YouDoYouCanvas
                 </span>{" "}
                 — Raw wins, links, voice notes &amp; dealbreakers. No formatting
@@ -1148,22 +1153,22 @@ export function MasterResumeTab({
               </div>
             </div>
             <div className="flex min-w-0 items-start gap-2.5">
-              <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
+              <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-tone-info-border bg-tone-info-bg text-[11px] font-bold text-tone-info-ink">
                 2
               </span>
-              <div className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-                <span className="font-semibold text-[var(--ink-primary)]">
+              <div className="min-w-0 text-xs leading-relaxed text-ink-2">
+                <span className="font-semibold text-ink-1">
                   Fold into Master Resume
                 </span>{" "}
                 — Structured career record (not limited to 1 page).
               </div>
             </div>
             <div className="flex min-w-0 items-start gap-2.5">
-              <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
+              <span className="tabular-nums mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-tone-info-border bg-tone-info-bg text-[11px] font-bold text-tone-info-ink">
                 3
               </span>
-              <div className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-                <span className="font-semibold text-[var(--ink-primary)]">
+              <div className="min-w-0 text-xs leading-relaxed text-ink-2">
+                <span className="font-semibold text-ink-1">
                   Tailor with zero fabrication
                 </span>{" "}
                 — Every job selects only verified proof from both surfaces.
@@ -1173,13 +1178,13 @@ export function MasterResumeTab({
         </div>
       )}
 
-      {/* 3. SINGLE-LINE FROSTED BRIDGE RIBBON (YouDoYouCanvas <-> Master Resume) */}
+      {/* 3. SINGLE-LINE BRIDGE RIBBON (YouDoYouCanvas <-> Master Resume) */}
       {liveUserNotes > 0 ? (
         <div className="studio-card flex flex-col gap-2.5 rounded-[18px] px-4 py-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-[#0F766E] shadow-[0_0_8px_rgba(20,184,166,0.65)]" />
-            <p className="min-w-0 text-xs leading-snug text-[var(--ink-secondary)]">
-              <strong className="tabular-nums font-semibold text-[var(--ink-primary)]">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-tone-pass-solid" />
+            <p className="min-w-0 text-xs leading-snug text-ink-2">
+              <strong className="tabular-nums font-semibold text-ink-1">
                 {liveUserNotes} new Canvas{" "}
                 {liveUserNotes === 1 ? "note" : "notes"}
               </strong>{" "}
@@ -1191,7 +1196,7 @@ export function MasterResumeTab({
             type="button"
             disabled={isBuilding}
             onClick={() => void onSyncBoardToMaster()}
-            className="ydy-tint-btn inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold disabled:opacity-50"
+            className="ydy-tint-btn inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold disabled:opacity-50"
           >
             {isBuilding ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1206,18 +1211,21 @@ export function MasterResumeTab({
           </button>
         </div>
       ) : lastFoldSummary ? (
-        <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-teal-200/90 bg-teal-50/70 px-4 py-2.5 text-xs text-teal-950">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-tone-pass-border bg-tone-pass-bg px-4 py-2.5 text-xs text-tone-pass-ink">
           <div className="flex min-w-0 items-center gap-2">
-            <Check className="h-4 w-4 shrink-0 text-[#0F766E]" />
+            <Check className="h-4 w-4 shrink-0 text-tone-pass-ink" />
             <span className="leading-snug">
-              <strong>Folded into Master Resume:</strong> {lastFoldSummary}
+              <strong className="font-semibold">
+                Folded into Master Resume:
+              </strong>{" "}
+              {lastFoldSummary}
             </span>
           </div>
           {view === "board" && (
             <button
               type="button"
               onClick={() => setView("cv")}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#0F766E] px-3.5 text-xs font-semibold text-white hover:bg-teal-800"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[10px] bg-tone-pass-solid px-3.5 text-xs font-semibold text-white hover:brightness-110"
             >
               Inspect Master Resume →
             </button>
@@ -1255,8 +1263,8 @@ export function MasterResumeTab({
               onToggle={() => toggleSection("identity")}
             >
               <div className="grid gap-3.5 sm:grid-cols-2">
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     Full Name
                   </label>
                   <input
@@ -1268,8 +1276,8 @@ export function MasterResumeTab({
                     className={`mt-1 ${INPUT_CLS}`}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     Headline
                   </label>
                   <input
@@ -1281,8 +1289,8 @@ export function MasterResumeTab({
                     className={`mt-1 ${INPUT_CLS}`}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     Email
                   </label>
                   <input
@@ -1295,8 +1303,8 @@ export function MasterResumeTab({
                     className={`mt-1 ${INPUT_CLS}`}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     Phone
                   </label>
                   <input
@@ -1309,8 +1317,8 @@ export function MasterResumeTab({
                     className={`mt-1 ${INPUT_CLS}`}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     Location &amp; Work Preference
                   </label>
                   <input
@@ -1322,8 +1330,8 @@ export function MasterResumeTab({
                     className={`mt-1 ${INPUT_CLS}`}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     LinkedIn URL
                   </label>
                   <input
@@ -1336,8 +1344,8 @@ export function MasterResumeTab({
                     className={`mt-1 ${INPUT_CLS}`}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     GitHub URL
                   </label>
                   <input
@@ -1350,8 +1358,8 @@ export function MasterResumeTab({
                     className={`mt-1 ${INPUT_CLS}`}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600">
+                <div className="min-w-0">
+                  <label className="text-xs font-medium text-ink-2">
                     Website / Portfolio URL
                   </label>
                   <input
@@ -1368,10 +1376,10 @@ export function MasterResumeTab({
 
               <div className="mt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-medium text-slate-600">
+                  <label className="text-xs font-medium text-ink-2">
                     Master Professional Summary
                   </label>
-                  <span className="tabular-nums text-[11px] text-slate-400">
+                  <span className="tabular-nums text-[11px] text-ink-3">
                     {summaryStats.sentences}{" "}
                     {summaryStats.sentences === 1 ? "sentence" : "sentences"} ·{" "}
                     {summaryStats.chars} chars
@@ -1386,7 +1394,7 @@ export function MasterResumeTab({
                   placeholder="Your verified career narrative (never forced into 1 page)..."
                   className={`mt-1.5 leading-relaxed ${INPUT_CLS}`}
                 />
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[11px] text-ink-3">
                   Aim for 3–4 crisp sentences covering scope, domain, and
                   measurable track record.
                 </p>
@@ -1408,7 +1416,7 @@ export function MasterResumeTab({
             >
               <div className="flex flex-wrap gap-1.5">
                 {targetRoles.length === 0 ? (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-ink-2">
                     No target roles set yet. Add 2–4 titles below so live search
                     and fit scores calibrate to your exact target level.
                   </p>
@@ -1416,14 +1424,14 @@ export function MasterResumeTab({
                   targetRoles.map((role) => (
                     <span
                       key={role}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
+                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1 text-xs font-medium text-ink-1"
                     >
                       {role}
                       <button
                         type="button"
                         onClick={() => removeTargetRole(role)}
                         aria-label={`Remove target role ${role}`}
-                        className="rounded text-slate-400 hover:text-rose-600 focus-visible:outline-none"
+                        className="rounded text-ink-3 transition-colors hover:text-tone-stop-ink focus-visible:outline-none"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -1443,18 +1451,18 @@ export function MasterResumeTab({
                     }
                   }}
                   placeholder="Add target roles (comma-separated, e.g. Staff AI Engineer, Principal Architect)..."
-                  className={COMPACT_INPUT_CLS}
+                  className={`min-w-0 flex-1 ${COMPACT_INPUT_CLS}`}
                 />
                 <button
                   type="button"
                   onClick={addTargetRoles}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500/25 focus-visible:outline-none"
+                  className="ydy-tint-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add
                 </button>
               </div>
-              <p className="mt-2 text-[11px] text-slate-500">
+              <p className="mt-2 text-[11px] text-ink-3">
                 Used directly by Live Job Search and Fit Scoring.
               </p>
             </CollapsibleSection>
@@ -1475,7 +1483,7 @@ export function MasterResumeTab({
                 <button
                   type="button"
                   onClick={addRole}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 focus-visible:border-[#1D4ED8] focus-visible:ring-2 focus-visible:ring-blue-500/15 focus-visible:outline-none"
+                  className={SECONDARY_SM_BTN_CLS}
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Role
@@ -1483,8 +1491,8 @@ export function MasterResumeTab({
               }
             >
               {experience.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-6 text-center">
-                  <p className="text-xs text-slate-600">
+                <div className="rounded-xl border border-dashed border-hairline-strong bg-surface-well p-6 text-center">
+                  <p className="text-xs text-ink-2">
                     No verified roles yet. Upload your resume, add a role
                     manually, or talk through your experience with Real-Talk
                     Liz.
@@ -1493,7 +1501,7 @@ export function MasterResumeTab({
                     <button
                       type="button"
                       onClick={addRole}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                      className="ydy-tint-btn inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Add First Role
@@ -1501,9 +1509,9 @@ export function MasterResumeTab({
                     <button
                       type="button"
                       onClick={onOpenUploader}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className={SECONDARY_SM_BTN_CLS}
                     >
-                      <Upload className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                      <Upload className="h-3.5 w-3.5 text-tone-info-ink" />
                       Upload Resume
                     </button>
                   </div>
@@ -1519,15 +1527,15 @@ export function MasterResumeTab({
                       <div
                         key={exp.id}
                         id={roleAnchor}
-                        className={`scroll-mt-6 rounded-xl border bg-slate-50/40 p-4 transition-all duration-300 ${
+                        className={`scroll-mt-6 rounded-xl border p-4 transition-colors duration-200 ${
                           roleHighlighted
-                            ? "border-[#1D4ED8]/70 bg-blue-50/20 ring-2 ring-[#1D4ED8]/25"
-                            : "border-slate-200/90"
+                            ? "border-tone-info-border bg-surface-selected ring-2 ring-tone-info-bg"
+                            : "border-hairline bg-surface-well"
                         }`}
                       >
                         {/* Role Header & Quiet Controls */}
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                          <span className="tabular-nums text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                          <span className="tabular-nums text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
                             Role {expIdx + 1}
                             {exp.company ? ` · ${exp.company}` : ""}
                           </span>
@@ -1538,7 +1546,7 @@ export function MasterResumeTab({
                               onClick={() => moveRole(expIdx, -1)}
                               title="Move role up"
                               aria-label="Move role up"
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-30"
+                              className="rounded-[8px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1 disabled:opacity-30"
                             >
                               <ArrowUp className="h-3.5 w-3.5" />
                             </button>
@@ -1548,7 +1556,7 @@ export function MasterResumeTab({
                               onClick={() => moveRole(expIdx, 1)}
                               title="Move role down"
                               aria-label="Move role down"
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-30"
+                              className="rounded-[8px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1 disabled:opacity-30"
                             >
                               <ArrowDown className="h-3.5 w-3.5" />
                             </button>
@@ -1563,9 +1571,9 @@ export function MasterResumeTab({
                                   }—ask sharp recruiter questions to pull out concrete metrics, scale, and wins.`
                                 )
                               }
-                              className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                              className="ml-1 inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1 text-[11px] font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                             >
-                              <Mic className="h-3 w-3 text-[#1D4ED8]" />
+                              <Mic className="h-3 w-3 text-tone-info-ink" />
                               Coach with Liz
                             </button>
                             <button
@@ -1573,7 +1581,7 @@ export function MasterResumeTab({
                               onClick={() => removeRole(expIdx)}
                               title="Delete role"
                               aria-label={`Delete ${exp.role || "role"}`}
-                              className="ml-0.5 rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              className="ml-0.5 rounded-[8px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1582,8 +1590,8 @@ export function MasterResumeTab({
 
                         {/* Role Metadata Inputs */}
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <div>
-                            <label className="text-[11px] font-medium text-slate-500">
+                          <div className="min-w-0">
+                            <label className="text-[11px] font-medium text-ink-2">
                               Role Title
                             </label>
                             <input
@@ -1595,8 +1603,8 @@ export function MasterResumeTab({
                               className={`mt-1 font-semibold ${INPUT_CLS}`}
                             />
                           </div>
-                          <div>
-                            <label className="text-[11px] font-medium text-slate-500">
+                          <div className="min-w-0">
+                            <label className="text-[11px] font-medium text-ink-2">
                               Company
                             </label>
                             <input
@@ -1608,8 +1616,8 @@ export function MasterResumeTab({
                               className={`mt-1 ${INPUT_CLS}`}
                             />
                           </div>
-                          <div>
-                            <label className="text-[11px] font-medium text-slate-500">
+                          <div className="min-w-0">
+                            <label className="text-[11px] font-medium text-ink-2">
                               Location
                             </label>
                             <input
@@ -1621,8 +1629,8 @@ export function MasterResumeTab({
                               className={`mt-1 ${INPUT_CLS}`}
                             />
                           </div>
-                          <div>
-                            <label className="text-[11px] font-medium text-slate-500">
+                          <div className="min-w-0">
+                            <label className="text-[11px] font-medium text-ink-2">
                               Dates
                             </label>
                             <input
@@ -1639,10 +1647,10 @@ export function MasterResumeTab({
                         {/* Role Bullets */}
                         <div className="mt-4 space-y-2.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-semibold text-slate-500">
+                            <span className="text-[11px] font-semibold text-ink-2">
                               Verified Impact Bullets
                             </span>
-                            <span className="tabular-nums text-[11px] text-slate-400">
+                            <span className="tabular-nums text-[11px] text-ink-3">
                               {bullets.filter((b) => bulletHasMetric(b)).length}
                               /{bullets.filter((b) => b.trim()).length}{" "}
                               quantified
@@ -1664,7 +1672,7 @@ export function MasterResumeTab({
                                       onClick={() => moveBullet(expIdx, bi, -1)}
                                       title="Move bullet up"
                                       aria-label="Move bullet up"
-                                      className="rounded p-0.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-25"
+                                      className="rounded p-0.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1 disabled:opacity-25"
                                     >
                                       <ArrowUp className="h-3 w-3" />
                                     </button>
@@ -1674,7 +1682,7 @@ export function MasterResumeTab({
                                       onClick={() => moveBullet(expIdx, bi, 1)}
                                       title="Move bullet down"
                                       aria-label="Move bullet down"
-                                      className="rounded p-0.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-25"
+                                      className="rounded p-0.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1 disabled:opacity-25"
                                     >
                                       <ArrowDown className="h-3 w-3" />
                                     </button>
@@ -1707,9 +1715,9 @@ export function MasterResumeTab({
                                         onClick={() =>
                                           focusBulletTextarea(exp.id, bi)
                                         }
-                                        className="mt-1.5 inline-flex items-start gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/75 px-2.5 py-1 text-left text-[11px] font-medium text-amber-900 hover:bg-amber-100/75 focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none"
+                                        className="mt-1.5 inline-flex items-start gap-1.5 rounded-[10px] border border-tone-warn-border bg-tone-warn-bg px-2.5 py-1 text-left text-[11px] font-medium text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
                                       >
-                                        <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-[#B45309]" />
+                                        <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-tone-warn-ink" />
                                         <span>{suggestMetricPrompt(b)}</span>
                                       </button>
                                     )}
@@ -1720,7 +1728,7 @@ export function MasterResumeTab({
                                     onClick={() => removeBullet(expIdx, bi)}
                                     title="Remove bullet"
                                     aria-label="Remove bullet"
-                                    className="mt-1.5 shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                    className="mt-1.5 shrink-0 rounded-[8px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
@@ -1732,7 +1740,7 @@ export function MasterResumeTab({
                           <button
                             type="button"
                             onClick={() => addBullet(expIdx)}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none"
+                            className="inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-xs font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             Add bullet
@@ -1761,7 +1769,7 @@ export function MasterResumeTab({
                 <button
                   type="button"
                   onClick={addProject}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 focus-visible:border-[#1D4ED8] focus-visible:ring-2 focus-visible:ring-blue-500/15 focus-visible:outline-none"
+                  className={SECONDARY_SM_BTN_CLS}
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Project
@@ -1769,15 +1777,15 @@ export function MasterResumeTab({
               }
             >
               {projects.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-5 text-center">
-                  <p className="text-xs text-slate-600">
+                <div className="rounded-xl border border-dashed border-hairline-strong bg-surface-well p-5 text-center">
+                  <p className="text-xs text-ink-2">
                     No projects or proof links yet. Paste a GitHub repo or live
                     URL to auto-summarize verified proof.
                   </p>
                   <button
                     type="button"
                     onClick={addProject}
-                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className={`mt-3 ${SECONDARY_SM_BTN_CLS}`}
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Project
@@ -1793,11 +1801,11 @@ export function MasterResumeTab({
                     return (
                       <div
                         key={proj.id}
-                        className="rounded-xl border border-slate-200/90 bg-slate-50/40 p-4"
+                        className="rounded-xl border border-hairline bg-surface-well p-4"
                       >
                         <div className="flex items-start gap-2">
-                          <div className="flex-1">
-                            <label className="text-[11px] font-medium text-slate-500">
+                          <div className="min-w-0 flex-1">
+                            <label className="text-[11px] font-medium text-ink-2">
                               Project Name
                             </label>
                             <input
@@ -1814,19 +1822,19 @@ export function MasterResumeTab({
                             onClick={() => removeProject(projIdx)}
                             title="Delete project"
                             aria-label={`Delete ${proj.name || "project"}`}
-                            className="mt-6 shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            className="mt-6 shrink-0 rounded-[8px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
                         <div className="mt-3">
-                          <label className="text-[11px] font-medium text-slate-500">
+                          <label className="text-[11px] font-medium text-ink-2">
                             Proof Link URL
                           </label>
                           <div className="mt-1 flex flex-wrap gap-2 sm:flex-nowrap">
-                            <div className="relative flex-1">
-                              <Link2 className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                            <div className="relative min-w-0 flex-1">
+                              <Link2 className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
                               <input
                                 type="url"
                                 value={proj.link || ""}
@@ -1848,12 +1856,12 @@ export function MasterResumeTab({
                                   proj.link || ""
                                 )
                               }
-                              className="inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:border-[#1D4ED8] focus-visible:ring-2 focus-visible:ring-blue-500/15 focus-visible:outline-none disabled:opacity-45"
+                              className="inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-3 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover focus-visible:border-tone-info-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-bg disabled:opacity-45"
                             >
                               {isFetching ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D4ED8]" />
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-tone-info-ink" />
                               ) : (
-                                <Sparkles className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                                <Sparkles className="h-3.5 w-3.5 text-tone-info-ink" />
                               )}
                               {isFetching ? "Summarizing..." : "Auto-summarize"}
                             </button>
@@ -1861,7 +1869,7 @@ export function MasterResumeTab({
                         </div>
 
                         <div className="mt-3">
-                          <label className="text-[11px] font-medium text-slate-500">
+                          <label className="text-[11px] font-medium text-ink-2">
                             Verified Summary
                           </label>
                           <textarea
@@ -1878,7 +1886,7 @@ export function MasterResumeTab({
                         </div>
 
                         <div className="mt-3">
-                          <label className="text-[11px] font-medium text-slate-500">
+                          <label className="text-[11px] font-medium text-ink-2">
                             Tech Stack
                           </label>
                           {techList.length > 0 && (
@@ -1886,7 +1894,7 @@ export function MasterResumeTab({
                               {techList.map((tech) => (
                                 <span
                                   key={tech}
-                                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                                  className="inline-flex items-center gap-1 rounded-[8px] border border-hairline bg-surface-elevated px-2 py-0.5 text-[11px] font-medium text-ink-1"
                                 >
                                   {tech}
                                   <button
@@ -1895,7 +1903,7 @@ export function MasterResumeTab({
                                       removeProjectTech(projIdx, tech)
                                     }
                                     aria-label={`Remove ${tech}`}
-                                    className="text-slate-400 hover:text-rose-600"
+                                    className="text-ink-3 transition-colors hover:text-tone-stop-ink"
                                   >
                                     <X className="h-3 w-3" />
                                   </button>
@@ -1919,12 +1927,12 @@ export function MasterResumeTab({
                                 }
                               }}
                               placeholder="Add tech tags (comma-separated, e.g. TypeScript, Postgres, Kafka)..."
-                              className={COMPACT_INPUT_CLS}
+                              className={`min-w-0 flex-1 ${COMPACT_INPUT_CLS}`}
                             />
                             <button
                               type="button"
                               onClick={() => addProjectTech(projIdx, proj.id)}
-                              className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              className={SECONDARY_SM_BTN_CLS}
                             >
                               Add
                             </button>
@@ -1950,7 +1958,7 @@ export function MasterResumeTab({
             >
               <div className="flex flex-wrap gap-1.5">
                 {coreCompetencies.length === 0 ? (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-ink-2">
                     No verified skills added yet. Paste a comma-separated list
                     below to add multiple skills at once.
                   </p>
@@ -1958,14 +1966,14 @@ export function MasterResumeTab({
                   coreCompetencies.map((skill) => (
                     <span
                       key={skill}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
+                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1 text-xs font-medium text-ink-1"
                     >
                       {skill}
                       <button
                         type="button"
                         onClick={() => removeCompetency(skill)}
                         aria-label={`Remove skill ${skill}`}
-                        className="text-slate-400 hover:text-rose-600"
+                        className="text-ink-3 transition-colors hover:text-tone-stop-ink"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -1985,12 +1993,12 @@ export function MasterResumeTab({
                     }
                   }}
                   placeholder="Add single skill or paste comma-separated (e.g. Python, Kubernetes, Terraform)..."
-                  className={COMPACT_INPUT_CLS}
+                  className={`min-w-0 flex-1 ${COMPACT_INPUT_CLS}`}
                 />
                 <button
                   type="button"
                   onClick={addCompetencies}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500/25 focus-visible:outline-none"
+                  className="ydy-tint-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add
@@ -2014,13 +2022,13 @@ export function MasterResumeTab({
               {/* Education Sub-block */}
               <div>
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-semibold text-slate-700">
+                  <h4 className="text-xs font-semibold text-ink-2">
                     Education
                   </h4>
                   <button
                     type="button"
                     onClick={addEducation}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50"
+                    className="inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-xs font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Education
@@ -2028,7 +2036,7 @@ export function MasterResumeTab({
                 </div>
 
                 {education.length === 0 ? (
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-xs text-ink-2">
                     No education entries added yet.
                   </p>
                 ) : (
@@ -2036,7 +2044,7 @@ export function MasterResumeTab({
                     {education.map((edu, idx) => (
                       <div
                         key={idx}
-                        className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/90 bg-slate-50/40 p-3 sm:flex-nowrap"
+                        className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline bg-surface-well p-3 sm:flex-nowrap"
                       >
                         <input
                           value={edu.school}
@@ -2044,7 +2052,7 @@ export function MasterResumeTab({
                             updateEducation(idx, "school", e.target.value)
                           }
                           placeholder="School / University"
-                          className={INPUT_CLS}
+                          className={`min-w-0 flex-1 ${INPUT_CLS}`}
                         />
                         <input
                           value={edu.degree}
@@ -2052,7 +2060,7 @@ export function MasterResumeTab({
                             updateEducation(idx, "degree", e.target.value)
                           }
                           placeholder="Degree / Field of Study"
-                          className={INPUT_CLS}
+                          className={`min-w-0 flex-1 ${INPUT_CLS}`}
                         />
                         <input
                           value={edu.year}
@@ -2067,7 +2075,7 @@ export function MasterResumeTab({
                           onClick={() => removeEducation(idx)}
                           title="Remove education"
                           aria-label="Remove education"
-                          className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="shrink-0 rounded-[8px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -2078,8 +2086,8 @@ export function MasterResumeTab({
               </div>
 
               {/* Certifications Sub-block */}
-              <div className="mt-5 border-t border-slate-100 pt-4">
-                <h4 className="text-xs font-semibold text-slate-700">
+              <div className="mt-5 border-t border-hairline pt-4">
+                <h4 className="text-xs font-semibold text-ink-2">
                   Certifications &amp; Licenses
                 </h4>
                 {certifications.length > 0 && (
@@ -2087,14 +2095,14 @@ export function MasterResumeTab({
                     {certifications.map((cert) => (
                       <span
                         key={cert}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
+                        className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1 text-xs font-medium text-ink-1"
                       >
                         {cert}
                         <button
                           type="button"
                           onClick={() => removeCertification(cert)}
                           aria-label={`Remove certification ${cert}`}
-                          className="text-slate-400 hover:text-rose-600"
+                          className="text-ink-3 transition-colors hover:text-tone-stop-ink"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -2113,12 +2121,12 @@ export function MasterResumeTab({
                       }
                     }}
                     placeholder="Add certification (e.g. AWS Solutions Architect Professional)..."
-                    className={COMPACT_INPUT_CLS}
+                    className={`min-w-0 flex-1 ${COMPACT_INPUT_CLS}`}
                   />
                   <button
                     type="button"
                     onClick={addCertifications}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className={SECONDARY_SM_BTN_CLS}
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Certification
@@ -2131,7 +2139,7 @@ export function MasterResumeTab({
           {/* RIGHT RAIL (lg:col-span-4, Sticky): Live Strength Coach + Interactive Impact Prompts */}
           <aside className="min-w-0 space-y-5 lg:sticky lg:top-20 lg:col-span-4">
             {/* Live Master Resume Strength & Readiness Coach */}
-            <section className="studio-card rounded-2xl p-5">
+            <section className="studio-card rounded-[18px] p-5">
               <div className="flex items-center gap-4">
                 <div className="relative h-16 w-16 shrink-0">
                   <svg
@@ -2144,7 +2152,7 @@ export function MasterResumeTab({
                       cy="32"
                       r={ringRadius}
                       fill="none"
-                      stroke="#E2E8F0"
+                      stroke="var(--hairline-strong)"
                       strokeWidth="5"
                     />
                     <circle
@@ -2157,28 +2165,28 @@ export function MasterResumeTab({
                       strokeLinecap="round"
                       strokeDasharray={ringCircumference}
                       strokeDashoffset={ringDashOffset}
-                      className="transition-all duration-300"
+                      className="transition-[stroke-dashoffset] duration-300"
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="tabular-nums text-base leading-none font-bold text-slate-900">
+                    <span className="tabular-nums text-base leading-none font-bold text-ink-1">
                       {clampedScore}
                     </span>
-                    <span className="tabular-nums mt-0.5 text-[10px] font-medium text-slate-400">
+                    <span className="tabular-nums mt-0.5 text-[10px] font-medium text-ink-3">
                       /100
                     </span>
                   </div>
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+                  <p className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
                     Master Resume Coach
                   </p>
-                  <h3 className="mt-0.5 text-sm font-bold text-slate-900">
+                  <h3 className="font-display mt-0.5 text-sm font-semibold text-ink-1">
                     {health.readinessLabel}
                   </h3>
-                  <p className="tabular-nums mt-1 text-xs text-slate-600">
-                    <strong className="font-semibold text-slate-900">
+                  <p className="tabular-nums mt-1 text-xs text-ink-2">
+                    <strong className="font-semibold text-ink-1">
                       {health.quantifiedBullets}/{health.totalBullets}
                     </strong>{" "}
                     bullets quantified
@@ -2189,8 +2197,8 @@ export function MasterResumeTab({
                 </div>
               </div>
 
-              <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+              <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-hairline bg-surface-well px-3 py-2 text-[11px] leading-relaxed text-ink-2">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-pass-ink" />
                 <span>
                   Scored on real recruiter clarity &amp; verifiable proof—not
                   fake ATS margin myths.
@@ -2210,10 +2218,10 @@ export function MasterResumeTab({
                       key={dim.id}
                       type="button"
                       onClick={() => jumpToTarget("cv", dim.targetAnchor)}
-                      className="group block w-full rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none"
+                      className="group block w-full rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-slate-800 group-hover:text-slate-950">
+                        <span className="font-semibold text-ink-1">
                           {dim.label}
                         </span>
                         <span
@@ -2222,13 +2230,13 @@ export function MasterResumeTab({
                           {dim.score}/{dim.maxScore}
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-well">
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${style.bar}`}
+                          className={`h-full rounded-full transition-[width] duration-300 ${style.bar}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                      <p className="mt-1 text-[11px] leading-snug text-ink-3">
                         {dim.detail}
                       </p>
                     </button>
@@ -2237,12 +2245,12 @@ export function MasterResumeTab({
               </div>
 
               {/* Next Highest-Leverage Fixes */}
-              <div className="mt-5 border-t border-slate-100 pt-4">
-                <h4 className="text-xs font-bold text-slate-900">
+              <div className="mt-5 border-t border-hairline pt-4">
+                <h4 className="text-xs font-semibold text-ink-1">
                   Next Highest-Leverage Fixes
                 </h4>
                 {health.nextFixes.length === 0 ? (
-                  <div className="mt-2.5 rounded-xl border border-teal-200/80 bg-teal-50/60 p-3 text-xs leading-relaxed text-[#0F766E]">
+                  <div className="mt-2.5 rounded-xl border border-tone-pass-border bg-tone-pass-bg p-3 text-xs leading-relaxed text-tone-pass-ink">
                     Strong verified foundation. Your Master Resume is ready for
                     honest fit scoring and zero-fabrication tailoring.
                   </div>
@@ -2251,7 +2259,7 @@ export function MasterResumeTab({
                     {health.nextFixes.slice(0, 4).map((fix) => (
                       <div
                         key={fix.id}
-                        className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-3"
+                        className="rounded-xl border border-hairline bg-surface-well p-3"
                       >
                         <div className="flex items-start gap-2">
                           <span
@@ -2260,16 +2268,16 @@ export function MasterResumeTab({
                             )}`}
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-slate-900">
+                            <p className="text-xs font-semibold text-ink-1">
                               {fix.title}
                             </p>
-                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-ink-2">
                               {fix.detail}
                             </p>
                             <button
                               type="button"
                               onClick={() => handleJumpToFix(fix)}
-                              className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D4ED8] hover:text-blue-800 focus-visible:underline focus-visible:outline-none"
+                              className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-tone-info-ink transition-colors hover:underline focus-visible:underline focus-visible:outline-none"
                             >
                               {fix.ctaLabel}
                               <ArrowRight className="h-3 w-3" />
@@ -2283,13 +2291,13 @@ export function MasterResumeTab({
               </div>
 
               {/* Quick Voice Coach CTA */}
-              <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="mt-4 border-t border-hairline pt-4">
                 <button
                   type="button"
                   onClick={() =>
                     onLaunchVoice(buildMasterCoachVoicePrompt(health, master))
                   }
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:outline-none"
+                  className="ydy-tint-btn inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] px-3.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
                 >
                   <span className="nebula-dot h-2.5 w-2.5 shrink-0 rounded-full" />
                   Coach My Master Resume with Real-Talk Liz
@@ -2299,17 +2307,19 @@ export function MasterResumeTab({
 
             {/* Interactive Impact Prompts */}
             {weakBulletTips.length > 0 && (
-              <section className="rounded-2xl border border-amber-200/90 bg-amber-50/55 p-5">
+              <section className="studio-card rounded-[18px] border-tone-warn-border p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-amber-950">
-                    <Lightbulb className="h-4 w-4 text-[#B45309]" />
-                    <h3 className="text-sm font-bold">Impact Prompts</h3>
+                  <div className="flex items-center gap-2 text-ink-1">
+                    <Lightbulb className="h-4 w-4 text-tone-warn-ink" />
+                    <h3 className="font-display text-sm font-semibold">
+                      Impact Prompts
+                    </h3>
                   </div>
-                  <span className="tabular-nums rounded-full border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                  <span className="tabular-nums rounded-full border border-tone-warn-border bg-tone-warn-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-warn-ink">
                     {weakBulletTips.length}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-amber-900/80">
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-2">
                   Add real numbers or scope to replace vague claims. Zero
                   fabrication—only what you type is saved.
                 </p>
@@ -2322,10 +2332,10 @@ export function MasterResumeTab({
                     return (
                       <div
                         key={draftKey}
-                        className="rounded-xl border border-amber-200/80 bg-white p-3.5 shadow-2xs"
+                        className="rounded-xl border border-hairline bg-surface-well p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+                          <span className="rounded-[8px] border border-hairline bg-surface-elevated px-2 py-0.5 text-[11px] font-semibold text-ink-1">
                             {tip.role || "Experience"}
                           </span>
                           <button
@@ -2333,19 +2343,19 @@ export function MasterResumeTab({
                             onClick={() => dismissImpactTip(idx)}
                             aria-label="Dismiss impact prompt"
                             title="Dismiss prompt"
-                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                            className="rounded-[8px] p-0.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
                         {tip.original && (
-                          <blockquote className="mt-2 border-l-2 border-slate-200 pl-2.5 text-[11px] leading-relaxed text-slate-500 italic">
+                          <blockquote className="mt-2 border-l-2 border-hairline-strong pl-2.5 text-[11px] leading-relaxed text-ink-3 italic">
                             “{tip.original}”
                           </blockquote>
                         )}
 
-                        <p className="mt-2 text-xs leading-relaxed font-medium text-amber-950">
+                        <p className="mt-2 text-xs leading-relaxed font-medium text-tone-warn-ink">
                           {tip.question}
                         </p>
 
@@ -2367,7 +2377,7 @@ export function MasterResumeTab({
                             type="button"
                             disabled={!draftValue.trim()}
                             onClick={() => applyImpactTip(idx, tip, draftKey)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 text-[11px] font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500/25 focus-visible:outline-none disabled:opacity-45"
+                            className="ydy-tint-btn inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border disabled:opacity-45"
                           >
                             <Check className="h-3 w-3" />
                             Apply to Role
@@ -2385,9 +2395,9 @@ export function MasterResumeTab({
                                 }`
                               )
                             }
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 text-[11px] font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                           >
-                            <Mic className="h-3 w-3 text-[#1D4ED8]" />
+                            <Mic className="h-3 w-3 text-tone-info-ink" />
                             Talk through with Liz
                           </button>
                         </div>
@@ -2404,7 +2414,7 @@ export function MasterResumeTab({
       {/* EXPORT / PREVIEW cv.md DRAWER */}
       {exportOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-label="Export and preview cv.md"
@@ -2412,16 +2422,16 @@ export function MasterResumeTab({
             if (e.target === e.currentTarget) setExportOpen(false);
           }}
         >
-          <div className="slide-over-enter studio-card flex h-full w-full max-w-2xl flex-col rounded-l-[24px] bg-white/95 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
+          <div className="slide-over-enter ydy-modal-shell flex h-full w-full max-w-2xl flex-col rounded-l-[20px]">
+            <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4">
+              <div className="min-w-0">
+                <h2 className="font-display text-sm font-semibold text-ink-1">
                   Export &amp; Preview{" "}
-                  <code className="font-mono text-xs font-semibold text-[#1D4ED8]">
+                  <code className="font-mono text-xs font-semibold text-tone-info-ink">
                     cv.md
                   </code>
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-ink-2">
                   Canonical{" "}
                   <code className="font-mono text-[11px]">career-ops</code>{" "}
                   compatible Master Resume — full verified record, never
@@ -2432,22 +2442,22 @@ export function MasterResumeTab({
                 type="button"
                 onClick={() => setExportOpen(false)}
                 aria-label="Close export drawer"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-well px-5 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void handleCopyMd()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500/25 focus-visible:outline-none"
+                  className="ydy-tint-btn inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-info-border"
                 >
                   {copiedMd ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-teal-300" />
+                      <Check className="h-3.5 w-3.5" />
                       Copied ✓
                     </>
                   ) : (
@@ -2482,13 +2492,13 @@ export function MasterResumeTab({
                   Download profile.yml
                 </button>
               </div>
-              <span className="tabular-nums font-mono text-[11px] text-slate-500">
+              <span className="tabular-nums font-mono text-[11px] text-ink-3">
                 {markdownMeta.lines} lines · {markdownMeta.words} words
               </span>
             </div>
 
-            <div className="flex-1 overflow-hidden p-5">
-              <pre className="h-full overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-[#050816] p-4 font-mono text-xs leading-relaxed text-slate-100">
+            <div className="min-h-0 flex-1 overflow-hidden p-5">
+              <pre className="h-full overflow-auto whitespace-pre-wrap break-words rounded-xl border border-hairline bg-surface-input p-4 font-mono text-xs leading-relaxed text-ink-1">
                 {markdownPreview}
               </pre>
             </div>
