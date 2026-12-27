@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 command -v postgres >/dev/null || { echo 'Add the PostgreSQL server bin directory to PATH.' >&2; exit 1; }
 bindir=$(dirname "$(command -v postgres)")
 umask 077
-root=$(mktemp -d "$PWD/.career-pg.XXXXXXXX")
+# Keep the Unix socket under macOS's path limit even in nested worktrees.
+root=$(mktemp -d /tmp/ydy-career-pg.XXXXXXXX)
 pg() { env -i PATH="$bindir:$PATH" HOME="$root" LC_ALL=C "$@"; }
 cleanup() {
   if [ -f "$root/db/postmaster.pid" ]; then
@@ -77,6 +78,7 @@ begin
   end loop;
 end $$;
 \echo PASS combined installation and client privileges
+\i tests/vault-copy.sql
 
 \set a '00000000-0000-4000-8000-000000000001'
 \set b '00000000-0000-4000-8000-000000000002'
