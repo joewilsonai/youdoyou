@@ -5,8 +5,10 @@ export type TrackerStatus =
   | "shortlisted"
   | "applied"
   | "interviewing"
-  | "skipped"
-  | "offer";
+  | "offer"
+  | "rejected"
+  | "no_answer"
+  | "skipped";
 
 export type AiMode = "demo" | "free_hosted" | "byok";
 export type ByokProvider = "openrouter" | "anthropic" | "openai" | "gemini";

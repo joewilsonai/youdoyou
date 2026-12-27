@@ -124,7 +124,7 @@ export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
     : "—";
   return `| ${date} | ${ws.job.company} | ${ws.job.title} | ${ws.evaluation.overallScore.toFixed(
     1
-  )}/5 | ${warmth} (${contacts}) | ${ws.trackerStatus} | ${ws.job.salaryRange} | reports/${slug}-evaluation.md | ${
+  )}/5 | ${warmth} (${contacts}) | ${ws.trackerStatus.replaceAll("_", " ")} | ${ws.job.salaryRange} | reports/${slug}-evaluation.md | ${
     ws.job.directApplyUrl || ws.job.url || "manual"
   } |`;
 }
