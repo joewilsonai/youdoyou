@@ -867,7 +867,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   }
   const bundle = {
     app: "YouDoYou LinkedIn Clipper & ATS Apply Sidekick",
-    version: "2.1.1",
+    version: "2.1.2",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };
