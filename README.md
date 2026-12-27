@@ -2,22 +2,100 @@
 
 **Filter harder. Tailor honestly. You press submit.**
 
-YouDoYou is an independent, MIT-licensed hosted career studio based on [`career-ops`](https://github.com/career-ops-hq/career-ops) (MIT) and [`Dumped2Hire`](https://github.com/joewilsonai/d2h2). It brings rigorous AI job filtering, zero-fabrication resume tailoring, ATS linting, a living `YouDoYouCanvas`, and **Real-Talk Liz** (a live screen-aware Gemini Live voice coach) directly to the browser—so everyday job seekers do not need to set up Node.js or a terminal CLI.
+YouDoYou is a free, open-source job search studio that runs in your browser. It tells you which jobs are worth your time, tailors your resume without making anything up, and keeps your applications in one place. It never applies for you.
 
-> **Not affiliated with or endorsed by `career-ops`.** YouDoYou is an independent open-source project that respects the [`career-ops` Trademark Policy](https://github.com/career-ops-hq/career-ops/blob/main/TRADEMARK.md) and exports 100% compatible `cv.md`, `profile.yml`, A–H reports, and `.zip` application kits.
+**Try it: [youdoyou.joewilson.ai](https://youdoyou.joewilson.ai)**. Sign in with Google to start with your own resume, or pick **Explore Demo** to look around with sample data and no account.
 
-## What It Does (Phase 1 + Phase 2)
+## What it does
 
-- **Master Resume Studio + YouDoYouCanvas:** Drop career wins, metrics, shipped projects, and dealbreakers onto an open canvas as they happen, then fold them cleanly into one verified `cv.md` Master Resume.
-- **Real-Talk Liz Live Voice Coach (Gemini Live `gemini-live-1` WebRTC):** Talk through your wins, knockouts, and interview prep with a blunt, warm, audio-reactive voice coach (via interaction-scoped ephemeral tokens so API keys stay server-side).
-- **Honest A–H Fit Scorecard (1.0–5.0):** Evaluates live fetched URLs (Greenhouse, Lever, Ashby, public careers pages with Liveness Gate) or pasted JDs—including catching unicorn specs, missing comp, and prompt-injection payloads, and explicitly telling you when to **Skip This Role**.
-- **Side-by-Side Zero-Fabrication Diff + ATS PDF:** Inspect every single resume change next to its verified Master Resume source, check 8 live ATS lint rules (single-column flow, ligatures disabled, static system fonts, standard headers), and print/export a clean ATS PDF.
-- **Interview Prep, Tracker Board & `career-ops` CLI Kit Export:** Grounded STAR stories, sharp hiring-manager questions, local application pipeline board (`applications.md` / CSV export), one-click `.zip` kit export, and the **"You Press Submit"** manual gate.
+### Build one honest resume
 
-## Run Locally
+- **Master Resume:** Upload PDF, DOCX, TXT or Markdown resumes (up to 10 MB each) and turn them into one `cv.md` that everything else draws from.
+- **YouDoYouCanvas:** Pin wins, numbers, projects, links and dealbreakers to an open board as they happen, then fold them into your Master Resume.
+- **Real-Talk Liz:** Talk it through with a blunt, warm AI voice coach who can see the screen you're on. She runs on Gemini Live.
+
+### Decide what's worth applying to
+
+- **Job search:** Searches 15 company job boards (10 on Greenhouse, 5 on Ashby) plus Remotive and Jobicy, and ranks what it finds against your skills.
+- **Add any job:** Paste a link or the job description. Greenhouse and Lever links are read through their public APIs, and other public careers pages are read directly. Closed postings get flagged.
+- **Fit score:** Every job gets an A–H report and a score from 1.0 to 5.0. It calls out missing pay, impossible wish lists and hidden prompt injection, and tells you when to skip.
+
+### Apply, and keep track
+
+- **Tailored resume:** See each change next to the line it came from in your Master Resume, run 8 ATS checks, then save a PDF from your browser's print window.
+- **Interview prep:** STAR stories drawn from your real experience, likely pushback, and questions to ask.
+- **Pipeline:** Track each job as Evaluated, Shortlisted, Applied, Interviewing, Offer or Skipped, with contacts and a message log. Export it as `applications.md` or CSV.
+- **Inbox Agent:** Paste a recruiter message or drop in an `.eml` or `.txt` file, and it matches the message to a job in your Pipeline.
+- **Application kit:** Download a `.zip` for one job, laid out for the `career-ops` command-line tool.
+
+## Chrome extension
+
+The extension saves LinkedIn jobs to YouDoYou, fills in application forms on 13 hiring platforms (including Greenhouse, Lever, Ashby and Workday), and captures LinkedIn messages when you click to capture them. It never presses Submit.
+
+1. Download [youdoyou-linkedin-clipper.zip](https://youdoyou.joewilson.ai/youdoyou-linkedin-clipper.zip) and unzip it.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the unzipped `youdoyou-linkedin-clipper` folder.
+
+## Your data
+
+- **Signed in:** Your resume, canvas, Pipeline, saved LinkedIn jobs and recent chat with Liz are stored in your account.
+- **Demo mode:** Your work stays in your browser's local storage.
+- **AI:** The text needed for a task is sent to the AI provider handling it.
+- **Your own API key:** You can use an OpenRouter, Anthropic, OpenAI or Gemini key. It is saved in your browser and sent with each request that needs it. The server does not store it.
+- **Leaving:** Export everything as JSON, wipe your career data, or delete your account from the account menu.
+
+## Run it locally
+
+You need Node.js 20.9 or newer. The automated checks use Node.js 26.
 
 ```bash
+git clone https://github.com/joewilsonai/youdoyou.git
+cd youdoyou
 npm install
-cp .env.example .env.local # optional: add OPENROUTER_API_KEY / GEMINI_API_KEY for hosted runs + Real-Talk Liz
+cp .env.example .env.local
 npm run dev
 ```
+
+Open [localhost:3000](http://localhost:3000). The demo works with every setting left blank. Fill in `.env.local` to turn on the rest:
+
+| Setting | What it turns on |
+| --- | --- |
+| `OPENROUTER_API_KEY` | Hosted AI for scoring, tailoring and summaries |
+| `OPENROUTER_MODEL`, `OPENROUTER_FAST_MODEL` | Which OpenRouter models to use |
+| `GEMINI_API_KEY` | Real-Talk Liz, and hosted AI when there is no OpenRouter key |
+| `FREE_RUNS_PER_IP_DAY`, `FREE_RUNS_GLOBAL_DAY` | Daily limits on hosted AI runs |
+| `UNLIMITED_QUOTA_EMAILS` | Accounts that skip those limits, separated by commas |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Google sign-in and saving to an account |
+| `SUPABASE_SERVICE_ROLE_KEY` | Account deletion. Keep this one secret and on the server |
+
+Sign-in also needs your own Supabase project with Google sign-in enabled and the `youdoyou_*` tables. This repository does not include a script to create those tables yet. [AGENTS.md](AGENTS.md) lists their columns.
+
+## Work on the code
+
+YouDoYou is built with Next.js 16, React 19, TypeScript, Tailwind CSS 4 and Supabase.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts the app for development |
+| `npm run lint` | Checks code style |
+| `npm test` | Runs the tests |
+| `npm run build` | Type checks and builds for production |
+| `npm run pack:extension` | Rebuilds the extension download from `chrome-extension/` |
+
+| Folder | What's in it |
+| --- | --- |
+| `src/app/api/` | Server routes |
+| `src/components/` | The studio's screens |
+| `src/lib/` | Scoring, tailoring, job fetching, exports and shared code |
+| `chrome-extension/` | The Chrome extension |
+| `tests/` | Tests |
+
+Every pull request runs lint, tests and a build. **Merging to `main` deploys to the live site** once those checks pass.
+
+Read [AGENTS.md](AGENTS.md) before you change anything. It holds the product rules, including the two that matter most: never invent resume claims, and never submit an application for someone.
+
+## Credits and license
+
+YouDoYou is based on [`career-ops`](https://github.com/career-ops-hq/career-ops) (MIT) and [`Dumped2Hire`](https://github.com/joewilsonai/d2h2). It is an independent project, not affiliated with or endorsed by `career-ops`, and it follows the [`career-ops` trademark policy](https://github.com/career-ops-hq/career-ops/blob/main/TRADEMARK.md).
+
+[MIT](LICENSE) © 2026 Joe Wilson
