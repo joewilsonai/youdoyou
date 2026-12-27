@@ -6,7 +6,8 @@ import JSZip from "jszip";
 const ROOT = process.cwd();
 const EXT_DIR = path.join(ROOT, "chrome-extension");
 const ICONS_DIR = path.join(EXT_DIR, "icons");
-const OUT_ZIP = path.join(ROOT, "public", "youdoyou-linkedin-clipper.zip");
+const ZIP_NAME = "youdoyou-linkedin-clipper.zip";
+const OUT_ZIP = path.join(ROOT, ".next", "private", ZIP_NAME);
 
 function crc32(buf) {
   let c = 0xffffffff;
@@ -147,7 +148,7 @@ function renderBrandIcon(size) {
 
 function addDirToZip(zipFolder, dirPath) {
   for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
+    if (entry.name.startsWith(".") || entry.name === "tests" || entry.name === "README.md") continue;
     const fullPath = path.join(dirPath, entry.name);
     if (entry.isDirectory()) {
       addDirToZip(zipFolder.folder(entry.name), fullPath);
@@ -158,6 +159,10 @@ function addDirToZip(zipFolder, dirPath) {
 }
 
 async function main() {
+  // Also remove a public artifact left by a previous dev/build run.
+  fs.rmSync(path.join(ROOT, "public", ZIP_NAME), { force: true });
+  if (!process.argv.includes("--private")) return;
+
   fs.mkdirSync(ICONS_DIR, { recursive: true });
   for (const size of [16, 48, 128]) {
     const png = renderBrandIcon(size);

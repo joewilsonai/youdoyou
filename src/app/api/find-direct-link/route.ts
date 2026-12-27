@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readInput, authorizeRun, routeError } from "@/lib/rate-limit";
+import { isText, validOptions, type RunOptions } from "@/lib/ai-input";
 import { findDirectApplyLinks } from "@/lib/direct-apply";
 import {
   titleCloseness,
@@ -31,37 +33,37 @@ async function factsFromPosting(
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json().catch(() => ({}))) as {
+    const body = await readInput<RunOptions & {
       title?: string;
       company?: string;
       location?: string;
       salaryRange?: string;
       rawText?: string;
       existingUrl?: string;
-    };
-
-    const title = (body.title || "").trim();
-    const company = (body.company || "").trim();
-
-    if (!title || !company) {
+    }>(request);
+    if (!validOptions(body) ||
+        !isText(body.title, 320) || !body.title.trim() ||
+        !isText(body.company, 320) || !body.company.trim() ||
+        (body.location !== undefined && !isText(body.location, 500)) ||
+        (body.salaryRange !== undefined && !isText(body.salaryRange, 500)) ||
+        (body.rawText !== undefined && typeof body.rawText !== "string") ||
+        (body.existingUrl !== undefined && !isText(body.existingUrl, 4096))) {
       return NextResponse.json(
-        { error: "Job title and company name are required to search for a direct apply link." },
+        { error: "Check the title, company and posting details for this job." },
         { status: 400 }
       );
     }
-
-    const byokGemini = request.headers.get("x-gemini-key")?.trim() || "";
-    const byokOpenRouter = request.headers.get("x-openrouter-key")?.trim() || "";
-
+    const { provider, apiKey, model, quota } = await authorizeRun(request, body, "find-direct-link");
     const result = await findDirectApplyLinks({
-      title,
-      company,
+      title: body.title.trim(),
+      company: body.company.trim(),
       location: body.location,
       salaryRange: body.salaryRange,
       rawText: body.rawText,
       existingUrl: body.existingUrl,
-      geminiApiKey: byokGemini || process.env.GEMINI_API_KEY || "",
-      openRouterApiKey: byokOpenRouter || process.env.OPENROUTER_API_KEY || "",
+      model,
+      geminiApiKey: provider === "gemini" ? apiKey : undefined,
+      openRouterApiKey: provider === "openrouter" ? apiKey : undefined,
     });
 
     const facts = await factsFromPosting(
@@ -72,12 +74,8 @@ export async function POST(request: Request) {
       },
       result
     );
-    return NextResponse.json({ ...result, facts });
-  } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Could not search for a direct company apply link.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ ...result, facts, quota });
+  } catch (error) {
+    return routeError(error);
   }
 }

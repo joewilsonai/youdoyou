@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+
+// Extend the project's .ts test loader for these React components only.
+const components = new URL("../src/components/", import.meta.url);
+const loader = registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(components.href) && /^\.\/\w+$/.test(specifier)) {
+      return next(specifier + ".tsx", context);
+    }
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
+      fileName: url,
+      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    });
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
+});
+const { WelcomeGate } = await import("../src/components/WelcomeGate.tsx");
+const { OnboardingWizard } = await import("../src/components/OnboardingWizard.tsx");
+const { AddJobHubModal } = await import("../src/components/AddJobHubModal.tsx");
+const { JobSearchModal } = await import("../src/components/JobSearchModal.tsx");
+const { MasterResumeTab } = await import("../src/components/MasterResumeTab.tsx");
+const { DEMO_MASTER_RESUME } = await import("../src/lib/demo-data.ts");
+loader.deregister();
+
+function render(Component, props = {}) {
+  const html = renderToStaticMarkup(createElement(Component, props));
+  return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+}
+
+test("guests can browse examples and see how access and daily AI limits work", () => {
+  const { text, html } = render(WelcomeGate);
+  assert.match(text, /sign in with Google/i);
+  assert.match(text, /50 accounts/i);
+  assert.match(text, /waiting list/i);
+  assert.match(text, /3 AI runs per account per day/i);
+  assert.match(text, /may (be )?pause/i);
+  assert.match(text, /sample/i);
+  assert.match(text, /clinic office manager/i);
+  assert.match(text, /architect/i);
+  assert.match(text, /sales/i);
+  assert.doesNotMatch(text, /interactive demo|extension|voice|zero.fabrication|verified|never sold|1-click|Postgres|RAG |ATS/i);
+  assert.match(html, /<footer\b.*href="\/privacy"/s);
+  assert.match(html, /<footer\b.*href="\/terms"/s);
+});
+
+test("sign-in progress and a failed sign-in stay visible on the welcome screen", () => {
+  assert.match(render(WelcomeGate, { signingIn: true }).html, /<button[^>]*disabled=""[^>]*>[^]*?Connecting to Google/);
+  const { html } = render(WelcomeGate, { authError: "Please try again" });
+  assert.match(html, /role="alert"[^]*?Please try again/);
+});
+
+test("the studio demo is available only with the sample callback", () => {
+  const legacy = render(WelcomeGate, { onExploreDemo() {} });
+  assert.doesNotMatch(legacy.text, /open sample studio/i);
+  const { text } = render(WelcomeGate, { onPreviewDemo() {} });
+  assert.match(text, /open sample studio/i);
+});
+
+test("clinic and sales samples use their own experience, numbers, and skills", async () => {
+  const { PREVIEW_DEMOS } = await import("../src/lib/preview-demos.ts");
+  const { DEMO_MASTER_RESUME } = await import("../src/lib/demo-data.ts");
+  assert.equal(PREVIEW_DEMOS.tech.master, DEMO_MASTER_RESUME);
+  for (const id of ["clinic", "sales"]) {
+    const { master, workspaces } = PREVIEW_DEMOS[id];
+    assert.ok(workspaces.length);
+    for (const { isDemo, job, evaluation, tailored, aiMeta } of workspaces) {
+      assert.equal(isDemo, true);
+      assert.equal(aiMeta.mode, "demo");
+      assert.equal(job.url, undefined);
+      assert.equal(evaluation.axes.length, 6);
+      assert.equal(tailored.integrityAudit.verifiedBulletCount,
+        tailored.experience.flatMap(role => role.bullets.filter(b => master.experience.find(original => original.id === role.id).bullets.includes(b))).length);
+      assert.equal(tailored.summary, master.summary);
+      assert.equal(tailored.headline, master.headline);
+      assert.deepEqual(tailored.coreCompetencies, master.coreCompetencies);
+      assert.deepEqual(tailored.projects, master.projects);
+      for (const { bullets, ...role } of tailored.experience) {
+        const { bullets: source, ...original } = master.experience.find(item => item.id === role.id);
+        assert.deepEqual(role, original);
+        for (const [i, line] of bullets.entries()) {
+          const numbers = text => text.match(/[\d,]+(?:\.\d+)?%?/g)?.filter(x => /\d/.test(x));
+          assert.deepEqual(numbers(line), numbers(source[i]));
+          if (line !== source[i]) {
+            assert.ok(tailored.diffs.some(diff => diff.before === source[i] && diff.after === line));
+          }
+        }
+      }
+      for (const match of evaluation.blockB_matches) {
+        assert.ok(master.experience.some(role => role.bullets.includes(match.evidenceQuote)));
+      }
+    }
+  }
+});
+
+test("onboarding offers a plain-language path to upload or paste, with daily limits before starting", () => {
+  const { text, html } = render(OnboardingWizard, { open: true, userName: "Taylor" });
+  assert.match(text, /upload or paste/i);
+  assert.match(html, /type="file"/);
+  assert.match(html, /<textarea/);
+  assert.match(text, /4 MB/i);
+  assert.match(text, /Build my résumé/i);
+  assert.doesNotMatch(text, /Vault|Wizard|master CV/i);
+  assert.match(text, /3 AI runs/i);
+  assert.doesNotMatch(text, /zero fabrication|verified|RLS|voice|1-click|ATS/i);
+});
+
+test("job entry and search use plain labels and explain when an AI run is used", () => {
+  const props = { open: true, onOpenLinkedInImport() {}, onOpenLinkedInModal() {}, linkedInQueueCount: 0 };
+  for (const Component of [AddJobHubModal, JobSearchModal]) {
+    const { text, html } = render(Component, props);
+    assert.doesNotMatch(text, /clipper|extension|A–H|ATS |\bJD\b|vault/i);
+    assert.match(text, /AI run/i);
+    assert.match(html, /role="dialog"/);
+  }
+  const { html } = render(JobSearchModal, props);
+  assert.match(html, /(?:aria-label="Role or keyword"|<label[^>]*>Role or keyword)/i);
+  assert.match(html, /(?:aria-label="Location"|<label[^>]*>Location)/i);
+});
+
+test("the master distinguishes a backup from a tailored download", () => {
+  const { text } = render(MasterResumeTab, { master: DEMO_MASTER_RESUME, boardCards: [], aiSettings: {} });
+  assert.match(text, /Text backup/);
+  assert.match(text, /For a tailored Word or PDF résumé, choose a job and review your draft/);
+});

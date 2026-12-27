@@ -1,4 +1,6 @@
+import { membershipDenial } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
+import { careerFailure, readCareerBody } from "@/lib/career-data";
 import {
   LINKEDIN_ROW_PREFIX,
   linkedInJobKey,
@@ -8,7 +10,7 @@ import {
   sanitizeSavedJob,
   withPay,
 } from "@/lib/linkedin-queue";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import type { SavedLinkedInJob } from "@/lib/types";
 
 /**
@@ -18,26 +20,44 @@ import type { SavedLinkedInJob } from "@/lib/types";
 async function requireUser() {
   const supabase = await createSupabaseServerClient();
   const {
-    data: { user },
+    data: { user }, error,
   } = await supabase.auth.getUser();
-  return { supabase, user };
+  return { supabase, user: error ? null : user };
 }
 
 const notSignedIn = () =>
   NextResponse.json({ error: "Not signed in." }, { status: 401 });
 
-function failed(err: unknown, fallback: string) {
-  return NextResponse.json(
-    { error: err instanceof Error ? err.message : fallback },
-    { status: 500 }
-  );
+// The browser's cookie can change while an extension job waits offline.
+// The owner header is only a precondition. Supabase still supplies the identity.
+function ownerChanged(request: Request | undefined, userId: string) {
+  const owner = request?.headers.get("X-YouDoYou-Owner");
+  const extension = request?.headers.get("Origin")?.startsWith("chrome-extension://");
+  if (extension && process.env.NEXT_PUBLIC_ENABLE_EXTENSION !== "true") return true;
+  return (owner != null || extension) && owner !== userId;
 }
 
-export async function GET() {
+const differentOwner = () =>
+  NextResponse.json({ error: "Reopen Studio to reconnect." }, { status: 409 });
+
+async function updateQueue(userId: string, jobs: SavedLinkedInJob[], remove: string[]) {
+  const { data, error } = await createSupabaseAdminClient().rpc("youdoyou_update_queue", {
+    p_user_id: userId,
+    p_jobs: jobs.map((job) => ({ id: linkedInRowId(linkedInJobKey(job)), payload: job })),
+    p_remove: remove,
+  });
+  if (error) throw error;
+  if (data !== true) throw new Error("Unconfirmed queue update.");
+}
+
+export async function GET(request: Request) {
   try {
-    const { supabase, user } = await requireUser();
+    const { user } = await requireUser();
     if (!user) return notSignedIn();
-    const { data, error } = await supabase
+    if (ownerChanged(request, user.id)) return differentOwner();
+    const denial=await membershipDenial(user,request,"queue");
+    if(denial) return denial;
+    const { data, error } = await createSupabaseAdminClient()
       .from("youdoyou_workspaces")
       .select("id, payload")
       .eq("user_id", user.id)
@@ -47,20 +67,21 @@ export async function GET() {
       [],
       (data || []).map((r) => withPay(r.payload as SavedLinkedInJob))
     );
-    return NextResponse.json({ ok: true, jobs });
+    return NextResponse.json({ ok: true, jobs }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
-    return failed(err, "Could not load your saved LinkedIn jobs.");
+    return careerFailure(err, "Could not load your saved LinkedIn jobs.");
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const { supabase, user } = await requireUser();
+    const { user } = await requireUser();
     if (!user) return notSignedIn();
+    if (ownerChanged(request, user.id)) return differentOwner();
+    const denial=await membershipDenial(user,request,"queue");
+    if(denial) return denial;
 
-    const body = (await request.json().catch(() => null)) as {
-      jobs?: unknown;
-    } | null;
+    const body = await readCareerBody(request, 4 * 1024 * 1024);
     if (!Array.isArray(body?.jobs)) {
       return NextResponse.json({ error: "Send a jobs list." }, { status: 400 });
     }
@@ -74,59 +95,40 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, saved: [] });
     }
 
-    const rowIds = [
-      ...new Set(incoming.map((j) => linkedInRowId(linkedInJobKey(j)))),
-    ];
-    const { data: rows, error: readErr } = await supabase
+    const rowIds = new Set(incoming.map((j) => linkedInRowId(linkedInJobKey(j))));
+    const { data: rows, error: readErr } = await createSupabaseAdminClient()
       .from("youdoyou_workspaces")
       .select("id, payload")
       .eq("user_id", user.id)
-      .in("id", rowIds);
-    if (readErr) throw new Error(readErr.message);
+      .like("id", `${LINKEDIN_ROW_PREFIX.replaceAll("_", "\\_")}%`);
+    if (readErr) throw readErr;
 
     const merged = mergeLinkedInQueues(
-      (rows || []).map((r) => r.payload as SavedLinkedInJob),
+      (rows || []).filter((r) => rowIds.has(r.id)).map((r) => r.payload as SavedLinkedInJob),
       incoming
     );
-    const { error: writeErr } = await supabase
-      .from("youdoyou_workspaces")
-      .upsert(
-        merged.map((job) => ({
-          id: linkedInRowId(linkedInJobKey(job)),
-          user_id: user.id,
-          payload: job,
-          updated_at: now,
-        })),
-        { onConflict: "user_id,id" }
-      );
-    if (writeErr) throw new Error(writeErr.message);
+    await updateQueue(user.id, merged, []);
 
     return NextResponse.json({ ok: true, saved: merged.map(linkedInJobKey) });
   } catch (err) {
-    return failed(err, "Could not save your LinkedIn jobs.");
+    return careerFailure(err, "Could not save your LinkedIn jobs.");
   }
 }
 
 export async function DELETE(request: Request) {
   try {
-    const { supabase, user } = await requireUser();
+    const { user } = await requireUser();
     if (!user) return notSignedIn();
-    const body = (await request.json().catch(() => null)) as {
-      keys?: unknown;
-    } | null;
+    if (ownerChanged(request, user.id)) return differentOwner();
+    const denial=await membershipDenial(user,request,"queue");
+    if(denial) return denial;
+    const body = await readCareerBody(request, 1024 * 1024);
     const keys = (Array.isArray(body?.keys) ? body.keys : [])
       .filter((k): k is string => typeof k === "string" && k.length > 0)
       .slice(0, 500);
-    if (keys.length > 0) {
-      const { error } = await supabase
-        .from("youdoyou_workspaces")
-        .delete()
-        .eq("user_id", user.id)
-        .in("id", keys.map(linkedInRowId));
-      if (error) throw new Error(error.message);
-    }
+    if (keys.length > 0) await updateQueue(user.id, [], keys.map(linkedInRowId));
     return NextResponse.json({ ok: true, removed: keys });
   } catch (err) {
-    return failed(err, "Could not remove those jobs.");
+    return careerFailure(err, "Could not remove those jobs.");
   }
 }

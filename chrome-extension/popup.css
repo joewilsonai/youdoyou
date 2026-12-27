@@ -257,121 +257,20 @@ button:not(:disabled):active {
   margin-bottom: 7px;
 }
 
-/* ATS Apply Sidekick Glass Card */
-.apply-card {
-  border: 1px solid rgba(56, 189, 248, 0.30);
-  background: linear-gradient(
-    160deg,
-    rgba(37, 99, 235, 0.22) 0%,
-    rgba(15, 23, 42, 0.66) 100%
-  );
-  box-shadow:
-    0 14px 32px -16px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.20);
-  border-radius: 16px;
-  padding: 12px;
-}
-
-.apply-title {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: #ffffff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.apply-filename-row {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.filename-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 10.5px;
-  font-weight: 600;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  background: rgba(15, 118, 110, 0.24);
-  color: #99f6e4;
-  border: 1px solid rgba(45, 212, 191, 0.35);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.btn-autofill {
-  margin-top: 10px;
+#review-application {
   width: 100%;
+  background: #ff9959;
+  color: #23160b;
   border: none;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 60%, #1d4ed8 100%);
-  color: #ffffff;
-  padding: 9px 14px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow:
-    0 10px 24px -8px rgba(37, 99, 235, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
-}
-
-.btn-autofill:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.btn-autofill:disabled {
-  opacity: 0.58;
-  cursor: wait;
-}
-
-.copy-chips {
-  margin-top: 8px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.copy-chip {
-  border: 1px solid var(--glass-rim);
-  background: var(--glass-bg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  color: #e2e8f0;
   border-radius: 10px;
-  padding: 6px 8px;
-  font-size: 10.5px;
-  font-weight: 600;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-weight: 650;
   cursor: pointer;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.copy-chip:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(56, 189, 248, 0.42);
-  color: #ffffff;
-}
-
-.copy-chip.copied {
-  background: rgba(15, 118, 110, 0.32);
-  border-color: rgba(45, 212, 191, 0.55);
-  color: #5eead4;
-}
-
-.copy-chip:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
+#review-application:hover { background: #ffb482; }
+#apply-packet-section p.muted { font-size: 14px; line-height: 1.45; }
 
 .active-card {
   border: 1px solid var(--glass-rim);

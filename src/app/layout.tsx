@@ -20,16 +20,13 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600"],
 });
 
+const title="YouDoYou | A résumé built from your real work";
+const description="Compare a job with your experience. Find the strongest examples, review every change and save your résumé as Word or PDF.";
 export const metadata: Metadata = {
-  title: "YouDoYou — Filter Harder. Tailor Honestly. You Press Submit.",
-  description:
-    "Independent open-source hosted career studio based on MIT-licensed career-ops. Score jobs 1-5 honestly, tailor resumes with zero fabricated skills, export ATS-safe PDFs, and always press submit yourself.",
-  openGraph: {
-    title: "YouDoYou — Not an Auto-Apply Bot.",
-    description:
-      "Score jobs 1-5 honestly against your Master Resume, inspect side-by-side zero-fabrication diffs, prep STAR interviews, and press submit yourself.",
-    type: "website",
-  },
+  metadataBase:new URL("https://youdoyou.joewilson.ai"),
+  title,description,
+  openGraph:{title,description,type:"website",siteName:"YouDoYou"},
+  twitter:{card:"summary_large_image",title,description},
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,122 +1,53 @@
+import { importLines } from "@/lib/resume-import";
 import { NextResponse } from "next/server";
 import { buildMasterResumeWithAi } from "@/lib/ai-engine";
-import {
-  consumeFreeQuota,
-  extractClientIp,
-  getFreeQuotaStatus,
-  isUnlimitedQuotaUser,
-  resolveHostedAiConfig,
-} from "@/lib/rate-limit";
-import type { ByokProvider, MasterResume, ReasoningEffort } from "@/lib/types";
+import { isRecord, isText, strings, validMaster, validOptions, type RunOptions } from "@/lib/ai-input";
+import { readInput, localRun, authorizeRun, routeError } from "@/lib/rate-limit";
 
 export const maxDuration = 300;
 
-const VALID_REASONING_EFFORTS: ReasoningEffort[] = [
-  "minimal",
-  "low",
-  "medium",
-  "high",
-];
-
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      rawResumeText?: string;
-      existingMaster?: MasterResume;
-      brainDumpNotes?: string[];
-      interviewAnswers?: {
-        proudestWin: string;
-        hardestProblem: string;
-        targetRoles: string;
-        nonNegotiables: string;
-      };
-      mode?: "free_hosted" | "byok";
-      provider?: ByokProvider;
-      model?: string;
-      reasoningEffort?: ReasoningEffort;
-    };
-
-    const rawLen = (body.rawResumeText || "").trim().length;
-    const notesCount = (body.brainDumpNotes || []).filter((n) => n.trim().length > 0).length;
-    if (rawLen < 40 && notesCount === 0) {
+    const body = await readInput<RunOptions & {
+      rawResumeText?: unknown;
+      existingMaster?: unknown;
+      brainDumpNotes?: unknown;
+      interviewAnswers?: unknown;
+    }>(request);
+    if (!validOptions(body) ||
+        (body.rawResumeText !== undefined && typeof body.rawResumeText !== "string") ||
+        (body.existingMaster !== undefined && !validMaster(body.existingMaster)) ||
+        (body.brainDumpNotes !== undefined && !strings(body.brainDumpNotes)) ||
+        (body.interviewAnswers !== undefined && !isRecord(body.interviewAnswers))) {
+      return NextResponse.json({ error: "Check your résumé and notes." }, { status: 400 });
+    }
+    const rawResumeText = body.rawResumeText ?? "";
+    if (rawResumeText.trim().length < 40 && !body.brainDumpNotes?.some(note => note.trim())) {
       return NextResponse.json(
-        { error: "Add at least one Brain Dump note or paste a resume/LinkedIn snippet (40+ characters)." },
+        { error: "Add at least one Brain Dump note or paste 40 or more characters from your résumé." },
         { status: 400 }
       );
     }
-
-    const ip = extractClientIp(request.headers);
-    const unlimited = await isUnlimitedQuotaUser();
-    const byokKey = request.headers.get("x-byok-key")?.trim() || "";
-    const useByok = body.mode === "byok" || Boolean(byokKey);
-
-    let provider: ByokProvider = "openrouter";
-    let apiKey = "";
-    let model = body.model?.trim() || undefined;
-
-    if (useByok) {
-      if (!byokKey) {
-        return NextResponse.json(
-          { error: "Add your API key in Account → AI Settings to run in Bring Your Own Key mode." },
-          { status: 400 }
-        );
+    const interviewAnswers = {
+      proudestWin: "", hardestProblem: "", targetRoles: "", nonNegotiables: "",
+    };
+    for (const key of Object.keys(interviewAnswers) as (keyof typeof interviewAnswers)[]) {
+      const answer = body.interviewAnswers?.[key];
+      if (answer === undefined) continue;
+      if (!isText(answer, 8_000)) {
+        return NextResponse.json({ error: "Check your interview answers." }, { status: 400 });
       }
-      provider = body.provider || "openrouter";
-      apiKey = byokKey;
-    } else {
-      const preCheck = getFreeQuotaStatus(ip, unlimited);
-      if (!preCheck.allowed) {
-        const check = consumeFreeQuota(ip, unlimited);
-        return NextResponse.json(
-          { error: check.reason, quota: check.status },
-          { status: 429 }
-        );
-      }
-      const hosted = resolveHostedAiConfig();
-      if (!hosted) {
-        return NextResponse.json(
-          { error: "No hosted AI key configured on this server. Add your OpenRouter key in Account → AI Settings." },
-          { status: 503 }
-        );
-      }
-      provider = hosted.provider;
-      apiKey = hosted.apiKey;
-      model = hosted.model;
+      interviewAnswers[key] = answer;
     }
-
-    const reasoningEffort =
-      body.reasoningEffort &&
-      VALID_REASONING_EFFORTS.includes(body.reasoningEffort)
-        ? body.reasoningEffort
-        : undefined;
-
+    const { provider, apiKey, model, quota } = !importLines(rawResumeText).length ? await localRun(request) : await authorizeRun(request, body, "master-resume");
     const result = await buildMasterResumeWithAi({
-      provider,
-      apiKey,
-      model,
-      rawResumeText: body.rawResumeText || "",
+      provider, apiKey, model, rawResumeText, interviewAnswers,
       existingMaster: body.existingMaster,
       brainDumpNotes: body.brainDumpNotes,
-      reasoningEffort,
-      interviewAnswers: body.interviewAnswers || {
-        proudestWin: "",
-        hardestProblem: "",
-        targetRoles: "",
-        nonNegotiables: "",
-      },
+      reasoningEffort: body.reasoningEffort,
     });
-
-    const quota = useByok
-      ? getFreeQuotaStatus(ip, unlimited)
-      : consumeFreeQuota(ip, unlimited).status;
-
-    return NextResponse.json({
-      ...result,
-      quota,
-    });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Master Resume extraction failed.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ ...result, quota });
+  } catch (error) {
+    return routeError(error);
   }
 }

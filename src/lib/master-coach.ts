@@ -82,7 +82,7 @@ const KPI_TERM_RE =
   /\b(?:SLA|SLO|SLI|ARR|MRR|ACV|TCV|GMV|AOV|LTV|CAC|ROI|ROAS|NPS|CSAT|CES|CTR|CVR|MAU|DAU|WAU|NRR|GRR|MTTR|MTTD|RTO|RPO|p99|p95|p90|p50|EBITDA|CAGR|YoY|QoQ|MoM)\b/i;
 
 const CONTEXTUAL_COUNT_RE =
-  /\b[1-9]\d*(?:\.\d+)?\s+(?:[a-z][a-z0-9&'/-]*\s+){0,3}(?:engineers?|developers?|devs?|designers?|pms?|managers?|reps?|aes?|sdrs?|analysts?|scientists?|researchers?|architects?|consultants?|contractors?|reports?|people|members?|teammates?|employees?|staff|teams?|squads?|orgs?|organizations?|departments?|stakeholders?|executives?|directors?|interns?|hires?|candidates?|users?|seats?|customers?|clients?|accounts?|enterprises?|companies|brands?|merchants?|vendors?|partners?|buyers?|prospects?|leads?|deals?|opportunities|contracts?|deployments?|rollouts?|implementations?|installations?|migrations?|integrations?|launches?|releases?|products?|features?|apps?|applications?|platforms?|systems?|services?|microservices?|apis?|endpoints?|pipelines?|models?|datasets?|databases?|tables?|clusters?|nodes?|pods?|servers?|containers?|repos?|repositories?|campaigns?|experiments?|tests?|markets?|countries|regions?|zones?|cities|states|locations?|stores?|branches?|warehouses?|facilities|offices?|verticals?|industries|segments?|portfolios?|programs?|initiatives?|projects?|workstreams?|tickets?|cases?|issues?|incidents?|outages?|alerts?|audits?|reviews?|interviews?|sessions?|workshops?|trainings?|demos?|pocs?|povs?|pilots?|patents?|papers?|publications?|talks?|requests?|events?|transactions?|orders?|queries?|messages?|emails?|documents?|docs?|records?|rows?|files?|pages?|workflows?|dollars?|euros?|pounds?|million|billion|thousand|points?|stars?|downloads?|subscribers?|visitors?|views?)\b/i;
+  /\b[1-9]\d*(?:\.\d+)?\s+(?:[a-z][a-z0-9&'/-]*\s+){0,3}(?:patients?|appointments?|visits?|clinics?|hospitals?|beds?|claims?|referrals?|students?|classrooms?|lessons?|guests?|orders?|units?|shipments?|drivers?|routes?|residents?|engineers?|developers?|devs?|designers?|pms?|managers?|reps?|aes?|sdrs?|analysts?|scientists?|researchers?|architects?|consultants?|contractors?|reports?|people|members?|teammates?|employees?|staff|teams?|squads?|orgs?|organizations?|departments?|stakeholders?|executives?|directors?|interns?|hires?|candidates?|users?|seats?|customers?|clients?|accounts?|enterprises?|companies|brands?|merchants?|vendors?|partners?|buyers?|prospects?|leads?|deals?|opportunities|contracts?|deployments?|rollouts?|implementations?|installations?|migrations?|integrations?|launches?|releases?|products?|features?|apps?|applications?|platforms?|systems?|services?|microservices?|apis?|endpoints?|pipelines?|models?|datasets?|databases?|tables?|clusters?|nodes?|pods?|servers?|containers?|repos?|repositories?|campaigns?|experiments?|tests?|markets?|countries|regions?|zones?|cities|states|locations?|stores?|branches?|warehouses?|facilities|offices?|verticals?|industries|segments?|portfolios?|programs?|initiatives?|projects?|workstreams?|tickets?|cases?|issues?|incidents?|outages?|alerts?|audits?|reviews?|interviews?|sessions?|workshops?|trainings?|demos?|pocs?|povs?|pilots?|patents?|papers?|publications?|talks?|requests?|events?|transactions?|orders?|queries?|messages?|emails?|documents?|docs?|records?|rows?|files?|pages?|workflows?|dollars?|euros?|pounds?|million|billion|thousand|points?|stars?|downloads?|subscribers?|visitors?|views?)\b/i;
 
 const NUMERIC_RANGE_DELTA_RE =
   /\bfrom\s+\d+(?:\.\d+)?\b[^.]{0,30}\bto\s+\d+(?:\.\d+)?\b/i;
@@ -166,6 +166,10 @@ export function bulletHasMetric(text: string): boolean {
 export function suggestMetricPrompt(text: string): string {
   const raw = (text || "").trim();
 
+  if (/\b(?:clinic|patient|care|intake|referral|insurance|appointment|scheduling|billing)s?\b/i.test(raw)) {
+    return "How many people did you serve, or what changed in wait times, missed visits or billing accuracy?";
+  }
+
   if (
     /\b(customer|customers|client|clients|sales|revenue|deal|deals|account|accounts|quota|renewal|renewals|upsell|churn|prospect|prospects|gmv|arr|acv|mrr|sales\s+pipeline)\b/i.test(
       raw
@@ -230,7 +234,7 @@ export function suggestMetricPrompt(text: string): string {
     return "Add data or model proof? e.g. record volume, accuracy gain, or review time cut";
   }
 
-  return "Add a concrete number? Scale, time saved, revenue, or mess cleaned up";
+  return "What changed because of your work? Give a specific example or a number you can verify.";
 }
 
 function getDimensionStatus(
@@ -351,7 +355,7 @@ export function analyzeMasterResumeHealth(
   );
 
   const bulletChecks: BulletImpactCheck[] = [];
-  const weakBulletsByExp: Record<string, number[]> = {};
+  const weakBulletsByExp: Record<string, number[]> = Object.create(null);
   let totalBullets = 0;
   let quantifiedBullets = 0;
 
@@ -753,7 +757,7 @@ export function buildMasterResumeCoachSummaryForLiz(
   master: MasterResume,
   report: MasterHealthReport
 ): string {
-  const name = master.fullName?.trim() || "Candidate";
+  // Keep freeform names, job titles and notes out of the voice prompt.
   const pct = Math.round(report.quantifiedRatio * 100);
 
   const dimById = new Map(report.dimensions.map((d) => [d.id, d]));
@@ -763,7 +767,7 @@ export function buildMasterResumeCoachSummaryForLiz(
   const proof = dimById.get("proof");
 
   const lines: string[] = [
-    `Master Vault Health (${name}): ${report.overallScore}/100 - ${report.readinessLabel}.`,
+    `Master Vault Health: ${report.overallScore}/100 - ${report.readinessLabel}.`,
     report.totalBullets > 0
       ? `Quantified bullets: ${report.quantifiedBullets}/${report.totalBullets} (${pct}%).`
       : `Quantified bullets: 0 bullets logged across ${
@@ -776,39 +780,19 @@ export function buildMasterResumeCoachSummaryForLiz(
     }, Proof ${proof?.score ?? 0}/${proof?.maxScore ?? 25}.`,
   ];
 
-  // Top roles lacking measurable outcomes
-  const weakRoleSummaries = (master.experience || [])
-    .map((exp) => {
-      const expId = exp.id || formatRoleLabel(exp.role || "", exp.company || "");
-      const weakCount = report.weakBulletsByExp[expId]?.length ?? 0;
-      return {
-        label: formatRoleLabel(exp.role || "", exp.company || ""),
-        weakCount,
-      };
-    })
-    .filter((item) => item.weakCount > 0)
-    .sort((a, b) => b.weakCount - a.weakCount)
+  const priorities = master.experience
+    .map((exp, i) => ({
+      position: i + 1,
+      count: report.weakBulletsByExp[exp.id || formatRoleLabel(exp.role, exp.company)]?.length ?? 0,
+    }))
+    .filter(item => item.count)
+    .sort((a, b) => b.count - a.count)
     .slice(0, 3);
-
-  if (weakRoleSummaries.length > 0) {
-    const formatted = weakRoleSummaries
-      .map((r) => `${r.label} (${r.weakCount} weak)`)
-      .join("; ");
-    lines.push(`Roles needing metrics: ${formatted}.`);
+  for (const { position, count } of priorities) {
+    lines.push(`Role ${position} has ${count} bullets without a measured outcome.`);
   }
-
-  const topFixes = report.nextFixes.slice(0, 3);
-  if (topFixes.length > 0) {
-    const fixText = topFixes
-      .map((f, idx) => `${idx + 1}) [${f.priority}] ${f.title}`)
-      .join(" | ");
-    lines.push(`Top coaching priorities: ${fixText}.`);
-  } else {
-    lines.push(
-      "Top coaching priorities: Vault is sharp—drill STAR stories, comp boundaries, and objection handling."
-    );
-  }
-
+  const needs = report.dimensions.filter(dim => dim.status !== "strong").map(dim => dim.id);
+  if (needs.length) lines.push("Focus on " + needs.join(", ") + ". Ask for concrete examples or a result the candidate can confirm.");
   const combined = lines.join("\n");
   if (combined.length <= 790) {
     return combined;

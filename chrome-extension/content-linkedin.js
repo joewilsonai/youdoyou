@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.1.2";
+  const VERSION = "2.3.0";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -7,6 +7,8 @@
   // Remove any stale host left behind by an earlier version of the extension
   document.getElementById(HOST_ID)?.remove();
 
+  let ownerId = null;
+  let ownerRevision = 0;
   let savedJobsCache = [];
   // Jobs that already moved to the YouDoYou account and left the extension
   let syncedJobsCache = [];
@@ -1683,7 +1685,11 @@
 
   async function safeSendMessage(payload) {
     try {
-      return await chrome.runtime.sendMessage(payload);
+      const owner = ownerId;
+      const revision = ownerRevision;
+      if (!owner && payload.type !== "GET_SAVED_JOBS") return { ok: false };
+      const response = await chrome.runtime.sendMessage({ ...payload, ownerId: owner });
+      return revision === ownerRevision ? response : { ok: false };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err || "");
       if (/invalidated/i.test(msg)) {
@@ -1695,11 +1701,12 @@
 
   async function refreshExtensionCaches() {
     const res = await safeSendMessage({ type: "GET_SAVED_JOBS" });
-    if (res?.ok) {
+    if (res?.ok && res.ownerId) {
+      ownerId = res.ownerId;
       if (Array.isArray(res.jobs)) savedJobsCache = res.jobs;
       if (Array.isArray(res.syncedJobs)) syncedJobsCache = res.syncedJobs;
       if (Array.isArray(res.inboxItems)) inboxCache = res.inboxItems;
-      renderWidget();
+      scanPage();
     }
   }
 
@@ -1825,7 +1832,7 @@
   }
 
   function renderWidget() {
-    if (!isSupportedLinkedInPage()) {
+    if (!ownerId || !isSupportedLinkedInPage()) {
       removeHost();
       return;
     }
@@ -2439,7 +2446,7 @@
   let lastAutoEnrichedKey = "";
 
   function scanPage() {
-    if (!isSupportedLinkedInPage()) {
+    if (!ownerId || !isSupportedLinkedInPage()) {
       if (currentJob || savedPageJobs.length > 0 || currentInboxCapture) {
         currentJob = null;
         savedPageJobs = [];
@@ -2561,7 +2568,7 @@
   document.addEventListener(
     "click",
     (event) => {
-      if (!isJobsPage() || isSavedJobsListPage()) return;
+      if (!ownerId || !isJobsPage() || isSavedJobsListPage()) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest(`#${HOST_ID}`)) return;
@@ -2583,7 +2590,9 @@
         return;
       }
 
+      const owner = ownerId;
       setTimeout(async () => {
+        if (owner !== ownerId) return;
         const job = extractLinkedInJob(true, true);
         if (!job) return;
         const res = await safeSendMessage({ type: "SAVE_JOB", job });
@@ -2599,6 +2608,10 @@
 
   // Respond to popup asking for current LinkedIn job, saved list, or inbox capture
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!ownerId) {
+      sendResponse({ ok: false, error: "Connect Studio first." });
+      return false;
+    }
     if (msg?.type === "EXTRACT_CURRENT_JOB") {
       if (isSavedJobsListPage()) {
         const list = extractSavedJobsList();
@@ -2666,6 +2679,23 @@
   // Keep pill counts & "Saved" state in sync across tabs via chrome.storage.onChanged
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+    if (changes.ydy_owner_id) {
+      ownerRevision++;
+      ownerId = null;
+      savedJobsCache = [];
+      syncedJobsCache = [];
+      inboxCache = [];
+      currentInboxCapture = null;
+      currentJob = null;
+      savedPageJobs = [];
+      currentNotifCount = 0;
+      statusFlash = null;
+      lastJobKey = lastAutoEnrichedKey = "";
+      removeHost();
+      if (changes.ydy_owner_id.newValue) void refreshExtensionCaches();
+      return;
+    }
+    if (!ownerId) return;
     let shouldRender = false;
     if (changes.ydy_saved_jobs) {
       savedJobsCache = Array.isArray(changes.ydy_saved_jobs.newValue)

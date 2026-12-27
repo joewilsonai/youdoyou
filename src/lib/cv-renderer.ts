@@ -1,3 +1,4 @@
+import { cleanText, proofUrl } from "./resume-evidence";
 import type {
   CvTemplateId,
   MasterResume,
@@ -5,7 +6,7 @@ import type {
 } from "./types";
 
 function escapeHtml(text: string): string {
-  return text
+  return (text || "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -81,24 +82,26 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function escapeAndHighlight(text: string, highlightTerms?: string[]): string {
-  const escaped = escapeHtml(text);
-  const terms = (highlightTerms || [])
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2);
-  if (terms.length === 0) return escaped;
+function highlighter(terms: string[] = []) {
+  const pattern = terms.slice(0, 60).map(cleanText)
+    .filter(t => t.length >= 1 && t.length <= 350)
+    .sort((a, b) => b.length - a.length).map(escapeRegex).join("|");
+  if (!pattern) return escapeHtml;
+  const matcher = new RegExp(pattern, "gi");
+  return (text: string) => {
+    let output = "";
+    let start = 0;
+    for (const match of text.matchAll(matcher)) {
+      output += escapeHtml(text.slice(start, match.index));
+      output += `<mark class="ydy-flag" title="Compare with your original evidence">${escapeHtml(match[0])}</mark>`;
+      start = match.index + match[0].length;
+    }
+    return output + escapeHtml(text.slice(start));
+  };
+}
 
-  const pattern = terms
-    .sort((a, b) => b.length - a.length)
-    .map((t) => escapeRegex(escapeHtml(t)))
-    .join("|");
-  if (!pattern) return escaped;
-
-  return escaped.replace(
-    new RegExp(pattern, "gi"),
-    (match) =>
-      `<mark class="ydy-flag" title="Flagged by Zero-Fabrication Audit — verify, edit live, or save to Master Resume">${match}</mark>`
-  );
+function tenure(role: { dates: string; period?: string }) {
+  return role.dates || role.period || "";
 }
 
 /**
@@ -113,8 +116,7 @@ export function renderAtsCvHtml(
   job?: { title?: string; company?: string },
   options?: { highlightTerms?: string[] }
 ): string {
-  const highlightTerms = options?.highlightTerms;
-  const renderText = (text: string) => escapeAndHighlight(text, highlightTerms);
+  const renderText = highlighter(options?.highlightTerms);
   const documentTitle = buildResumeFilename(master.fullName, job);
   const accent =
     template === "modern"
@@ -122,7 +124,7 @@ export function renderAtsCvHtml(
       : template === "executive"
       ? "#0F172A"
       : "#0F766E";
-  const fontSize = template === "compact" ? "9.8px" : "10.5px";
+  const fontSize = template === "compact" ? "10pt" : "10.5pt";
   const pageMargin = template === "compact" ? "0.48in" : "0.6in";
   const nameSize = template === "executive" ? "26px" : template === "compact" ? "24px" : "29px";
 
@@ -134,64 +136,45 @@ export function renderAtsCvHtml(
   if (master.github) contacts.push(escapeHtml(master.github));
   if (master.website) contacts.push(escapeHtml(master.website));
 
-  const experienceHtml = tailored.experience
-    .map(
-      (exp) => `
+  const experienceHtml = tailored.experience.map(exp => {
+    const meta = [tenure(exp), exp.location].filter(Boolean).map(renderText).join(" | ");
+    const title = exp.role ? `<span class="role-title">${renderText(exp.role)}</span>` : "";
+    const company = exp.company ? `<span class="role-company">${renderText(exp.company)}</span>` : "";
+    return `
     <article class="role">
       <div class="role-head">
-        <div class="role-title-line">
-          <span class="role-title">${escapeHtml(exp.role)}</span>
-          <span class="role-company"> | ${escapeHtml(exp.company)}</span>
-        </div>
-        <div class="role-meta">${escapeHtml(exp.dates)}${
-        exp.location ? ` | ${escapeHtml(exp.location)}` : ""
-      }</div>
+        <div class="role-title-line">${[title, company].filter(Boolean).join(" | ")}</div>
+        ${meta ? `<div class="role-meta">${meta}</div>` : ""}
       </div>
-      <ul>
-        ${exp.bullets
-          .map((b) => `<li>${renderText(b)}</li>`)
-          .join("\n        ")}
-      </ul>
-    </article>`
-    )
-    .join("\n");
+      ${exp.bullets.length ? `<ul>${exp.bullets.map(b => `<li>${renderText(b)}</li>`).join("\n")}</ul>` : ""}
+    </article>`;
+  }).join("\n");
 
-  const projectsHtml =
-    tailored.projects && tailored.projects.length > 0
-      ? `
+  const projectsHtml = tailored.projects?.length ? `
   <section class="section">
     <h2>Projects</h2>
-    ${tailored.projects
-      .map(
-        (p) => `
+    ${tailored.projects.map(p => {
+      const link = proofUrl(p.link);
+      return `
     <div class="project-item">
       <div class="project-title"><strong>${renderText(p.name)}</strong>${
-          p.tech.length > 0
-            ? ` <span class="muted">(${renderText(p.tech.join(", "))})</span>`
-            : ""
-        }</div>
-      <p>${renderText(p.summary)}</p>
-    </div>`
-      )
-      .join("\n")}
-  </section>`
-      : "";
+        p.tech.length ? ` <span class="muted">(${renderText(p.tech.join(", "))})</span>` : ""
+      }</div>
+      ${p.summary ? `<p>${renderText(p.summary)}</p>` : ""}
+      ${link ? `<p class="muted">${renderText(link)}</p>` : ""}
+    </div>`;
+    }).join("\n")}
+  </section>` : "";
 
-  const educationHtml =
-    master.education && master.education.length > 0
-      ? `
+  const educationHtml = master.education?.length ? `
   <section class="section">
     <h2>Education</h2>
-    ${master.education
-      .map(
-        (ed) => `
-    <div class="edu-line">
-      <strong>${escapeHtml(ed.degree)}</strong> | ${escapeHtml(ed.school)} <span class="muted">(${escapeHtml(ed.year)})</span>
-    </div>`
-      )
-      .join("\n")}
-  </section>`
-      : "";
+    ${master.education.map(ed => {
+      const degree = ed.degree ? `<strong>${escapeHtml(ed.degree)}</strong>` : "";
+      const label = [degree, escapeHtml(ed.school)].filter(Boolean).join(" | ");
+      return `<div class="edu-line">${label}${ed.year ? ` <span class="muted">(${escapeHtml(ed.year)})</span>` : ""}</div>`;
+    }).join("\n")}
+  </section>` : "";
 
   const certsHtml =
     master.certifications && master.certifications.length > 0
@@ -252,6 +235,7 @@ export function renderAtsCvHtml(
     font-feature-settings: "liga" 0, "clig" 0, "dlig" 0;
   }
   .page {
+    overflow-wrap: anywhere;
     max-width: 760px;
     margin: 0 auto;
     padding: ${template === "compact" ? "20px 24px" : "28px 32px"};
@@ -276,7 +260,7 @@ export function renderAtsCvHtml(
     line-height: 1.08;
   }
   .headline {
-    font-size: 13.5px;
+    font-size: 12pt;
     font-weight: 600;
     color: var(--accent);
     margin-top: 3px;
@@ -289,7 +273,7 @@ export function renderAtsCvHtml(
     display: ${template === "modern" ? "block" : "none"};
   }
   .contact {
-    font-size: 9.3px;
+    font-size: 9.5pt;
     color: #475569;
     margin-top: 5px;
     line-height: 1.5;
@@ -298,7 +282,7 @@ export function renderAtsCvHtml(
     margin-top: ${template === "compact" ? "11px" : "15px"};
   }
   h2 {
-    font-size: 11px;
+    font-size: 11pt;
     font-weight: 700;
     color: var(--accent);
     border-bottom: 1px solid #E2E8F0;
@@ -320,6 +304,11 @@ export function renderAtsCvHtml(
   }
   .role {
     margin-bottom: ${template === "compact" ? "9px" : "12px"};
+  }
+  h2, .role-head, .project-title {
+    break-after: avoid;
+  }
+  li, .project-item, .edu-line, .role-head {
     break-inside: avoid;
   }
   .role-head {
@@ -328,15 +317,15 @@ export function renderAtsCvHtml(
   .role-title {
     font-weight: 700;
     color: #0F172A;
-    font-size: 11px;
+    font-size: 11pt;
   }
   .role-company {
     font-weight: 600;
     color: var(--accent);
-    font-size: 10.5px;
+    font-size: 10.5pt;
   }
   .role-meta {
-    font-size: 9.2px;
+    font-size: 9.5pt;
     color: #64748B;
     margin-top: 1px;
   }
@@ -358,7 +347,7 @@ export function renderAtsCvHtml(
   }
   .muted {
     color: #64748B;
-    font-size: 9.5px;
+    font-size: 9.5pt;
   }
   mark.ydy-flag {
     background: #FEF3C7;
@@ -381,20 +370,20 @@ export function renderAtsCvHtml(
 <main class="page">
   <header>
     <h1>${escapeHtml(master.fullName)}</h1>
-    <div class="headline">${renderText(tailored.headline || master.headline)}</div>
+    ${tailored.headline ? `<div class="headline">${renderText(tailored.headline)}</div>` : ""}
     <div class="accent-bar"></div>
     <div class="contact">${contacts.join(" | ")}</div>
   </header>
 
-  <section class="section">
+  ${tailored.summary ? `<section class="section">
     <h2>Professional Summary</h2>
     <p class="summary">${renderText(tailored.summary)}</p>
-  </section>
+  </section>` : ""}
   ${competenciesHtml}
-  <section class="section">
+  ${experienceHtml ? `<section class="section">
     <h2>Work Experience</h2>
     ${experienceHtml}
-  </section>
+  </section>` : ""}
   ${projectsHtml}
   ${educationHtml}
   ${certsHtml}
@@ -403,81 +392,47 @@ export function renderAtsCvHtml(
 </html>`;
 }
 
-/**
- * Exports MasterResume to clean career-ops compatible cv.md
- */
+// Candidate-supplied text stays inside a single Markdown paragraph or YAML scalar.
+function markdown(value: string | undefined): string {
+  return cleanText(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replace(/([\\`*_[\]<>#!|~])/g, "\\$1");
+}
+
 export function masterResumeToMarkdown(cv: MasterResume): string {
-  const contactParts = [
-    cv.location,
-    cv.email,
-    cv.phone,
-    cv.linkedin,
-    cv.github,
-    cv.website,
+  const content = [
+    `# ${markdown(cv.fullName)}`,
+    cv.headline && `**${markdown(cv.headline)}**`,
+    [cv.location, cv.email, cv.phone, cv.linkedin, cv.github, cv.website].filter(Boolean).map(markdown).join(" | "),
   ].filter(Boolean);
-
-  const expSection = cv.experience
-    .map(
-      (e) =>
-        `### ${e.role} | ${e.company}\n*${e.dates}${e.location ? ` · ${e.location}` : ""}*\n\n${e.bullets
-          .map((b) => `- ${b}`)
-          .join("\n")}`
-    )
-    .join("\n\n");
-
-  const projSection =
-    cv.projects.length > 0
-      ? `\n\n## Projects\n\n${cv.projects
-          .map(
-            (p) =>
-              `- **${p.name}**${p.tech.length ? ` (${p.tech.join(", ")})` : ""}: ${p.summary}`
-          )
-          .join("\n")}`
-      : "";
-
-  const eduSection =
-    cv.education.length > 0
-      ? `\n\n## Education\n\n${cv.education
-          .map((ed) => `- **${ed.degree}**, ${ed.school} (${ed.year})`)
-          .join("\n")}`
-      : "";
-
-  const certSection =
-    cv.certifications.length > 0
-      ? `\n\n## Certifications\n\n${cv.certifications
-          .map((c) => `- ${c}`)
-          .join("\n")}`
-      : "";
-
-  return `# ${cv.fullName}
-**${cv.headline}**
-
-${contactParts.join(" | ")}
-
-## Professional Summary
-
-${cv.summary}
-
-## Core Competencies
-
-${cv.coreCompetencies.join(" · ")}
-
-## Work Experience
-
-${expSection}${projSection}${eduSection}${certSection}
-`;
+  const section = (name: string, lines: string[]) => {
+    if (lines.length) content.push("\n## " + name + "\n", ...lines);
+  };
+  if (cv.summary) section("Professional Summary", [markdown(cv.summary)]);
+  if (cv.coreCompetencies.length) section("Core Competencies", [cv.coreCompetencies.map(markdown).join(" · ")]);
+  section("Work Experience", cv.experience.map(e => {
+    const title = [e.role, e.company].filter(Boolean).map(markdown).join(" | ");
+    const meta = [tenure(e), e.location].filter(Boolean).map(markdown).join(" · ");
+    return [`### ${title}`, meta && `*${meta}*`, ...e.bullets.map(b => "- " + markdown(b))].filter(Boolean).join("\n");
+  }));
+  section("Projects", cv.projects.map(p => {
+    const title = `**${markdown(p.name)}**`;
+    const tech = p.tech.length ? `Stack: ${p.tech.map(markdown).join(", ")}` : "";
+    const heading = [title, markdown(proofUrl(p.link))].filter(Boolean).join(" | ");
+    return "- " + [heading, markdown(p.summary), tech].filter(Boolean).join("\n  ");
+  }));
+  section("Education", cv.education.map(ed => "- " + [ed.degree, ed.school, ed.year].filter(Boolean).map(markdown).join(" | ")));
+  section("Certifications", cv.certifications.map(c => "- " + markdown(c)));
+  return content.join("\n") + "\n";
 }
 
 export function profileYamlFromMaster(cv: MasterResume): string {
-  const roles =
-    cv.targetRoles.length > 0 ? cv.targetRoles : [cv.headline || "Senior Role"];
+  const quote = (value: string) => JSON.stringify(cleanText(value));
+  const roles = cv.targetRoles.filter(Boolean);
   return `# Generated by YouDoYou (based on MIT-licensed career-ops)
 candidate:
-  name: "${cv.fullName.replaceAll('"', '\\"')}"
-  email: "${cv.email.replaceAll('"', '\\"')}"
-  location: "${cv.location.replaceAll('"', '\\"')}"
-  target_roles:
-${roles.map((r) => `    - "${r.replaceAll('"', '\\"')}"`).join("\n")}
+  name: ${quote(cv.fullName)}
+  email: ${quote(cv.email)}
+  location: ${quote(cv.location)}
+  target_roles:${roles.length ? roles.map(r => "\n    - " + quote(r)).join("") : " []"}
 
 evaluation:
   apply_threshold: 3.3

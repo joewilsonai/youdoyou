@@ -1,27 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "YouDoYou — LinkedIn Clipper & ATS Apply Sidekick",
-  "version": "2.1.2",
-  "description": "Clip LinkedIn jobs with inside-contact capture, autofill ATS applications without auto-submitting, and send opt-in LinkedIn DMs to YouDoYou Inbox Agent.",
-  "permissions": ["storage", "tabs", "scripting", "activeTab"],
+  "name": "YouDoYou \u2014 LinkedIn Clipper & ATS Apply Sidekick",
+  "version": "2.3.0",
+  "description": "Private LinkedIn clipper and application review panel. Check approved answers before filling a single application page.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "activeTab",
+    "sidePanel"
+  ],
   "host_permissions": [
     "https://www.linkedin.com/*",
     "https://linkedin.com/*",
     "https://youdoyou.joewilson.ai/*",
-    "http://localhost:3000/*",
-    "https://*.greenhouse.io/*",
-    "https://*.lever.co/*",
-    "https://*.ashbyhq.com/*",
-    "https://*.myworkdayjobs.com/*",
-    "https://*.icims.com/*",
-    "https://*.smartrecruiters.com/*",
-    "https://*.workable.com/*",
-    "https://*.bamboohr.com/*",
-    "https://*.jobvite.com/*",
-    "https://*.rippling.com/*",
-    "https://*.breezy.hr/*",
-    "https://*.recruitee.com/*",
-    "https://*.dover.com/*"
+    "http://localhost:3000/*"
   ],
   "icons": {
     "16": "icons/icon16.png",
@@ -30,7 +23,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "YouDoYou — LinkedIn Clipper & ATS Apply Sidekick",
+    "default_title": "YouDoYou \u2014 LinkedIn Clipper & ATS Apply Sidekick",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -42,8 +35,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.linkedin.com/*", "https://linkedin.com/*"],
-      "js": ["content-linkedin.js"],
+      "matches": [
+        "https://www.linkedin.com/*",
+        "https://linkedin.com/*"
+      ],
+      "js": [
+        "content-linkedin.js"
+      ],
       "run_at": "document_idle"
     },
     {
@@ -51,27 +49,14 @@
         "https://youdoyou.joewilson.ai/*",
         "http://localhost:3000/*"
       ],
-      "js": ["content-youdoyou.js"],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://*.greenhouse.io/*",
-        "https://*.lever.co/*",
-        "https://*.ashbyhq.com/*",
-        "https://*.myworkdayjobs.com/*",
-        "https://*.icims.com/*",
-        "https://*.smartrecruiters.com/*",
-        "https://*.workable.com/*",
-        "https://*.bamboohr.com/*",
-        "https://*.jobvite.com/*",
-        "https://*.rippling.com/*",
-        "https://*.breezy.hr/*",
-        "https://*.recruitee.com/*",
-        "https://*.dover.com/*"
+      "js": [
+        "content-youdoyou.js"
       ],
-      "js": ["content-ats.js"],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "minimum_chrome_version": "116",
+  "side_panel": {
+    "default_path": "panel.html"
+  }
 }

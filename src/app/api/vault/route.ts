@@ -1,68 +1,73 @@
+import { membershipDenial } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
-import type { BrainDumpCard } from "@/lib/board-sync";
-import { deleteCareerData } from "@/lib/career-data";
-import { isReservedRowId, LIZ_MEMORY_ROW_ID } from "@/lib/linkedin-queue";
+import { careerFailure, deleteCareerData, readCareerBody } from "@/lib/career-data";
+import { isReservedRowId } from "@/lib/linkedin-queue";
 import { sanitizeLizMemory } from "@/lib/storage";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type {
-  ApplicationWorkspace,
-  LizMemoryEntry,
-  MasterResume,
-} from "@/lib/types";
+import {
+  createSupabaseAdminClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
+import { VAULT_REQUEST_BYTES, VaultError } from "@/lib/vault-sync";
 
-export async function GET() {
+const uuid = (v: unknown): v is string => typeof v === "string" &&
+  /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(v);
+const invalid = () => new VaultError(400, "Invalid vault update.");
+const noStore = { "Cache-Control": "private, no-store" };
+
+async function currentUser() {
+  if (process.env.YDY_DEDICATED_DB !== "true") return null;
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  return error ? null : user;
+}
+
+export async function GET(request: Request) {
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-      error: authErr,
-    } = await supabase.auth.getUser();
+    const user = await currentUser();
+    if (!user) {
+      return NextResponse.json({ authenticated: false, user: null }, { headers: noStore });
+    }
+    const denial=await membershipDenial(user,request);
+    if(denial) return denial;
+    const query = new URL(request.url).searchParams;
+    const offset = Number(query.get("offset") || 0);
+    const version = query.get("version");
+    if (!Number.isInteger(offset) || offset < 0 || offset > 500 ||
+        ((offset || version !== null) && !uuid(version))) throw invalid();
 
-    if (authErr || !user) {
-      return NextResponse.json({ authenticated: false, user: null });
+    const { data, error } = await createSupabaseAdminClient().rpc("youdoyou_read_vault", {
+      p_user_id: user.id,
+      p_offset: offset,
+      p_version: version,
+    });
+    if (error) throw error;
+    if (!data?.version || !Array.isArray(data.workspaces) ||
+        (!offset && (!data.vault || !Array.isArray(data.lizMemory)))) {
+      throw new Error("Incomplete vault page.");
     }
 
-    const [vaultRead, jobsRead] = await Promise.all([
-      supabase
-        .from("youdoyou_vaults")
-        .select("onboarding_completed, master_resume, board_cards, updated_at")
-        .eq("user_id", user.id)
-        .maybeSingle(),
-      supabase
-        .from("youdoyou_workspaces")
-        .select("id, payload, updated_at")
-        .eq("user_id", user.id)
-        .order("updated_at", { ascending: false }),
-    ]);
-
-    // Never answer a failed read with an empty account: the page saves what it
-    // loaded, so the emptiness would replace the person's jobs and resume.
-    const readError = vaultRead.error || jobsRead.error;
-    if (readError) {
-      console.error("Vault read failed:", readError.code, readError.message);
-      return NextResponse.json(
-        {
-          authenticated: true,
-          error: "We couldn't load your saved career data.",
-        },
-        { status: 500 }
-      );
+    const root = process.env.YDY_JOB_ALERTS_DIR;
+    let morning;
+    if (!offset && root && process.env.YDY_JOB_ALERTS_ENABLED === "true" &&
+        user.id === process.env.YDY_OWNER_ID?.trim() && data.vault.masterResume) {
+      try {
+        const { readReadyJobAlerts } = await import("@/lib/job-alerts");
+        const { ready } = await readReadyJobAlerts(request, { root, ownerId: user.id });
+        if (Array.isArray(ready) && ready.length <= 5 &&
+            Buffer.byteLength(JSON.stringify(ready)) <= 1024 * 1024) {
+          morning = { ready, recent: data.recentAlerts };
+        }
+      } catch {
+        // An unavailable inbox must never lock the owner out of their saved board.
+        morning = { unavailable: true };
+      }
     }
-
-    const vault = vaultRead.data;
-    const allRows = jobsRead.data || [];
-    const lizRow = allRows.find((r) => r.id === LIZ_MEMORY_ROW_ID);
-    const lizPayload = lizRow?.payload as { entries?: LizMemoryEntry[] } | undefined;
-    const lizMemory = Array.isArray(lizPayload?.entries)
-      ? sanitizeLizMemory(lizPayload.entries)
-      : [];
-
-    const workspaces = allRows
-      .filter((r) => !isReservedRowId(r.id as string))
-      .map((r) => r.payload as ApplicationWorkspace);
 
     return NextResponse.json({
       authenticated: true,
+      extensionAllowed: process.env.NEXT_PUBLIC_ENABLE_EXTENSION === "true" &&
+        user.id === process.env.YDY_OWNER_ID?.trim(),
+      morning,
       user: {
         id: user.id,
         email: user.email || "",
@@ -73,165 +78,117 @@ export async function GET() {
           "Member",
         avatarUrl: (user.user_metadata?.avatar_url as string) || "",
       },
-      vault: vault
-        ? {
-            onboardingCompleted: Boolean(vault.onboarding_completed),
-            masterResume: vault.master_resume as MasterResume | null,
-            boardCards: (vault.board_cards as BrainDumpCard[]) || [],
-            updatedAt: vault.updated_at,
-          }
-        : {
-            onboardingCompleted: false,
-            masterResume: null,
-            boardCards: [],
-            updatedAt: null,
-          },
-      workspaces,
-      lizMemory,
-    });
+      version: data.version,
+      vault: data.vault,
+      workspaces: data.workspaces,
+      nextOffset: data.nextOffset,
+      lizMemory: !offset ? sanitizeLizMemory(data.lizMemory) : undefined,
+    }, { headers: noStore });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Could not load your vault.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return careerFailure(err, "We couldn't load your saved career data.");
   }
+}
+
+function checkOwner(body: Record<string, unknown>, ownerId: string) {
+  if (!uuid(body.version) || typeof body.ownerId !== "string") {
+    throw new VaultError(428, "Reload your vault before making changes.");
+  }
+  if (body.ownerId !== ownerId) {
+    throw new VaultError(409, "The signed-in account changed. Reload your vault.");
+  }
+  return body.version;
+}
+
+function jobId(id: unknown) {
+  if (typeof id !== "string" || !id.trim() || id.length > 256) throw invalid();
+  return !isReservedRowId(id);
+}
+
+function vaultPatch(body: Record<string, unknown>, last: boolean) {
+  const { workspaces, deletedIds, onboardingCompleted, masterResume, boardCards, lizMemory } = body;
+  if (workspaces !== undefined && !Array.isArray(workspaces)) throw invalid();
+  const jobs = (workspaces ?? []).filter((w) => jobId(w?.id) && !w.isDemo);
+  for (const job of jobs) {
+    if (job.updatedAt !== undefined) {
+      if (typeof job.updatedAt !== "string" || !Number.isFinite(Date.parse(job.updatedAt))) {
+        throw invalid();
+      }
+      job.updatedAt = new Date(job.updatedAt).toISOString();
+    }
+  }
+  const ids = new Set(jobs.map((w) => w.id));
+  if (ids.size !== jobs.length) throw invalid();
+  if (jobs.length > 500 || jobs.some((w) => Buffer.byteLength(JSON.stringify(w)) > 512 * 1024)) {
+    throw new VaultError(413, "Too many jobs or a job is too large to save.");
+  }
+  const patch: Record<string, unknown> = { workspaces: jobs };
+  if (deletedIds !== undefined) {
+    if (!Array.isArray(deletedIds) || deletedIds.length > 500 ||
+        deletedIds.some((id) => ids.has(id))) throw invalid();
+    patch.deletedIds = deletedIds.filter(jobId);
+  }
+  if (onboardingCompleted !== undefined) {
+    if (typeof onboardingCompleted !== "boolean") throw invalid();
+    patch.onboardingCompleted = onboardingCompleted;
+  }
+  if (masterResume !== undefined) {
+    if (typeof masterResume !== "object" || Array.isArray(masterResume)) throw invalid();
+    patch.masterResume = masterResume;
+  }
+  if (boardCards !== undefined) {
+    if (!Array.isArray(boardCards)) throw invalid();
+    patch.boardCards = boardCards;
+  }
+  if (lizMemory !== undefined) {
+    if (!Array.isArray(lizMemory)) throw invalid();
+    patch.lizMemory = sanitizeLizMemory(lizMemory);
+  }
+  if (!last && (!jobs.length || Object.keys(patch).length > 1)) throw invalid();
+  return patch;
 }
 
 export async function PUT(request: Request) {
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-      error: authErr,
-    } = await supabase.auth.getUser();
+    const user = await currentUser();
+    if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
 
-    if (authErr || !user) {
-      return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+    const denial=await membershipDenial(user,request);
+    if(denial) return denial;
+    const body = await readCareerBody(request, VAULT_REQUEST_BYTES);
+    const version = checkOwner(body, user.id);
+    const { batch = null, part = 0, last = true } = body;
+    if (typeof part !== "number" || !Number.isInteger(part) || part < 0 || part > 8 ||
+        typeof last !== "boolean" || (!last && part === 8) ||
+        ((part || !last || batch !== null) && !uuid(batch))) {
+      throw invalid();
     }
-
-    const body = (await request.json()) as {
-      onboardingCompleted?: boolean;
-      masterResume?: MasterResume | null;
-      boardCards?: BrainDumpCard[];
-      workspaces?: ApplicationWorkspace[];
-      lizMemory?: LizMemoryEntry[];
-    };
-
-    const now = new Date().toISOString();
-
-    const vaultPayload: Record<string, unknown> = {
-      user_id: user.id,
-      updated_at: now,
-    };
-    if (typeof body.onboardingCompleted === "boolean") {
-      vaultPayload.onboarding_completed = body.onboardingCompleted;
-    }
-    if (body.masterResume !== undefined) {
-      vaultPayload.master_resume = body.masterResume;
-    }
-    if (body.boardCards !== undefined) {
-      vaultPayload.board_cards = body.boardCards;
-    }
-
-    const { error: vaultErr } = await supabase
-      .from("youdoyou_vaults")
-      .upsert(vaultPayload, { onConflict: "user_id" });
-
-    if (vaultErr) {
-      throw new Error(vaultErr.message);
-    }
-
-    if (Array.isArray(body.workspaces)) {
-      const nonDemo = body.workspaces.filter(
-        (w) => !w.isDemo && !isReservedRowId(w.id)
-      );
-      const keepIds = nonDemo.map((w) => w.id);
-
-      // Remove deleted workspaces cleanly (never touch Liz memory or saved LinkedIn jobs)
-      const { data: existingRows } = await supabase
-        .from("youdoyou_workspaces")
-        .select("id")
-        .eq("user_id", user.id);
-
-      const toDelete = (existingRows || [])
-        .map((r) => r.id as string)
-        .filter((id) => !isReservedRowId(id) && !keepIds.includes(id));
-
-      if (toDelete.length > 0) {
-        await supabase
-          .from("youdoyou_workspaces")
-          .delete()
-          .eq("user_id", user.id)
-          .in("id", toDelete);
-      }
-
-      if (nonDemo.length > 0) {
-        const upserts = nonDemo.map((w) => ({
-          id: w.id,
-          user_id: user.id,
-          payload: w,
-          updated_at: w.updatedAt || now,
-        }));
-        const { error: wsErr } = await supabase
-          .from("youdoyou_workspaces")
-          .upsert(upserts, { onConflict: "user_id,id" });
-        if (wsErr) throw new Error(wsErr.message);
-      }
-    }
-
-    if (Array.isArray(body.lizMemory)) {
-      const cleanMemory = sanitizeLizMemory(body.lizMemory);
-      if (cleanMemory.length === 0) {
-        await supabase
-          .from("youdoyou_workspaces")
-          .delete()
-          .eq("user_id", user.id)
-          .eq("id", LIZ_MEMORY_ROW_ID);
-      } else {
-        const { error: memErr } = await supabase
-          .from("youdoyou_workspaces")
-          .upsert(
-            {
-              id: LIZ_MEMORY_ROW_ID,
-              user_id: user.id,
-              payload: { entries: cleanMemory },
-              updated_at: now,
-            },
-            { onConflict: "user_id,id" }
-          );
-        if (memErr) throw new Error(memErr.message);
-      }
-    }
-
-    return NextResponse.json({ ok: true, savedAt: now });
+    const { data, error } = await createSupabaseAdminClient().rpc("youdoyou_save_vault", {
+      p_user_id: user.id,
+      p_version: version,
+      p_batch: batch,
+      p_part: part,
+      p_last: last,
+      p_patch: vaultPatch(body, last),
+    });
+    if (error) throw error;
+    if (!last && data?.staged) return NextResponse.json({ staged: true }, { status: 202 });
+    if (!last || !data?.version || !data.savedAt) throw new Error("Unconfirmed save.");
+    return NextResponse.json({ ok: true, version: data.version, savedAt: data.savedAt });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Could not save vault.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return careerFailure(err, "Could not save vault.");
   }
 }
 
-/**
- * 1-click hard wipe of ALL user career data in Supabase (Master CV, YouDoYouCanvas, Pipeline, Usage)
- * while leaving their Google sign-in active if they want a fresh start.
- */
-export async function DELETE() {
+export async function DELETE(request: Request) {
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-      error: authErr,
-    } = await supabase.auth.getUser();
-
-    if (authErr || !user) {
-      return NextResponse.json({ error: "Not signed in." }, { status: 401 });
-    }
-
-    await deleteCareerData(supabase, user.id);
-
+    const user = await currentUser();
+    if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+    const denial=await membershipDenial(user,request);
+    if(denial) return denial;
+    const version = checkOwner(await readCareerBody(request, 1024), user.id);
+    await deleteCareerData(createSupabaseAdminClient(), user.id, version);
     return NextResponse.json({ ok: true, wiped: true });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Could not wipe career data.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return careerFailure(err, "Could not wipe career data.");
   }
 }

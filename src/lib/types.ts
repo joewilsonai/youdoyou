@@ -44,6 +44,14 @@ export interface EducationItem {
 }
 
 export interface MasterResume {
+  /** Reviewed facts. Never used as an independent source for removed entries. */
+  confirmedFacts?: Array<{
+    kind: "summary" | "headline" | "competency" | "bullet";
+    text: string;
+    roleId?: string;
+    source: "user";
+    at: string;
+  }>;
   fullName: string;
   headline: string;
   email: string;
@@ -181,6 +189,9 @@ export interface EvaluationReport {
     promptInjectionQuote?: string;
   };
   blockH_application: {
+    coverLetter?:string;
+    headline?:string;
+    about?:string;
     coverNote: string;
     outreachMessage: string;
     applicationQuestions: Array<{
@@ -289,6 +300,8 @@ export interface StatusHistoryEntry {
 }
 
 export interface ApplicationWorkspace {
+  fromAlert?: boolean;
+  resumePending?:boolean;
   id: string;
   isDemo?: boolean;
   job: JobPosting;

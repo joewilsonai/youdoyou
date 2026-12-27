@@ -1,6 +1,9 @@
+import { resetDb } from "./fake-supabase.mjs";
+resetDb({user:{id:"test-user"}});
+import { mockPublicWeb } from "./fake-public-web.mjs";
 // Fetching a job from its link, and searching job boards. No test here touches the internet.
 import assert from "node:assert/strict";
-import { beforeEach, mock, test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { POST as fetchJd } from "../src/app/api/fetch-jd/route.ts";
 import { POST as searchJobs } from "../src/app/api/search-jobs/route.ts";
 import { isAggregatorOrSocialUrl } from "../src/lib/direct-apply-utils.ts";
@@ -9,7 +12,7 @@ import { fetchJobFromUrl } from "../src/lib/jd-fetcher.ts";
 
 let asked = [];
 let answer = () => new Response("", { status: 404 });
-mock.method(globalThis, "fetch", async (url) => {
+mockPublicWeb(async (url) => {
   asked.push(String(url));
   return answer(String(url));
 });

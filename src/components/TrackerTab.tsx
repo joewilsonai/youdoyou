@@ -20,6 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { navigationUrl } from "@/lib/direct-apply-utils";
 import { buildTrackerMarkdownTable } from "@/lib/career-ops-export";
 import {
   formatFitScore,
@@ -154,7 +155,7 @@ function getFollowUpNudge(
       kind: "applied",
       days: appliedDays,
       label: `Applied ${appliedDays}d ago · Follow up?`,
-      detail: `${silentDays}d since last activity — click to log follow-up or check contacts`,
+      detail: `${silentDays} days since the last update. Review contacts or record a follow-up.`,
     };
   }
 
@@ -171,7 +172,7 @@ function getFollowUpNudge(
       kind: "interviewing",
       days,
       label: `Check in (${days}d)`,
-      detail: `${days}d since last interview touchpoint — click to review thread or follow up`,
+      detail: `${days} days since the last interview update. Review messages or follow up.`,
     };
   }
 
@@ -464,8 +465,15 @@ export function TrackerTab({
   const drawerWarmthKey: RelationshipWarmth =
     drawerWorkspace?.relationship?.warmth || "cold";
   const drawerWarmthMeta = WARMTH_META[drawerWarmthKey];
-  const drawerApplyHref =
-    drawerWorkspace?.job.directApplyUrl || drawerWorkspace?.job.url;
+  const drawerApplyHref = navigationUrl(drawerWorkspace?.job.directApplyUrl)?.href ||
+    navigationUrl(drawerWorkspace?.job.url)?.href;
+
+  const deleteJob = (job: ApplicationWorkspace) => {
+    const label = [job.job.title, job.job.company].filter(Boolean).join(" at ");
+    if (!window.confirm("Delete " + label + " and its saved notes, drafts and history? This cannot be undone.")) return;
+    if (drawerWorkspaceId === job.id) setDrawerWorkspaceId(null);
+    onDeleteWorkspace(job.id);
+  };
 
   return (
     <div className="min-w-0 space-y-5">
@@ -473,12 +481,12 @@ export function TrackerTab({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           {
-            label: "Total Evaluated",
+            label: "Saved jobs",
             value: String(workspaces.length),
             badge: null,
           },
           {
-            label: "Warm / Inside",
+            label: "Connections",
             value: String(warmCount),
             badge: null,
           },
@@ -493,7 +501,7 @@ export function TrackerTab({
                     setFilterStatus("applied");
                     setFollowUpOnly(true);
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-warn-border bg-tone-warn-bg px-2 py-0.5 text-[10px] font-semibold text-tone-warn-ink tabular-nums transition-colors hover:bg-tone-warn-bg-hover"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-warn-border bg-tone-warn-bg px-2 py-0.5 text-sm font-semibold text-tone-warn-ink tabular-nums transition-colors hover:bg-tone-warn-bg-hover"
                   title="Filter to applied roles due for follow-up"
                 >
                   <BellRing className="h-2.5 w-2.5" />
@@ -512,7 +520,7 @@ export function TrackerTab({
                     setFilterStatus("interviewing");
                     setFollowUpOnly(true);
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 text-[10px] font-semibold text-tone-info-ink tabular-nums transition-colors hover:bg-tone-info-bg-hover"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 text-sm font-semibold text-tone-info-ink tabular-nums transition-colors hover:bg-tone-info-bg-hover"
                   title="Filter to interviewing roles ready for check-in"
                 >
                   <Clock className="h-2.5 w-2.5" />
@@ -521,12 +529,12 @@ export function TrackerTab({
               ) : null,
           },
           {
-            label: "Skipped (Saved Time)",
+            label: "Skipped",
             value: String(countBy("skipped")),
             badge: null,
           },
           {
-            label: "Avg Active Fit",
+            label: "Average fit",
             value: `${avgApplied} / 5`,
             badge: null,
           },
@@ -536,7 +544,7 @@ export function TrackerTab({
             className="studio-card min-w-0 rounded-[18px] p-4"
           >
             <div className="flex min-w-0 items-center justify-between gap-2">
-              <div className="truncate text-xs font-medium text-ink-3">
+              <div className="truncate text-sm font-medium text-ink-3">
                 {stat.label}
               </div>
               {stat.badge}
@@ -560,7 +568,7 @@ export function TrackerTab({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search company, role, contact, or note..."
               aria-label="Search company, role, contact, or note"
-              className="w-full rounded-[10px] border border-hairline bg-surface-input py-2 pr-8 pl-9 text-xs text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+              className="w-full rounded-[10px] border border-hairline bg-surface-input py-2 pr-8 pl-9 text-sm text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
             />
             {searchQuery.length > 0 && (
               <button
@@ -576,7 +584,7 @@ export function TrackerTab({
 
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:justify-end">
             {hasActiveFilters && (
-              <span className="text-[11px] font-medium text-ink-3 tabular-nums">
+              <span className="text-sm font-medium text-ink-3 tabular-nums">
                 Showing {filteredAndSorted.length} of {workspaces.length}
               </span>
             )}
@@ -585,17 +593,17 @@ export function TrackerTab({
                 <button
                   type="button"
                   onClick={onOpenInboxAgent}
-                  title="Ingest recruiter emails, LinkedIn DMs, or job alerts into your Pipeline"
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  title="Add recruiter emails, LinkedIn messages or job alerts to saved jobs"
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold whitespace-nowrap transition-colors ${
                     pendingInboxCount && pendingInboxCount > 0
                       ? "border border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink hover:bg-tone-pass-bg-hover"
                       : "ydy-tint-btn"
                   }`}
                 >
                   <Inbox className="h-3.5 w-3.5 shrink-0" />
-                  <span>Inbox Agent</span>
+                  <span>Add messages</span>
                   {pendingInboxCount && pendingInboxCount > 0 ? (
-                    <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-tone-pass-solid px-1.5 text-[10px] font-bold leading-none text-white tabular-nums">
+                    <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-tone-pass-solid px-1.5 text-sm font-bold leading-none text-white tabular-nums">
                       {pendingInboxCount}
                     </span>
                   ) : null}
@@ -605,8 +613,8 @@ export function TrackerTab({
                 <button
                   type="button"
                   onClick={onOpenImport}
-                  title="Bring in jobs from an applications.md tracker"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold whitespace-nowrap text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                  title="Import jobs from a saved job table"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-sm font-semibold whitespace-nowrap text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                 >
                   <Upload className="h-3.5 w-3.5 text-ink-2" />
                   Import
@@ -615,30 +623,30 @@ export function TrackerTab({
               <button
                 type="button"
                 onClick={exportMarkdown}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold whitespace-nowrap text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-sm font-semibold whitespace-nowrap text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
               >
                 <Download className="h-3.5 w-3.5 text-ink-2" />
-                applications.md
+                Job list (.md)
               </button>
               <button
                 type="button"
                 onClick={exportCsv}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold whitespace-nowrap text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-sm font-semibold whitespace-nowrap text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
               >
                 <Download className="h-3.5 w-3.5 text-ink-2" />
-                CSV
+                Spreadsheet (.csv)
               </button>
             </div>
           </div>
         </div>
 
-        {/* Bottom row: Status segmented control + Warm / Inside + Follow-Up Nudge chip */}
+        {/* Bottom row: Status segmented control + Connections + Follow-Up Nudge chip */}
         <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-hairline pt-3">
           <div className="ydy-segmented flex max-w-full flex-wrap items-center gap-1 rounded-xl p-1">
             <button
               type="button"
               onClick={() => setFilterStatus("all")}
-              className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+              className={`rounded-[9px] px-3 py-1.5 text-sm font-semibold tabular-nums transition-colors ${
                 filterStatus === "all"
                   ? "ydy-segmented-active"
                   : "text-ink-2 hover:text-ink-1"
@@ -654,7 +662,7 @@ export function TrackerTab({
                   key={opt.value}
                   type="button"
                   onClick={() => setFilterStatus(opt.value)}
-                  className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-[9px] px-3 py-1.5 text-sm font-semibold transition-colors ${
                     isActive
                       ? "ydy-segmented-active"
                       : "text-ink-2 hover:text-ink-1"
@@ -680,28 +688,28 @@ export function TrackerTab({
           <button
             type="button"
             onClick={() => setWarmOnly((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[10px] border px-2.5 py-1.5 text-sm font-semibold tabular-nums transition-colors ${
               warmOnly
                 ? "border-tone-pass-solid bg-tone-pass-solid text-white hover:brightness-110"
                 : "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink hover:bg-tone-pass-bg-hover"
             }`}
           >
             <Users className="h-3.5 w-3.5" />
-            Warm / Inside ({warmCount})
+            Connections ({warmCount})
           </button>
 
           {nowMs !== null && (followUpCount > 0 || followUpOnly) && (
             <button
               type="button"
               onClick={() => setFollowUpOnly((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-[10px] border px-2.5 py-1.5 text-sm font-semibold tabular-nums transition-colors ${
                 followUpOnly
                   ? "border-tone-warn-solid bg-tone-warn-solid text-white hover:brightness-110"
                   : "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink hover:bg-tone-warn-bg-hover"
               }`}
             >
               <BellRing className="h-3.5 w-3.5" />
-              Follow-Ups ({followUpCount})
+              Follow-ups ({followUpCount})
             </button>
           )}
 
@@ -709,7 +717,7 @@ export function TrackerTab({
             <button
               type="button"
               onClick={resetFilters}
-              className="ml-auto rounded-[10px] px-2.5 py-1.5 text-[11px] font-semibold text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
+              className="ml-auto rounded-[10px] px-2.5 py-1.5 text-sm font-semibold text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
             >
               Reset filters
             </button>
@@ -718,15 +726,15 @@ export function TrackerTab({
       </div>
 
       {/* Mobile Pipeline Cards (390px-safe, 0px horizontal overflow) */}
-      <div className="min-w-0 space-y-3 md:hidden">
+      <div className="min-w-0 space-y-3 wrap-anywhere xl:hidden">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5">
-          <span className="text-[11px] font-semibold text-ink-3">Sort by</span>
+          <span className="text-sm font-semibold text-ink-3">Sort by</span>
           <div className="ydy-segmented flex flex-wrap items-center gap-1 rounded-xl p-1">
             {(
               [
                 { key: "timeline", label: "Timeline" },
                 { key: "fit", label: "Fit" },
-                { key: "warmth", label: "Warmth" },
+                { key: "warmth", label: "Connections" },
                 { key: "status", label: "Status" },
               ] as Array<{ key: SortKey; label: string }>
             ).map((opt) => (
@@ -734,7 +742,7 @@ export function TrackerTab({
                 key={opt.key}
                 type="button"
                 onClick={() => handleSort(opt.key)}
-                className={`group inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`group inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1 text-sm font-semibold transition-colors ${
                   sortKey === opt.key
                     ? "ydy-segmented-active"
                     : "text-ink-2 hover:text-ink-1"
@@ -751,14 +759,14 @@ export function TrackerTab({
           <div className="studio-card rounded-[18px] px-6 py-10 text-center">
             <p className="text-sm font-semibold text-ink-1">
               {workspaces.length === 0
-                ? "No evaluated roles in your pipeline yet."
-                : "No roles match your current search or filters."}
+                ? "No saved jobs yet."
+                : "No jobs match these filters."}
             </p>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
               >
                 Clear search &amp; filters
               </button>
@@ -776,7 +784,7 @@ export function TrackerTab({
             const latestStep = history[0];
             const nudge = nudgesById.get(ws.id) ?? null;
             const isSelectedInDrawer = drawerWorkspaceId === ws.id;
-            const applyHref = ws.job.directApplyUrl || ws.job.url;
+            const applyHref = navigationUrl(ws.job.directApplyUrl)?.href || navigationUrl(ws.job.url)?.href;
 
             return (
               <article
@@ -792,23 +800,23 @@ export function TrackerTab({
                     <button
                       type="button"
                       onClick={() => onSelectWorkspace(ws.id)}
-                      className="text-left font-display text-sm font-semibold leading-snug text-ink-1 transition-colors hover:text-tone-info-ink hover:underline"
+                      className="max-w-full wrap-anywhere text-left font-display text-base font-semibold leading-snug text-ink-1 transition-colors hover:text-tone-info-ink hover:underline"
                     >
                       {ws.job.title}
                     </button>
-                    <div className="mt-0.5 truncate text-xs text-ink-2">
+                    <div className="mt-0.5 truncate text-sm text-ink-2">
                       {ws.job.company}
                     </div>
                   </div>
                   <span
-                    className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${scoreColor}`}
+                    className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${scoreColor}`}
                   >
                     {formatFitScore(ws)}
                   </span>
                 </div>
 
                 {(ws.job.salaryRange || ws.job.location) && (
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-3 tabular-nums">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink-3 tabular-nums">
                     {ws.job.salaryRange && (
                       <span className="font-medium text-ink-2">
                         {ws.job.salaryRange}
@@ -823,8 +831,8 @@ export function TrackerTab({
                   <button
                     type="button"
                     onClick={() => setDrawerWorkspaceId(ws.id)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition-colors ${warmthBadgeClass}`}
-                    title="Open slide-over drawer to manage contacts, warmth, and email/DM journal"
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-semibold tabular-nums transition-colors ${warmthBadgeClass}`}
+                    title="Review contacts and messages"
                   >
                     {warmthMeta.shortLabel}
                     {contactsCount > 0 ? ` (${contactsCount})` : ""}
@@ -833,10 +841,10 @@ export function TrackerTab({
                   <button
                     type="button"
                     onClick={() => setDrawerWorkspaceId(ws.id)}
-                    className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-well px-2 py-0.5 text-[10px] font-medium text-ink-2 tabular-nums transition-colors hover:border-hairline-strong hover:text-ink-1"
+                    className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-well px-2 py-0.5 text-sm font-medium text-ink-2 tabular-nums transition-colors hover:border-hairline-strong hover:text-ink-1"
                   >
                     <MessageSquareText className="h-3 w-3 text-ink-3" />
-                    {logCount > 0 ? `${logCount} logged` : "Contacts & log"}
+                    {logCount > 0 ? `${logCount} logged` : "Contacts"}
                   </button>
 
                   {nudge && (
@@ -844,7 +852,7 @@ export function TrackerTab({
                       type="button"
                       onClick={() => setDrawerWorkspaceId(ws.id)}
                       title={nudge.detail}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-sm font-semibold tabular-nums transition-colors ${
                         nudge.kind === "applied"
                           ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink hover:bg-tone-warn-bg-hover"
                           : "border-tone-info-border bg-tone-info-bg text-tone-info-ink hover:bg-tone-info-bg-hover"
@@ -860,7 +868,7 @@ export function TrackerTab({
                   )}
 
                   {ws.appliedAt && !nudge && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[10px] font-semibold text-tone-pass-ink tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-sm font-semibold text-tone-pass-ink tabular-nums">
                       Applied {formatTimestampShort(ws.appliedAt)}
                     </span>
                   )}
@@ -870,15 +878,15 @@ export function TrackerTab({
                   type="button"
                   onClick={() => setDrawerWorkspaceId(ws.id)}
                   className="mt-2.5 flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-well px-3 py-2 text-left transition-colors hover:border-hairline-strong hover:bg-surface-hover"
-                  title={`Open slide-over drawer to view full timestamped step history (${history.length} events)`}
+                  title={`View the job history (${history.length} events)`}
                 >
                   <div className="min-w-0 flex-1">
                     {latestStep && (
-                      <div className="truncate text-[11px] font-medium text-ink-1">
+                      <div className="truncate text-sm font-medium text-ink-1">
                         {latestStep.label}
                       </div>
                     )}
-                    <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-ink-3 tabular-nums">
+                    <div className="mt-0.5 inline-flex items-center gap-1 text-sm text-ink-3 tabular-nums">
                       <Clock className="h-3 w-3 shrink-0" />
                       {formatTimestampShort(
                         latestStep?.timestamp || ws.updatedAt
@@ -899,13 +907,13 @@ export function TrackerTab({
                         updatedAt: new Date().toISOString(),
                       })
                     }
-                    placeholder="Add quick note..."
+                    placeholder="Add a note…"
                     aria-label={`Quick note for ${ws.job.company} ${ws.job.title}`}
-                    className="w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-1.5 text-xs text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                    className="w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-1.5 text-sm text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                   />
                 </div>
 
-                <div className="mt-3 flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-3">
+                <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
                   <select
                     value={ws.trackerStatus}
                     onChange={(e) =>
@@ -915,8 +923,8 @@ export function TrackerTab({
                         updatedAt: new Date().toISOString(),
                       })
                     }
-                    aria-label={`Pipeline status for ${ws.job.company} ${ws.job.title}`}
-                    className="min-w-0 flex-1 rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                    aria-label={`Application status for ${ws.job.company} ${ws.job.title}`}
+                    className="min-h-11 min-w-0 flex-1 basis-36 rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                   >
                     {STATUS_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -929,12 +937,12 @@ export function TrackerTab({
                     <button
                       type="button"
                       onClick={() => setDrawerWorkspaceId(ws.id)}
-                      className={`inline-flex items-center gap-1 rounded-[10px] border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-[10px] border px-2.5 py-1.5 text-sm font-semibold transition-colors ${
                         isSelectedInDrawer
                           ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
                           : "border-hairline bg-surface-well text-ink-1 hover:border-hairline-strong hover:bg-surface-hover"
                       }`}
-                      title="Open contacts, journal, notes, and timeline drawer"
+                      title="Review contacts, notes and history"
                     >
                       <PanelRightOpen className="h-3 w-3" />
                       Details
@@ -944,26 +952,18 @@ export function TrackerTab({
                         href={applyHref}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
-                        title={
-                          ws.job.directApplyUrl
-                            ? "Open direct company apply page"
-                            : "Open posting"
-                        }
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
+                        title={"Open posting on " + new URL(applyHref).hostname}
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}
                     <button
                       type="button"
-                      onClick={() => {
-                        if (drawerWorkspaceId === ws.id) {
-                          setDrawerWorkspaceId(null);
-                        }
-                        onDeleteWorkspace(ws.id);
-                      }}
-                      className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
-                      title="Delete evaluation"
+                      onClick={() => deleteJob(ws)}
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
+                      aria-label={"Delete saved job " + ws.job.title + " at " + ws.job.company}
+                      title="Delete saved job"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -976,9 +976,9 @@ export function TrackerTab({
       </div>
 
       {/* Desktop Sortable Pipeline Table */}
-      <div className="studio-card hidden overflow-hidden rounded-[18px] md:block">
+      <div className="studio-card hidden overflow-hidden rounded-[18px] xl:block">
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-hairline bg-surface-well text-ink-3">
                 <th
@@ -1011,15 +1011,15 @@ export function TrackerTab({
                         : "text-ink-3 hover:text-ink-1"
                     }`}
                   >
-                    Warmth &amp; Inside
+                    Connections
                     {renderSortIcon("warmth")}
                   </button>
                 </th>
                 <th className="px-4 py-3 font-semibold text-ink-3">
-                  Role &amp; Company
+                  Job and company
                 </th>
                 <th className="px-4 py-3 font-semibold text-ink-3">
-                  Comp / Location
+                  Pay and location
                 </th>
                 <th
                   className="px-4 py-3 font-semibold whitespace-nowrap"
@@ -1051,7 +1051,7 @@ export function TrackerTab({
                         : "text-ink-3 hover:text-ink-1"
                     }`}
                   >
-                    Step Timeline
+                    History
                     {renderSortIcon("timeline")}
                   </button>
                 </th>
@@ -1067,14 +1067,14 @@ export function TrackerTab({
                   <td colSpan={8} className="px-6 py-12 text-center">
                     <p className="text-sm font-semibold text-ink-1">
                       {workspaces.length === 0
-                        ? "No evaluated roles in your pipeline yet."
-                        : "No roles match your current search or filters."}
+                        ? "No saved jobs yet."
+                        : "No jobs match these filters."}
                     </p>
                     {hasActiveFilters && (
                       <button
                         type="button"
                         onClick={resetFilters}
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                       >
                         Clear search &amp; filters
                       </button>
@@ -1093,7 +1093,7 @@ export function TrackerTab({
                   const latestStep = history[0];
                   const nudge = nudgesById.get(ws.id) ?? null;
                   const isSelectedInDrawer = drawerWorkspaceId === ws.id;
-                  const applyHref = ws.job.directApplyUrl || ws.job.url;
+                  const applyHref = navigationUrl(ws.job.directApplyUrl)?.href || navigationUrl(ws.job.url)?.href;
 
                   return (
                     <tr
@@ -1106,7 +1106,7 @@ export function TrackerTab({
                     >
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${scoreColor}`}
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${scoreColor}`}
                         >
                           {formatFitScore(ws)}
                         </span>
@@ -1117,19 +1117,19 @@ export function TrackerTab({
                           type="button"
                           onClick={() => setDrawerWorkspaceId(ws.id)}
                           className="group flex flex-col items-start gap-1 text-left"
-                          title="Open slide-over drawer to manage contacts, warmth, and email/DM journal"
+                          title="Review contacts and messages"
                         >
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${warmthBadgeClass}`}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-semibold tabular-nums ${warmthBadgeClass}`}
                           >
                             {warmthMeta.shortLabel}
                             {contactsCount > 0 ? ` (${contactsCount})` : ""}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-3 tabular-nums transition-colors group-hover:text-tone-info-ink">
+                          <span className="inline-flex items-center gap-1 text-sm font-medium text-ink-3 tabular-nums transition-colors group-hover:text-tone-info-ink">
                             <MessageSquareText className="h-3 w-3" />
                             {logCount > 0
                               ? `${logCount} logged`
-                              : "Contacts & log"}
+                              : "Contacts"}
                           </span>
                         </button>
                       </td>
@@ -1147,7 +1147,7 @@ export function TrackerTab({
 
                       <td className="px-4 py-3 text-ink-2">
                         <div className="tabular-nums">{ws.job.salaryRange}</div>
-                        <div className="text-[11px] text-ink-3">
+                        <div className="text-sm text-ink-3">
                           {ws.job.location}
                         </div>
                       </td>
@@ -1162,8 +1162,8 @@ export function TrackerTab({
                               updatedAt: new Date().toISOString(),
                             })
                           }
-                          aria-label={`Pipeline status for ${ws.job.company} ${ws.job.title}`}
-                          className="rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                          aria-label={`Application status for ${ws.job.company} ${ws.job.title}`}
+                          className="rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                         >
                           {STATUS_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -1180,7 +1180,7 @@ export function TrackerTab({
                               type="button"
                               onClick={() => setDrawerWorkspaceId(ws.id)}
                               title={nudge.detail}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors ${
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-sm font-semibold tabular-nums transition-colors ${
                                 nudge.kind === "applied"
                                   ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink hover:bg-tone-warn-bg-hover"
                                   : "border-tone-info-border bg-tone-info-bg text-tone-info-ink hover:bg-tone-info-bg-hover"
@@ -1199,19 +1199,19 @@ export function TrackerTab({
                             type="button"
                             onClick={() => setDrawerWorkspaceId(ws.id)}
                             className="group flex flex-col items-start gap-0.5 text-left"
-                            title={`Open slide-over drawer to view full timestamped step history (${history.length} events)`}
+                            title={`View the job history (${history.length} events)`}
                           >
                             {ws.appliedAt && !nudge && (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[10px] font-semibold text-tone-pass-ink tabular-nums">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-sm font-semibold text-tone-pass-ink tabular-nums">
                                 Applied {formatTimestampShort(ws.appliedAt)}
                               </span>
                             )}
                             {latestStep && (
-                              <span className="line-clamp-1 max-w-[210px] text-[11px] font-medium text-ink-2 transition-colors group-hover:text-tone-info-ink">
+                              <span className="line-clamp-1 max-w-[210px] text-sm font-medium text-ink-2 transition-colors group-hover:text-tone-info-ink">
                                 {latestStep.label}
                               </span>
                             )}
-                            <span className="inline-flex items-center gap-1 text-[10px] text-ink-3 tabular-nums transition-colors group-hover:text-ink-2">
+                            <span className="inline-flex items-center gap-1 text-sm text-ink-3 tabular-nums transition-colors group-hover:text-ink-2">
                               <Clock className="h-3 w-3" />
                               {formatTimestampShort(
                                 latestStep?.timestamp || ws.updatedAt
@@ -1234,9 +1234,9 @@ export function TrackerTab({
                               updatedAt: new Date().toISOString(),
                             })
                           }
-                          placeholder="Add quick note..."
+                          placeholder="Add a note…"
                           aria-label={`Quick note for ${ws.job.company} ${ws.job.title}`}
-                          className="w-full min-w-[160px] rounded-[10px] border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-ink-1 placeholder:text-ink-3 transition-colors hover:border-hairline hover:bg-surface-well focus:border-tone-info-border focus:bg-surface-input focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                          className="w-full min-w-[160px] rounded-[10px] border border-transparent bg-transparent px-2.5 py-1.5 text-sm text-ink-1 placeholder:text-ink-3 transition-colors hover:border-hairline hover:bg-surface-well focus:border-tone-info-border focus:bg-surface-input focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                         />
                       </td>
 
@@ -1245,12 +1245,12 @@ export function TrackerTab({
                           <button
                             type="button"
                             onClick={() => setDrawerWorkspaceId(ws.id)}
-                            className={`inline-flex items-center gap-1 rounded-[10px] border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                            className={`inline-flex items-center gap-1 rounded-[10px] border px-2.5 py-1.5 text-sm font-semibold transition-colors ${
                               isSelectedInDrawer
                                 ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
                                 : "border-hairline bg-surface-well text-ink-1 hover:border-hairline-strong hover:bg-surface-hover"
                             }`}
-                            title="Open contacts, journal, notes, and timeline drawer"
+                            title="Review contacts, notes and history"
                           >
                             <PanelRightOpen className="h-3 w-3" />
                             Details
@@ -1260,26 +1260,18 @@ export function TrackerTab({
                               href={applyHref}
                               target="_blank"
                               rel="noreferrer"
-                              className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
-                              title={
-                                ws.job.directApplyUrl
-                                  ? "Open direct company apply page"
-                                  : "Open posting"
-                              }
+                              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
+                              title={"Open posting on " + new URL(applyHref).hostname}
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
                             </a>
                           )}
                           <button
                             type="button"
-                            onClick={() => {
-                              if (drawerWorkspaceId === ws.id) {
-                                setDrawerWorkspaceId(null);
-                              }
-                              onDeleteWorkspace(ws.id);
-                            }}
-                            className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
-                            title="Delete evaluation"
+                            onClick={() => deleteJob(ws)}
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
+                            aria-label={"Delete saved job " + ws.job.title + " at " + ws.job.company}
+                            title="Delete saved job"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1312,13 +1304,13 @@ export function TrackerTab({
             <div className="shrink-0 border-b border-hairline bg-surface-elevated px-5 py-4 sm:px-6 sm:py-5">
               <div className="flex min-w-0 items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-semibold tracking-wide text-tone-info-ink uppercase">
+                  <div className="truncate text-sm font-semibold tracking-wide text-tone-info-ink uppercase">
                     {drawerWorkspace.job.company}
                   </div>
                   <h2 className="mt-0.5 font-display text-lg font-bold leading-snug text-ink-1 sm:text-xl">
                     {drawerWorkspace.job.title}
                   </h2>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-2 tabular-nums">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink-2 tabular-nums">
                     {drawerWorkspace.job.salaryRange && (
                       <span>{drawerWorkspace.job.salaryRange}</span>
                     )}
@@ -1337,7 +1329,7 @@ export function TrackerTab({
                 <button
                   type="button"
                   onClick={() => setDrawerWorkspaceId(null)}
-                  aria-label="Close detail drawer"
+                  aria-label="Close job details"
                   className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-hairline bg-surface-well text-ink-3 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                 >
                   <X className="h-4 w-4" />
@@ -1347,7 +1339,7 @@ export function TrackerTab({
               {/* Fit, Warmth & Follow-Up Badges */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${getScoreToneClass(
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${getScoreToneClass(
                     drawerWorkspace
                   )}`}
                 >
@@ -1356,13 +1348,13 @@ export function TrackerTab({
                     : "Not scored"}
                 </span>
                 <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${WARMTH_BADGE_CLASSES[drawerWarmthKey]}`}
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm font-semibold ${WARMTH_BADGE_CLASSES[drawerWarmthKey]}`}
                 >
                   {drawerWarmthMeta.label}
                 </span>
                 {drawerNudge && (
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-semibold tabular-nums ${
                       drawerNudge.kind === "applied"
                         ? "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink"
                         : "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
@@ -1374,12 +1366,12 @@ export function TrackerTab({
                 )}
               </div>
 
-              {/* Quick Status, Direct Apply & Primary Open Workspace CTA */}
+              {/* Quick Status, Apply on employer’s site & Primary Open Workspace CTA */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-hairline pt-3.5">
                 <div className="flex items-center gap-2">
                   <label
                     htmlFor="drawer-status-select"
-                    className="text-[11px] font-semibold text-ink-3"
+                    className="text-sm font-semibold text-ink-3"
                   >
                     Status
                   </label>
@@ -1393,7 +1385,7 @@ export function TrackerTab({
                         updatedAt: new Date().toISOString(),
                       })
                     }
-                    className="rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                    className="rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                   >
                     {STATUS_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -1409,12 +1401,10 @@ export function TrackerTab({
                       href={drawerApplyHref}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 py-1.5 text-sm font-semibold wrap-anywhere text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                     >
                       <ExternalLink className="h-3.5 w-3.5 text-ink-2" />
-                      {drawerWorkspace.job.directApplyUrl
-                        ? "Direct Apply"
-                        : "Job Posting"}
+                      Open posting on {new URL(drawerApplyHref).hostname}
                     </a>
                   )}
                   <button
@@ -1424,9 +1414,9 @@ export function TrackerTab({
                       setDrawerWorkspaceId(null);
                       onSelectWorkspace(targetId);
                     }}
-                    className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold"
+                    className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-sm font-semibold"
                   >
-                    Open Job Workspace
+                    Open job
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -1444,10 +1434,10 @@ export function TrackerTab({
                       htmlFor="drawer-quick-notes"
                       className="font-display text-sm font-bold text-ink-1"
                     >
-                      Pipeline Notes
+                      Job notes
                     </label>
                   </div>
-                  <span className="text-[11px] text-ink-3">
+                  <span className="text-sm text-ink-3">
                     Saves automatically
                   </span>
                 </div>
@@ -1462,12 +1452,12 @@ export function TrackerTab({
                       updatedAt: new Date().toISOString(),
                     })
                   }
-                  placeholder="Jot down comp expectations, referral timing, interview prep reminders, or follow-up dates..."
-                  className="mt-2.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input p-3 text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                  placeholder="Add salary expectations, interview reminders or follow-up dates…"
+                  className="mt-2.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input p-3 text-sm leading-relaxed text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                 />
               </div>
 
-              {/* Full Relationship, Comms Journal & Timestamped Step Timeline */}
+              {/* Full Relationship, Comms Journal & Timestamped History */}
               <div className="min-w-0 [&>div]:lg:grid-cols-1 [&>div>*]:lg:col-span-1">
                 <JobRelationshipJournal
                   key={drawerWorkspace.id}

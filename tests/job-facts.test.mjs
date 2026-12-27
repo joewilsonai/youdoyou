@@ -121,3 +121,45 @@ test("a saved job shows the pay its description gives", () => {
   assert.equal(saved({ salaryRange: "$90K - $95K", rawText: "Pays $134,300.00 - $236,100.00" }), "$90K - $95K");
   assert.equal(saved({ rawText: "No numbers here" }), "Not listed");
 });
+
+test("LinkedIn location hints are blanks, but a real place with a note is kept", () => {
+  const location = "Not specified in posting (check LinkedIn)";
+  for (const value of [location, "Not specified", " Unspecified ", "N/A", "Not provided in posting"])
+    assert.ok(isMissingFact(value), value);
+  assert.ok(!isMissingFact("Denver, CO (check LinkedIn)"));
+  assert.equal(factsToFill({ ...mine, location }, [posting]).location, "Denver, CO");
+});
+
+test("identical descriptions do not transfer facts across a city, country or pay conflict", () => {
+  const australia = { ...posting, location: "Sydney, Australia", salaryRange: "AUD 100K - 120K" };
+  assert.deepEqual(factsToFill({ ...mine, location: "United States" }, [australia]), {});
+  assert.deepEqual(factsToFill({ ...mine, location: "Austin, TX" }, [posting]), {});
+  assert.deepEqual(factsToFill({ ...mine, salaryRange: "$150K - $180K" }, [posting]), {});
+  assert.deepEqual(factsToFill({ ...mine, salaryRange: "USD 100K - 120K" }, [australia]), {});
+  assert.deepEqual(factsToFill({ ...mine, salaryRange: "$100,000 - $120,000" }, [
+    { ...posting, location: "Seattle, WA", salaryRange: "$60,000 - $80,000" }, posting,
+  ]), { location: "Denver, CO" });
+});
+
+test("a job's published country is preserved and missing pay units are not invented", () => {
+  const location = (address) => locationFromJsonLd({ jobLocation: { address } });
+  assert.equal(location({ addressCountry: { name: "Australia" } }), "Australia");
+  assert.equal(location({ addressLocality: "London", addressCountry: "GB" }), "London, GB");
+  assert.equal(payFromJsonLd({ baseSalary: { value: { minValue: 15, maxValue: 25 } } }), "");
+  assert.equal(payFromJsonLd({ baseSalary: { currency: "USD", value: { minValue: 25, maxValue: 15 } } }), "");
+  assert.equal(extractSalary("Hourly $18.50 - $21.75"), "$18.50 - $21.75");
+  assert.equal(extractSalary("Compensation: AUD $140,000 - $160,000"), "AUD $140,000 - $160,000");
+});
+
+test("an unknown region cannot fill pay for a location-specific posting", () => {
+  assert.deepEqual(factsToFill({ ...mine, location: "Seattle, WA" }, [{ ...posting, location: "Unknown" }]), {});
+  assert.deepEqual(factsToFill({ ...mine, salaryRange: "$100k - $120k" }, [
+    { ...posting, salaryRange: "Not specified" },
+  ]), {});
+});
+
+test("JSON-LD salary numbers must be plain amounts", () => {
+  for (const minValue of [true, [3], { toString: "100" }, "1e3"]) {
+    assert.equal(payFromJsonLd({ baseSalary: { currency: "USD", value: { minValue, maxValue: 150000 } } }), "");
+  }
+});

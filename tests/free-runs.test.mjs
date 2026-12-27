@@ -1,102 +1,331 @@
-// The free AI runs: the daily limits hold, and a run is only counted when it worked.
+// Exercise the real routes, access checks and provider adapters. Only the DB and HTTP are fake.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import http from "node:http";
+import https from "node:https";
+import { Readable } from "node:stream";
 import { beforeEach, mock, test } from "node:test";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "../src/lib/demo-data.ts";
-import { resetDb } from "./fake-supabase.mjs";
+import { createSupabaseServerClient, db, resetDb } from "./fake-supabase.mjs";
+import { GET as getQuota } from "../src/app/api/quota/route.ts";
 
-process.env.FREE_RUNS_PER_IP_DAY = "2";
-process.env.FREE_RUNS_GLOBAL_DAY = "3";
-process.env.UNLIMITED_QUOTA_EMAILS = "Owner@example.com, ";
-process.env.OPENROUTER_API_KEY = "hosted-key";
-delete process.env.GEMINI_API_KEY;
-const { consumeFreeQuota, extractClientIp, getFreeQuotaStatus, isUnlimitedQuotaUser } = await import("../src/lib/rate-limit.ts");
-const { POST: evaluate } = await import("../src/app/api/evaluate/route.ts");
+const owner = "967fac57-86dc-410c-b240-89ed9b2626b5";
+const member = { id: "2a711c8c-6e4d-4e10-96c0-3e69b5e0fd92", email: "owner@example.test" };
+const hosted = "fixture-site-key";
+const personal = "fixture-personal-key";
+const router = "https://openrouter.ai/api/v1/chat/completions";
+const direct = "find-direct-link";
+const byok = { "x-byok-key": personal };
+const sample = DEMO_WORKSPACES[0];
+const evaluation = { masterResume: DEMO_MASTER_RESUME, job: sample.job };
+const ai = {
+  evaluate: evaluation,
+  "refresh-workspace": { ...evaluation, existingEvaluation: sample.evaluation, existingTailored: sample.tailored },
+  "master-resume": { rawResumeText: "Taylor Harper\nProfessional Summary\nData analyst building SQL reports for operations teams." },
+  "ingest-inbox": { rawText: "Interview invitation with Ali for an analyst role." },
+  "fetch-proof": { url: "https://portfolio.example.test/work" },
+  [direct]: { title: "Analyst", company: "Example" },
+};
+const inputs = {
+  ...ai, "live-session": {}, "search-jobs": {}, "parse-resume": {},
+  "fetch-jd": { url: "https://jobs.example.test/analyst" },
+  feedback: { kind: "error", code: "YDY-PAGE-RENDER" },
+  owner: { enabled: true },
+};
+const handlers = {};
+for (const name of Object.keys(inputs)) {
+  handlers[name] = (await import("../src/app/api/" + name + "/route.ts")).POST;
+}
 
-let day = 0;
-let calls = [];
+function run(name, headers = {}, extra = {}) {
+  return handlers[name](new Request("https://app.example.test/api/" + name, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-forwarded-for": "192.0.2.1", ...headers },
+    body: JSON.stringify({ ...inputs[name], ...extra }),
+  }));
+}
+
+const events = [];
+const calls = [];
+const requests = [];
 let reply;
-mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1) });
-mock.method(globalThis, "fetch", async (url, init) => {
-  calls.push({ url: String(url), auth: new Headers(init.headers).get("authorization"), body: JSON.parse(init.body) });
+mock.method(globalThis, "fetch", async (url, init = {}) => {
+  const headers = new Headers(init.headers);
+  const key = headers.get("authorization") || headers.get("x-goog-api-key") || headers.get("x-api-key");
+  if (!key && (!init.method || init.method === "GET")) {
+    events.push("board");
+    return Response.json([]); // No matching public listings. Continue to the provider.
+  }
+  events.push("provider");
+  calls.push({ url: String(url), key, body: JSON.parse(init.body), redirect: init.redirect });
   return reply();
 });
+for (const transport of [http, https]) {
+  mock.method(transport, "get", (_url, _options, receive) => {
+    events.push("page");
+    const stream = Readable.from([Buffer.from("Built a task manager for planning presentations.")]);
+    stream.statusCode = 200;
+    stream.headers = { "content-type": "text/plain" };
+    queueMicrotask(() => receive(stream));
+    return new EventEmitter();
+  });
+}
+
+// Emulate a single access RPC decision. Test the SQL itself separately.
+let spent, blocked, budgetMicros;
+const balances = new Map();
+function account(id = db.user.id) {
+  if (!balances.has(id)) balances.set(id, { hosted: 0, byok: 0 });
+  return balances.get(id);
+}
+function preview(_name, args) {
+  const { p_action: action, p_user: id, p_micros: cost } = args;
+  events.push(action);
+  requests.push(args);
+  const usage = account(id);
+  const limit = action === "byok" ? 30 : 3;
+  let status = blocked || "active";
+  if (!blocked && (action === "hosted" || action === "byok")) {
+    if (usage[action] >= limit) status = "limit";
+    else if (action === "hosted" && spent + cost > budgetMicros) status = "budget";
+    else {
+      usage[action]++;
+      spent += cost;
+    }
+  }
+  const used = action === "byok" ? usage.byok : usage.hosted;
+  return { data: { status, enabled: status !== "paused", used, limit, budgetMicros, spentMicros: spent }, error: null };
+}
+
 beforeEach(() => {
-  // A new day, so the counts start at zero
-  mock.timers.setTime(Date.UTC(2026, 0, 2 + day++));
-  resetDb();
-  calls = [];
-  reply = () => aiSays({ evaluation: { overallScore: 9 } });
+  Object.assign(process.env, {
+    YDY_OWNER_ID: owner, YDY_PREVIEW_OPEN: "true", OPENROUTER_API_KEY: hosted,
+    OPENROUTER_MODEL: "fixture/standard", OPENROUTER_FAST_MODEL: "fixture/fast",
+  });
+  resetDb({ user: member });
+  db.preview = preview;
+  events.length = calls.length = requests.length = spent = 0;
+  blocked = null;
+  budgetMicros = 10_000_000;
+  balances.clear();
+  reply = () => {
+    const content = JSON.stringify({ evaluation: { overallScore: 4 }, items: [], index: 0, candidates: [] });
+    return Response.json({ choices: [{ message: { content } }] });
+  };
 });
 
-const aiSays = (content) =>
-  Response.json({ choices: [{ message: { content: JSON.stringify(content) }, finish_reason: "stop" }] });
-const run = async (more = {}, headers = {}) => {
-  const res = await evaluate(
-    new Request("https://x.test", {
-      method: "POST",
-      headers: { "x-forwarded-for": "1.1.1.1", ...headers },
-      body: JSON.stringify({ masterResume: DEMO_MASTER_RESUME, job: DEMO_WORKSPACES[0].job, ...more }),
-    })
-  );
-  return { status: res.status, ...(await res.json()) };
-};
-const used = () => getFreeQuotaStatus("1.1.1.1").ipUsed;
+for (const kind of ["guest", "expired", "anonymous"]) {
+  test(kind + " sessions cannot start any gated operation, even with personal credentials", async (t) => {
+    if (kind === "guest") db.user = null;
+    if (kind === "anonymous") db.user = { ...member, is_anonymous: true };
+    if (kind === "expired") {
+      const client = await createSupabaseServerClient();
+      t.mock.method(client.auth, "getUser", async () => ({ data: { user: member }, error: { message: "expired" } }));
+    }
+    for (const name of Object.keys(inputs)) {
+      assert.equal((await run(name)).status, 401, name);
+      if (name in ai || name === "live-session") {
+        assert.equal((await run(name, byok, { mode: "byok" })).status, 401, name + " personal");
+      }
+    }
+    for (const header of ["x-openrouter-key", "x-gemini-key"]) {
+      assert.equal((await run(direct, { [header]: personal })).status, 401);
+    }
+    assert.equal((await (await getQuota()).json()).allowed, false);
+    assert.deepEqual(events, []);
+  });
+}
 
-test("each visitor has a limit, everyone together has a limit, and both reset the next day", () => {
-  assert.deepEqual(["a", "a", "a", "b", "c"].map((ip) => consumeFreeQuota(ip).ok), [true, true, false, true, false]);
-  mock.timers.tick(24 * 60 * 60 * 1000);
-  assert.ok(consumeFreeQuota("a").ok);
+for (const name of Object.keys(ai)) {
+  test(name + " reserves once before network activity and makes one bounded hosted request", async () => {
+    const response = await run(name, {}, { model: "other/expensive", provider: "gemini", reasoningEffort: "high" });
+    const data = await response.json();
+    assert.equal(response.status, 200, data.error);
+    assert.equal(data.quota.remaining, 2);
+    assert.equal(events[0], "hosted");
+    assert.deepEqual(requests, [{ p_user: member.id, p_owner: false, p_action: "hosted", p_micros: 180_000 }]);
+    assert.equal(calls.length, 1);
+    const [{ url, key, body, redirect }] = calls;
+    assert.equal(url, router);
+    assert.equal(key, "Bearer " + hosted);
+    assert.equal(redirect, "error");
+    assert.equal(body.model, [direct, "ingest-inbox", "fetch-proof"].includes(name) ? "fixture/fast" : "fixture/standard");
+    assert.equal(body.provider.allow_fallbacks, false);
+    assert.equal(body.max_tool_calls, name === direct ? 1 : undefined);
+    assert.equal(body.reasoning, undefined);
+    if (name === "evaluate") {
+      assert.equal(data.evaluation.overallScore, 4);
+      assert.ok(data.tailored.experience.length);
+    }
+    if (name === "fetch-proof") assert.equal(data.optimizedWithAi, true);
+    if (name === "ingest-inbox") assert.equal(data.providerUsed, "openrouter");
+  });
+}
+
+test("a last slot is shared across routes and addresses, never across accounts", async () => {
+  account().hosted = 2;
+  const results = await Promise.all([
+    run("evaluate", { "x-forwarded-for": "192.0.2.2" }, { owner: true, userId: owner }),
+    run("refresh-workspace", { "x-real-ip": "192.0.2.3" }),
+  ]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 429]);
+  assert.equal(calls.length, 1);
+  assert.equal((await (await getQuota()).json()).allowed, false);
+  assert.equal((await run(direct)).status, 429);
+  assert.equal(calls.length, 1);
+  db.user = { ...member, id: "a5d820a8-7db7-4168-b03f-d36511363369" };
+  assert.equal((await run("evaluate")).status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(spent, 360_000);
 });
 
-test("only the owner's email has no limit", async () => {
-  assert.equal(await isUnlimitedQuotaUser(), false);
-  resetDb({ user: { id: "1", email: "owner@example.com" } });
-  assert.equal(await isUnlimitedQuotaUser(), true);
-  resetDb({ user: { id: "2", email: "other@example.com" } });
-  assert.equal(await isUnlimitedQuotaUser(), false);
+test("the last shared reservation is final, including on owner requests", async () => {
+  spent = 10_000_000 - 180_000;
+  const data = await (await run("evaluate")).json();
+  assert.equal(data.quota.globalRemaining, 0);
+  assert.equal(data.quota.allowed, false);
+  assert.equal(spent, 10_000_000);
+  db.user = { id: owner };
+  for (const name of Object.keys(ai)) assert.equal((await run(name)).status, 429, name);
+  assert.equal((await run("live-session")).status, 503);
+  assert.ok(requests.slice(1).every(request => request.p_owner));
+  assert.equal(calls.length, 1);
+  assert.ok(!events.includes("page") && !events.includes("board"));
 });
 
-test("the visitor's address is the first one forwarded", () => {
-  assert.equal(extractClientIp(new Headers({ "x-forwarded-for": "1.1.1.1, 2.2.2.2" })), "1.1.1.1");
-  assert.equal(extractClientIp(new Headers({ "x-real-ip": "3.3.3.3" })), "3.3.3.3");
+test("personal credentials use a separate allowance after the hosted cap, then also stop", async () => {
+  account().hosted = 3;
+  account().byok = 29;
+  spent = 10_000_000;
+  const response = await run("evaluate", byok, { mode: "byok", provider: "openai" });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).quota.remaining, 0);
+  assert.deepEqual(calls.map(({ key, url }) => [key, url]), [
+    ["Bearer " + personal, "https://api.openai.com/v1/chat/completions"],
+  ]);
+  assert.deepEqual(requests[0], { p_user: member.id, p_owner: false, p_action: "byok", p_micros: 0 });
+  events.length = 0;
+  for (const name of Object.keys(ai)) assert.equal((await run(name, byok)).status, 429, name);
+  for (const header of ["x-openrouter-key", "x-gemini-key"]) {
+    assert.equal((await run(direct, { [header]: personal })).status, 429);
+  }
+  assert.ok(events.every(event => event === "byok"));
+  assert.equal(spent, 10_000_000);
+  assert.equal(calls.length, 1);
 });
 
-test("a scored job comes back complete, even when the AI leaves things out", async () => {
-  const result = await run();
-  assert.equal(result.status, 200);
-  assert.equal(result.evaluation.overallScore, 5);
-  assert.equal(result.evaluation.verdict, "strong_apply");
-  assert.deepEqual(result.evaluation.blockC_gaps, []);
-  assert.deepEqual(result.tailored.experience, DEMO_MASTER_RESUME.experience);
-  assert.equal(used(), 1);
+test("failures are reserved once, never retried or refunded", async () => {
+  for (const failure of [
+    () => { throw new Error("connection closed"); },
+    () => new Response("busy", { status: 429 }),
+    () => new Response("invalid JSON"),
+  ]) {
+    reply = failure;
+    assert.equal((await run("evaluate")).status, 503);
+  }
+  assert.deepEqual(events, ["hosted", "provider", "hosted", "provider", "hosted", "provider"]);
+  assert.equal(spent, 540_000);
+  assert.equal((await run("evaluate")).status, 429);
+  assert.equal(calls.length, 3);
 });
 
-test("a run that failed is not counted", async () => {
-  reply = () => new Response("not json", { status: 200 });
-  assert.equal((await run()).status, 500);
-  assert.equal(used(), 0);
+test("failed personal calls, including both direct search adapters, never try the hosted key", async () => {
+  reply = () => new Response("bad credential", { status: 401 });
+  for (const name of Object.keys(ai)) await run(name, byok, { mode: "byok", provider: "openrouter" });
+  await run(direct, { "x-openrouter-key": personal });
+  await run(direct, { "x-gemini-key": personal });
+  const count = Object.keys(ai).length + 2;
+  assert.equal(calls.length, count);
+  assert.ok(calls.slice(0, -1).every(call => call.key === "Bearer " + personal && call.url === router));
+  assert.equal(calls.at(-1).key, personal);
+  assert.equal(new URL(calls.at(-1).url).hostname, "generativelanguage.googleapis.com");
+  assert.equal(account().byok, count);
+  assert.equal(spent, 0);
 });
 
-test("past the limit the AI is not called", async () => {
-  await run();
-  await run();
-  calls = [];
-  assert.equal((await run()).status, 429);
-  assert.deepEqual(calls, []);
+test("bad input and missing, conflicting or site credentials in personal mode reserve nothing", async () => {
+  for (const name of Object.keys(ai)) {
+    assert.equal((await run(name, {}, { mode: "byok" })).status, 400);
+    assert.equal((await run(name, { "x-byok-key": hosted })).status, 400);
+    assert.equal((await run(name, { ...byok, "x-gemini-key": personal })).status, 400);
+  }
+  assert.equal((await run("evaluate", {}, { job: { ...sample.job, rawText: " " } })).status, 400);
+  assert.deepEqual(events, []);
 });
 
-test("your own key is the one used, and it costs no free run", async () => {
-  assert.equal((await run({ provider: "openrouter" }, { "x-byok-key": "my-key" })).status, 200);
-  assert.ok(calls.length > 0 && calls.every((c) => c.auth === "Bearer my-key"));
-  assert.equal(used(), 0);
+test("closed access, waiting list, unavailable reservations and pause all stop hosted and personal runs", async () => {
+  for (const headers of [{}, byok]) {
+    process.env.YDY_PREVIEW_OPEN = "false";
+    assert.equal((await run(direct, headers)).status, 403);
+    process.env.YDY_PREVIEW_OPEN = "true";
+    for (const [state, expected] of [["waiting", 403], ["paused", 503]]) {
+      blocked = state;
+      for (const name of Object.keys(ai)) assert.equal((await run(name, headers)).status, expected, name);
+    }
+  }
+  db.preview = () => ({ data: null, error: { message: "unavailable" } });
+  for (const headers of [{}, byok]) assert.equal((await run("evaluate", headers)).status, 503);
+  assert.ok(events.every(event => ["hosted", "byok"].includes(event)));
+  assert.equal(spent, 0);
 });
 
-test("own-key mode without a key never falls back to the site's key", async () => {
-  assert.equal((await run({ mode: "byok" })).status, 400);
-  assert.deepEqual(calls, []);
+for (const [name, extra] of [
+  ["refresh-workspace", { scope: "resume_only" }],
+  ["master-resume", {
+    rawResumeText: "", brainDumpNotes: ["[WIN] Built a dashboard for monthly sales."], existingMaster: DEMO_MASTER_RESUME,
+  }],
+]) {
+  test(name + " local editing requires admission but no key, reservation or provider", async () => {
+    delete process.env.OPENROUTER_API_KEY;
+    account().hosted = 3;
+    db.user = null;
+    assert.equal((await run(name, {}, extra)).status, 401);
+    db.user = member;
+    blocked = "waiting";
+    assert.equal((await run(name, {}, extra)).status, 403);
+    blocked = null;
+    const response = await run(name, {}, extra);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).modelUsed, "local-evidence");
+    assert.ok(events.length > 0 && events.every(event => event === "status"));
+    assert.equal(spent, 0);
+  });
+}
+
+test("an empty personal key header cannot be interpreted as a request to use hosted AI", async () => {
+  for (const header of ["x-byok-key", "x-openrouter-key", "x-gemini-key"]) {
+    assert.equal((await run(direct, { [header]: "  " })).status, 400, header);
+  }
+  assert.equal((await run("evaluate", { "x-byok-key": "" })).status, 400);
+  assert.deepEqual(events, []);
 });
 
-test("a job without a description is refused", async () => {
-  assert.equal((await run({ job: { ...DEMO_WORKSPACES[0].job, rawText: " " } })).status, 400);
-  assert.deepEqual(calls, []);
+test("a fit decision can stop before writing, then prepare from evidence without another paid call",async()=>{
+  const decision=await (await run("evaluate",{}, {scoreOnly:true})).json();
+  assert.equal(decision.resumePending,true);
+  assert.equal(decision.tailored.experience.length,0);
+  assert.equal(decision.evaluation.blockH_application.coverNote,"");
+  const n=calls.length;
+  const prepared=await (await run("refresh-workspace",{}, {scope:"resume_only",existingEvaluation:decision.evaluation,existingTailored:decision.tailored})).json();
+  assert.equal(prepared.modelUsed,"local-evidence");
+  assert.ok(prepared.tailored.experience[0].bullets.length);
+  assert.ok(prepared.evaluation.blockH_application.coverLetter?.includes("Dear"));
+  assert.equal(calls.length,n);
+});
+
+test("configured budgets govern the quota endpoint and real hosted route, including after a cut", async () => {
+  budgetMicros = 540_001;
+  assert.equal((await (await getQuota()).json()).globalRemaining, 3);
+  assert.equal((await run("evaluate")).status, 200);
+  assert.equal((await (await getQuota()).json()).globalRemaining, 2);
+  budgetMicros = 0;
+  const quota = await (await getQuota()).json();
+  assert.equal(quota.hostedKeyAvailable, false);
+  assert.equal(quota.allowed, false);
+  assert.equal(quota.globalRemaining, 0);
+  assert.equal((await run("evaluate")).status, 503);
+  assert.equal(calls.length, 1);
+  assert.equal((await run("evaluate", byok)).status, 200);
+  assert.equal(calls.at(-1).key, "Bearer " + personal);
+  assert.equal(spent, 180_000);
 });

@@ -1,8 +1,13 @@
+let ownerId = null;
+
+function sendToWorker(message) {
+  return chrome.runtime.sendMessage({ ...message, ownerId });
+}
+
 let savedJobs = [];
 let syncedJobs = [];
 let syncStatus = null;
 let inboxItems = [];
-let applyPacket = null;
 let activeJob = null;
 let activeSavedList = [];
 let activeTabId = null;
@@ -11,7 +16,6 @@ let currentAppUrl = "https://youdoyou.joewilson.ai";
 
 const elBanner = document.getElementById("status-banner");
 const elApplySection = document.getElementById("apply-packet-section");
-const elApplyCard = document.getElementById("apply-packet-card");
 const elActiveCard = document.getElementById("active-job-card");
 const elQueueList = document.getElementById("queue-list");
 const elQueueCount = document.getElementById("queue-count");
@@ -36,35 +40,6 @@ function showBanner(text, isError = false) {
   setTimeout(() => {
     if (elBanner.textContent === text) elBanner.classList.add("hidden");
   }, 3800);
-}
-
-async function copyToClipboard(text) {
-  const val = String(text || "");
-  if (!val) return false;
-  try {
-    await navigator.clipboard.writeText(val);
-    return true;
-  } catch {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = val;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
-    } catch {
-      return false;
-    }
-  }
-}
-
-function formatResumeFilename(raw) {
-  const cleaned = String(raw || "").trim();
-  if (!cleaned) return "";
-  return `${cleaned.replace(/\.pdf$/i, "")}.pdf`;
 }
 
 function buildContactsBadgeHtml(job, mini = false) {
@@ -187,160 +162,19 @@ function renderInboxPill() {
   }
 }
 
-function renderApplyPacket() {
-  if (!applyPacket || typeof applyPacket !== "object") {
-    elApplySection.classList.add("hidden");
-    elApplyCard.innerHTML = "";
-    return;
-  }
-
-  const company = String(applyPacket.company || "").trim();
-  const title = String(applyPacket.title || "").trim();
-  const headerLine =
-    [company, title].filter(Boolean).join(" · ") || "Active Apply Packet";
-
-  const filename = formatResumeFilename(applyPacket.resumeFilename || "");
-  const coverNote = String(
-    applyPacket.coverNote ||
-      applyPacket.coverLetter ||
-      applyPacket.whyCompany ||
-      ""
-  ).trim();
-  const linkedinUrl = String(
-    applyPacket.linkedin ||
-      applyPacket.linkedinUrl ||
-      applyPacket.profile?.linkedin ||
-      ""
-  ).trim();
-  const email = String(
-    applyPacket.email || applyPacket.profile?.email || ""
-  ).trim();
-
-  elApplySection.classList.remove("hidden");
-  elApplyCard.innerHTML = `
-    <div class="apply-title" title="${escapeHtml(headerLine)}">${escapeHtml(
-      headerLine
-    )}</div>
-    ${
-      filename
-        ? `<div class="apply-filename-row">
-             <span class="filename-chip" title="${escapeHtml(filename)}">\uD83D\uDCC4 ${escapeHtml(
-               filename
-             )}</span>
-           </div>`
-        : ""
-    }
-    <button id="btn-autofill-page" class="btn-autofill">
-      \u2728 Autofill This Page
-    </button>
-    <div class="copy-chips">
-      <button type="button" class="copy-chip" data-copy="coverNote" ${
-        coverNote ? "" : "disabled"
-      } title="${coverNote ? "Copy tailored cover note" : "No cover note in packet"}">
-        Copy Cover Note
-      </button>
-      <button type="button" class="copy-chip" data-copy="linkedin" ${
-        linkedinUrl ? "" : "disabled"
-      } title="${linkedinUrl ? linkedinUrl : "No LinkedIn URL in packet"}">
-        Copy LinkedIn
-      </button>
-      <button type="button" class="copy-chip" data-copy="email" ${
-        email ? "" : "disabled"
-      } title="${email ? email : "No email in packet"}">
-        Copy Email
-      </button>
-      <button type="button" class="copy-chip" data-copy="filename" ${
-        filename ? "" : "disabled"
-      } title="${filename ? filename : "No filename in packet"}">
-        Copy Filename
-      </button>
-    </div>
-  `;
-
-  const copyMap = {
-    coverNote: { label: "Cover Note", value: coverNote },
-    linkedin: { label: "LinkedIn URL", value: linkedinUrl },
-    email: { label: "Email", value: email },
-    filename: { label: "Filename", value: filename },
-  };
-
-  const autofillBtn = document.getElementById("btn-autofill-page");
-  autofillBtn?.addEventListener("click", async () => {
-    autofillBtn.disabled = true;
-    autofillBtn.textContent = "Filling application fields...";
-    try {
-      const res = await chrome.runtime.sendMessage({
-        type: "TRIGGER_ATS_AUTOFILL",
-        tabId: activeTabId,
-      });
-      if (res?.ok) {
-        const count =
-          typeof res.filledCount === "number"
-            ? res.filledCount
-            : Array.isArray(res.filledFields)
-            ? res.filledFields.length
-            : null;
-        if (count !== null) {
-          showBanner(
-            count > 0
-              ? `Autofilled ${count} field${count === 1 ? "" : "s"}! Review carefully — You Press Submit.`
-              : "No matching empty fields found on this tab."
-          );
-        } else {
-          showBanner(
-            res.message || "Autofill complete! Review carefully — You Press Submit."
-          );
-        }
-      } else {
-        showBanner(
-          res?.error ||
-            "Could not autofill this page. Open a job application form first.",
-          true
-        );
-      }
-    } catch {
-      showBanner("Could not reach ATS Apply Sidekick on this tab.", true);
-    } finally {
-      autofillBtn.disabled = false;
-      autofillBtn.textContent = "\u2728 Autofill This Page";
-    }
+// Opening the panel grants no consent to read or change a form.
+document.getElementById("review-application")?.addEventListener("click", (event) => {
+  if (!event.isTrusted || !event.currentTarget.isConnected || !ownerId || !activeTabId) return;
+  chrome.sidePanel.open({ tabId: activeTabId }).then(() => window.close()).catch(() => {
+    showBanner("Open the YouDoYou side panel on this application tab.", true);
   });
-
-  elApplyCard.querySelectorAll(".copy-chip").forEach((chip) => {
-    chip.addEventListener("click", async () => {
-      const key = chip.getAttribute("data-copy");
-      const entry = key ? copyMap[key] : null;
-      if (!entry || !entry.value) return;
-      const ok = await copyToClipboard(entry.value);
-      if (ok) {
-        const originalText = chip.textContent;
-        chip.classList.add("copied");
-        chip.textContent = "✓ Copied";
-        showBanner(`Copied ${entry.label} to clipboard.`);
-        setTimeout(() => {
-          chip.classList.remove("copied");
-          chip.textContent = originalText;
-        }, 1600);
-      } else {
-        showBanner(`Could not copy ${entry.label}.`, true);
-      }
-    });
-  });
-}
+});
 
 function renderActiveCard(info) {
   activeTabInfo = info;
 
   if (!info.isLinkedIn) {
-    elActiveCard.innerHTML = `
-      <div class="muted">
-        ${
-          applyPacket
-            ? `On an external page — click <strong>\u2728 Autofill This Page</strong> above on any application form, or open <strong>linkedin.com</strong> to clip jobs &amp; DMs.`
-            : `Open any job on <strong>linkedin.com/jobs</strong>, your <strong>Saved Jobs</strong>, or <strong>LinkedIn Messaging / Notifications</strong> to capture straight into YouDoYou.`
-        }
-      </div>
-    `;
+    elActiveCard.textContent = "Open a job, saved jobs or messages on LinkedIn to clip them.";
     return;
   }
 
@@ -410,7 +244,7 @@ function renderActiveCard(info) {
     document
       .getElementById("btn-capture-dm-popup")
       ?.addEventListener("click", async () => {
-        const res = await chrome.runtime.sendMessage({
+        const res = await sendToWorker({
           type: "SAVE_INBOX_CAPTURE",
           item: capture,
         });
@@ -426,7 +260,7 @@ function renderActiveCard(info) {
     document
       .getElementById("btn-send-dm-popup")
       ?.addEventListener("click", async () => {
-        const res = await chrome.runtime.sendMessage({
+        const res = await sendToWorker({
           type: "SAVE_INBOX_AND_OPEN",
           item: capture,
         });
@@ -471,7 +305,7 @@ function renderActiveCard(info) {
       .getElementById("btn-capture-notifs-popup")
       ?.addEventListener("click", async () => {
         if (!capture) return;
-        const res = await chrome.runtime.sendMessage({
+        const res = await sendToWorker({
           type: "SAVE_INBOX_AND_OPEN",
           item: capture,
         });
@@ -501,7 +335,7 @@ function renderActiveCard(info) {
     document
       .getElementById("btn-import-saved-list")
       ?.addEventListener("click", async () => {
-        const res = await chrome.runtime.sendMessage({
+        const res = await sendToWorker({
           type: "SAVE_JOBS_BATCH",
           jobs: info.savedList,
         });
@@ -509,7 +343,7 @@ function renderActiveCard(info) {
           savedJobs = res.jobs || [];
           renderQueue();
           showBanner(`Added ${info.savedList.length} LinkedIn jobs to YouDoYou!`);
-          await chrome.runtime.sendMessage({ type: "OPEN_YOUDOYOU" });
+          await sendToWorker({ type: "OPEN_YOUDOYOU" });
           window.close();
         } else {
           showBanner(res?.error || "Could not import saved jobs.", true);
@@ -581,7 +415,7 @@ function renderActiveCard(info) {
   `;
 
   document.getElementById("btn-save-active")?.addEventListener("click", async () => {
-    const res = await chrome.runtime.sendMessage({ type: "SAVE_JOB", job });
+    const res = await sendToWorker({ type: "SAVE_JOB", job });
     if (res?.ok) {
       savedJobs = res.jobs || [];
       renderActiveCard(info);
@@ -595,7 +429,7 @@ function renderActiveCard(info) {
   });
 
   document.getElementById("btn-eval-active")?.addEventListener("click", async () => {
-    const res = await chrome.runtime.sendMessage({ type: "SAVE_AND_OPEN", job });
+    const res = await sendToWorker({ type: "SAVE_AND_OPEN", job });
     if (res?.ok) {
       window.close();
     } else {
@@ -663,7 +497,7 @@ function renderQueue() {
       if (!id) return;
 
       if (action === "del") {
-        const res = await chrome.runtime.sendMessage({ type: "REMOVE_JOB", id });
+        const res = await sendToWorker({ type: "REMOVE_JOB", id });
         if (res?.ok) {
           savedJobs = res.jobs || [];
           renderQueue();
@@ -672,7 +506,7 @@ function renderQueue() {
           }
         }
       } else if (action === "eval") {
-        await chrome.runtime.sendMessage({
+        await sendToWorker({
           type: "OPEN_YOUDOYOU",
           evaluateJobId: id,
         });
@@ -743,25 +577,34 @@ async function detectActiveTabJob() {
 }
 
 async function init() {
-  const state = await chrome.runtime.sendMessage({ type: "GET_SAVED_JOBS" });
+  const state = await sendToWorker({ type: "GET_SAVED_JOBS" });
   if (state?.ok) {
+    ownerId = state.ownerId || null;
     savedJobs = state.jobs || [];
     syncedJobs = state.syncedJobs || [];
     syncStatus = state.syncStatus || null;
     inboxItems = state.inboxItems || [];
-    applyPacket = state.applyPacket || null;
     currentAppUrl = state.appUrl || currentAppUrl;
     elInputAppUrl.value = currentAppUrl;
   }
 
-  renderApplyPacket();
   renderInboxPill();
   renderQueue();
+  if (!ownerId) {
+    elActiveCard.textContent = "Open Studio and sign in to connect. Sidekick is off during the public preview.";
+    return;
+  }
   await detectActiveTabJob();
+  if (activeTabId && !activeTabInfo.isLinkedIn) elApplySection.classList.remove("hidden");
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (changes.ydy_owner_id) {
+    window.close();
+    return;
+  }
+  if (!ownerId) return;
   if (changes.ydy_synced_jobs || changes.ydy_sync_status) {
     if (changes.ydy_synced_jobs) {
       syncedJobs = changes.ydy_synced_jobs.newValue || [];
@@ -786,17 +629,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
       : [];
     renderInboxPill();
   }
-  if (changes.ydy_apply_packet) {
-    applyPacket =
-      changes.ydy_apply_packet.newValue &&
-      typeof changes.ydy_apply_packet.newValue === "object"
-        ? changes.ydy_apply_packet.newValue
-        : null;
-    renderApplyPacket();
-    if (!activeTabInfo.isLinkedIn) {
-      renderActiveCard(activeTabInfo);
-    }
-  }
 });
 
 document.getElementById("btn-settings")?.addEventListener("click", () => {
@@ -804,7 +636,7 @@ document.getElementById("btn-settings")?.addEventListener("click", () => {
 });
 
 document.getElementById("btn-save-url")?.addEventListener("click", async () => {
-  const res = await chrome.runtime.sendMessage({
+  const res = await sendToWorker({
     type: "SET_APP_URL",
     appUrl: elInputAppUrl.value,
   });
@@ -813,6 +645,8 @@ document.getElementById("btn-save-url")?.addEventListener("click", async () => {
     elInputAppUrl.value = currentAppUrl;
     elSettingsPanel.classList.add("hidden");
     showBanner(`Target set to ${currentAppUrl}`);
+  } else {
+    showBanner(res?.error || "Select a supported Studio URL.", true);
   }
 });
 
@@ -820,7 +654,7 @@ document.querySelectorAll(".preset-link").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const url = btn.getAttribute("data-url");
     if (!url) return;
-    const res = await chrome.runtime.sendMessage({
+    const res = await sendToWorker({
       type: "SET_APP_URL",
       appUrl: url,
     });
@@ -833,30 +667,18 @@ document.querySelectorAll(".preset-link").forEach((btn) => {
   });
 });
 
-document.getElementById("btn-clear-packet")?.addEventListener("click", async () => {
-  const res = await chrome.runtime.sendMessage({
-    type: "SET_APPLY_PACKET",
-    packet: null,
-  });
-  if (res?.ok) {
-    applyPacket = null;
-    renderApplyPacket();
-    showBanner("Dismissed active Apply Packet.");
-  }
-});
-
 document.getElementById("btn-open-app")?.addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "OPEN_YOUDOYOU" });
+  await sendToWorker({ type: "OPEN_YOUDOYOU" });
   window.close();
 });
 
 elInboxBtn?.addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "OPEN_INBOX_AGENT" });
+  await sendToWorker({ type: "OPEN_INBOX_AGENT" });
   window.close();
 });
 
 elImportAll?.addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "OPEN_YOUDOYOU" });
+  await sendToWorker({ type: "OPEN_YOUDOYOU" });
   window.close();
 });
 
@@ -867,7 +689,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   }
   const bundle = {
     app: "YouDoYou LinkedIn Clipper & ATS Apply Sidekick",
-    version: "2.1.2",
+    version: "2.3.0",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };
@@ -885,7 +707,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
 
 document.getElementById("btn-clear-all")?.addEventListener("click", async () => {
   if (savedJobs.length === 0) return;
-  const res = await chrome.runtime.sendMessage({ type: "CLEAR_ALL_JOBS" });
+  const res = await sendToWorker({ type: "CLEAR_ALL_JOBS" });
   if (res?.ok) {
     savedJobs = [];
     renderQueue();

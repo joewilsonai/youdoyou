@@ -1,5 +1,8 @@
+import { resetDb } from "./fake-supabase.mjs";
+resetDb({user:{id:"test-user"}});
+import { mockPublicWeb } from "./fake-public-web.mjs";
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { beforeEach, test } from "node:test";
 import {
   ASHBY_BOARDS,
   GREENHOUSE_BOARDS,
@@ -12,14 +15,15 @@ import {
 import { needsDirectApplyLookup } from "../src/lib/direct-apply-utils.ts";
 import { POST } from "../src/app/api/search-jobs/route.ts";
 
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
+let reply;
+mockPublicWeb((...args) => reply(...args));
+beforeEach(() => {
+  reply = () => new Response("", { status: 404 });
 });
 
 const source = (name) => jobSources("customer success", "customer").find((s) => s.name === name);
 const answer = (byHost) => {
-  globalThis.fetch = async (url) => {
+  reply = async (url) => {
     const hit = Object.entries(byHost).find(([part]) => String(url).includes(part));
     return hit ? Response.json(hit[1]) : new Response("", { status: 404 });
   };
@@ -90,7 +94,7 @@ test("sources that fail or answer nonsense are skipped and not counted", async (
 });
 
 test("a search stops at its deadline", async () => {
-  globalThis.fetch = (_url, { signal }) =>
+  reply = (_url, { signal }) =>
     new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
   const started = Date.now();
   // An unref'd timeout alone would let the test process exit early.

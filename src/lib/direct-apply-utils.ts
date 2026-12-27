@@ -77,25 +77,41 @@ const AGGREGATOR_HOST_PATTERNS = [
   /(^|\.)wikipedia\.org$/i,
 ];
 
-export function isAggregatorOrSocialUrl(rawUrl?: string): boolean {
-  if (!rawUrl?.trim()) return true;
+/**
+ * For navigation only. Network requests need their own allowlist or a guard at
+ * connection time. URL canonicalizes non-decimal IP spellings before this check.
+ */
+export function navigationUrl(raw: unknown): URL | null {
+  if (typeof raw !== "string" || raw.length > 2048) return null;
+  const value = raw.trim();
+  if (!/^https:\/\/[^/]/i.test(value) || /^https:\/\/[^/?#]*@/i.test(value) ||
+      /[\s\\<>"\p{Cc}\p{Cf}]|%0[ad]|%5c/iu.test(value)) return null;
   try {
-    const parsed = new URL(rawUrl.trim());
-    return AGGREGATOR_HOST_PATTERNS.some((rx) => rx.test(parsed.hostname));
+    const url = new URL(value);
+    const host = url.hostname;
+    if (url.username || url.password || url.port || host.length > 253) return null;
+    if (!/\.[a-z]{2,63}$/.test(host) || /\.(?:localhost|local|internal|home|lan|invalid|onion|arpa)$/.test(host)) return null;
+    if (host.split(".").some(part => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))) return null;
+    if (/\/(?:redirect|outbound|external-link)(?:\/|$)/i.test(url.pathname)) return null;
+    for (const [key, target] of url.searchParams) {
+      if (/^(?:url|to|next|continue|return(?:_?to|_?url)?|dest(?:ination)?|redirect(?:_?uri|_?url)?)$/i.test(key) &&
+          /^(?:[a-z][\w+.-]*:|[\\/]{2})/i.test(target.trim())) return null;
+    }
+    return url;
   } catch {
-    return true;
+    return null;
   }
+}
+
+export function isAggregatorOrSocialUrl(rawUrl?: string): boolean {
+  const url = navigationUrl(rawUrl);
+  return !url || AGGREGATOR_HOST_PATTERNS.some((rx) => rx.test(url.hostname));
 }
 
 export function needsDirectApplyLookup(rawUrl?: string): boolean {
-  return !rawUrl?.trim() || isAggregatorOrSocialUrl(rawUrl);
+  return isAggregatorOrSocialUrl(rawUrl);
 }
 
 export function getDisplayDomain(rawUrl?: string): string {
-  if (!rawUrl?.trim()) return "";
-  try {
-    return new URL(rawUrl.trim()).hostname.replace(/^www\./i, "").toLowerCase();
-  } catch {
-    return "";
-  }
+  return navigationUrl(rawUrl)?.hostname.replace(/^www\./i, "") || "";
 }

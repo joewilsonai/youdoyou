@@ -1,16 +1,18 @@
 # YouDoYou — LinkedIn Clipper & ATS Apply Sidekick
 
-Clip LinkedIn jobs with visible inside-contact capture, autofill ATS job application forms without ever auto-submitting, and send opt-in LinkedIn DMs or job alerts straight into **[YouDoYou](https://youdoyou.joewilson.ai)** for honest 1–5 fit scoring and zero-fabrication resume tailoring.
+A private Chrome extension for saving LinkedIn jobs and reviewing application forms one page at a time.
 
-## Install / Update in Chrome (30 seconds)
+## Private installation
 
-1. Download and unzip `youdoyou-linkedin-clipper.zip` from `https://youdoyou.joewilson.ai/youdoyou-linkedin-clipper.zip`.
-2. Open `chrome://extensions` in Chrome, Brave, Arc, or Edge.
+Public preview builds leave the extension disconnected. For a private build, set `NEXT_PUBLIC_ENABLE_EXTENSION=true` when building Studio.
+
+1. Run `npm run pack:extension -- --private` and unzip `.next/private/youdoyou-linkedin-clipper.zip`.
+2. Open `chrome://extensions` in Chrome 116 or newer.
 3. Toggle **Developer mode** ON (top right).
 4. Click **Load unpacked** and select the unzipped `youdoyou-linkedin-clipper` folder (if updating from v1.x, replace the folder and click the **↻ Reload** icon).
-5. Already-open LinkedIn, YouDoYou, and ATS tabs are automatically wired up on install!
+5. Sign in to the selected Studio site to connect. Switching sites or accounts clears the previous pairing and local data.
 
-## What's New in v2.0.0
+## Using the extension
 
 ### 1. LinkedIn Job Clipper + Inside-Connections & Hiring Team Capture
 - **Floating YouDoYou Clipper pill** on LinkedIn Jobs: Click **+ Save Job** to queue or **Evaluate →** to jump straight into YouDoYou.
@@ -18,10 +20,15 @@ Clip LinkedIn jobs with visible inside-contact capture, autofill ATS job applica
 - **Batch import Saved Jobs:** Visit `https://www.linkedin.com/my-items/saved-jobs/` (LinkedIn opens its job tracker) and click **Import Saved Jobs → YouDoYou**. LinkedIn shows ten jobs a page, so repeat it on each page.
 - **DOM-Only Inside Contacts & Hiring Team:** Automatically reads visible **Meet the hiring team / Job poster** cards and visible inside-connection/alumni counts already rendered on the job page (zero background requests) so YouDoYou knows who you can reach out to for a warm intro.
 
-### 2. ATS Apply Sidekick (13 Major ATS Boards + Any Application Page)
-- Send an active **Apply Packet** from YouDoYou Studio to the extension.
-- Works natively across **Greenhouse, Lever, Ashby, Workday, iCIMS, SmartRecruiters, Workable, BambooHR, Jobvite, Rippling, Breezy, Recruitee, and Dover** — plus **any** company careers form via **✨ Autofill This Page** in the toolbar popup.
-- Includes one-click quick-copy chips for **Cover Note**, **LinkedIn**, **Email**, and your tailored **Resume Filename**.
+### 2. Application review
+
+1. In the private Studio, review the resume for a specific Workday, Greenhouse, Lever or Ashby posting. Select **Share with side panel**.
+2. Open that application, use the extension icon and choose **Review this application**. In the side panel, select **Preview this page**.
+3. Check the employer, posting, fields and exact values. Replacements and resume attachments start unchecked. Attaching a file may upload it immediately. Choose **Fill selected fields** only for values you are ready to share with the site.
+4. Check the results. On Workday, use the panel to request one missing row at a time where supported. Preview again after any change. Conflicting jobs or schools, uncertain dates, hidden controls, embedded forms and unsupported menus need manual review.
+5. Handle sign-in, account creation, voluntary disclosures, consent, signatures, navigation and submission yourself. Preview each new page separately.
+
+The panel matches saved work answers to the same question. Save an answer in the panel to send it to your paired Studio for future use. Check Studio for confirmation. The extension keeps only the current approved resume and its answers in browser session memory. Studio can show one unfinished application the next day using the last reviewed page. A site may require sign-in again.
 
 ### 3. Opt-In LinkedIn Messaging & Notifications → Inbox Agent
 - **LinkedIn Messaging (`linkedin.com/messaging/*`):** Open any recruiter DM or InMail thread and click **+ Capture DM** or **Send to Inbox Agent →** in the floating widget or toolbar popup.
@@ -29,7 +36,11 @@ Clip LinkedIn jobs with visible inside-contact capture, autofill ATS job applica
 
 ## Strict Privacy & "You Press Submit" Guarantees
 
-- **100% Local Browser Storage:** Saved jobs, Apply Packets, and Inbox captures live in `chrome.storage.local` on your device and bridge only to your open YouDoYou tab.
+- **Saved jobs** sync to your signed-in account. The extension keeps unsynced jobs, saved-job indicators, and Inbox captures on this device. Signing out, deleting or wiping your account, or opening Studio with the extension disabled clears these local copies, including unsynced jobs.
 - **Zero Background Scraping & Zero Credentials:** Never reads LinkedIn cookies, tokens, or credentials, and never makes background API calls to LinkedIn.
-- **Strictly Opt-In Inbox Capture:** LinkedIn Messaging threads and Notifications are only captured when you explicitly click a capture button.
-- **You Always Press Submit:** The ATS Apply Sidekick only fills form fields and copies snippets — it **never** clicks Submit or auto-applies on LinkedIn or any ATS. You always review every score, resume bullet, and form field and press Submit yourself.
+- **Inbox capture** previews the visible thread or alerts on the LinkedIn page while paired. Click a capture button to save a copy.
+- **You press Submit.** The panel has no automatic next-page, submit or mass-apply operation.
+
+## Offline checks
+
+Run `node --test chrome-extension/tests/forms.test.mjs` from the project root. The DOM checks use synthetic HTML in an offline blank Chrome or Chromium page with a temporary profile. They skip explicitly if the browser is unavailable. They do not attempt a live application.

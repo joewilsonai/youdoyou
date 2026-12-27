@@ -1,3 +1,5 @@
+import { assessResumeEvidence } from "./resume-evidence";
+import { applicationCopy } from "./application-copy";
 import JSZip from "jszip";
 import type { ApplicationWorkspace, CvTemplateId, MasterResume } from "./types";
 import {
@@ -14,6 +16,10 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
+}
+
+function evaluationReportPath(slug: string): string {
+  return "reports/" + slug + "-evaluation-A-H.md";
 }
 
 export function buildEvaluationReportMarkdown(ws: ApplicationWorkspace): string {
@@ -47,7 +53,7 @@ export function buildEvaluationReportMarkdown(ws: ApplicationWorkspace): string 
               `### Story ${i + 1}: ${s.question}\n- **Source:** ${s.sourceRole}\n- **Situation:** ${s.situation}\n- **Task:** ${s.task}\n- **Action:** ${s.action}\n- **Result:** ${s.result}`
           )
           .join("\n\n")
-      : "No STAR stories generated (below apply threshold).";
+      : "No interview examples are included in this report.";
 
   return `# Evaluation Report (A-H): ${job.title} @ ${job.company}
 
@@ -132,7 +138,7 @@ export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
     ws.job.title
   )} | ${score} | ${warmth} (${tableCell(contacts)}) | ${ws.trackerStatus.replaceAll("_", " ")} | ${tableCell(
     ws.job.salaryRange
-  )} | reports/${slug}-evaluation.md | ${
+  )} | ${evaluationReportPath(slug)} | ${
     ws.job.directApplyUrl || ws.job.url || "manual"
   } |`;
 }
@@ -151,6 +157,8 @@ export async function exportCareerOpsKitZip(
   ws: ApplicationWorkspace,
   template: CvTemplateId
 ): Promise<Blob> {
+  if (ws.resumePending || assessResumeEvidence(master,ws.tailored).length) throw new Error("Check your résumé edits before downloading.");
+  const copy = applicationCopy(master,ws);
   const zip = new JSZip();
   const slug = slugify(`${ws.job.company}-${ws.job.title}`);
   const resumeFilename = buildResumeFilename(master.fullName, {
@@ -161,7 +169,7 @@ export async function exportCareerOpsKitZip(
   zip.file("cv.md", masterResumeToMarkdown(master));
   zip.file("config/profile.yml", profileYamlFromMaster(master));
   zip.file(
-    `reports/${slug}-evaluation-A-H.md`,
+    evaluationReportPath(slug),
     buildEvaluationReportMarkdown(ws)
   );
   zip.file(
@@ -171,10 +179,8 @@ export async function exportCareerOpsKitZip(
       company: ws.job.company,
     })
   );
-  zip.file(
-    `output/${slug}-cover-letter.md`,
-    `# Cover Note - ${ws.job.title} @ ${ws.job.company}\n\n${ws.evaluation.blockH_application.coverNote}\n\n## Outreach Message\n\n${ws.evaluation.blockH_application.outreachMessage}\n`
-  );
+  zip.file("output/" + slug + "-cover-letter.md", copy.coverLetter);
+  zip.file("output/" + slug + "-linkedin.txt", [copy.headline,copy.about].join("\n\n"));
   zip.file(
     `output/${slug}-interview-prep.md`,
     `# Interview Prep - ${ws.job.title} @ ${ws.job.company}\n\n## Questions to Ask\n${ws.evaluation.blockF_interview.redFlagQuestionsToAsk
@@ -246,9 +252,10 @@ export async function exportCareerOpsKitZip(
 Files included:
 - cv.md                                   -> Your Master Resume (drop into career-ops root)
 - config/profile.yml                      -> Target profile and zero-fabrication guardrails
-- reports/${slug}-evaluation-A-H.md       -> Full A-H evaluation report
+- ${evaluationReportPath(slug)}       -> Full A-H evaluation report
 - output/${resumeFilename}.html           -> Single-column ATS-safe resume (open in browser -> Print -> Save as PDF)
-- output/${slug}-cover-letter.md          -> Grounded cover note and outreach draft
+- output/${slug}-cover-letter.md          -> Cover letter
+- output/${slug}-linkedin.txt             -> LinkedIn headline and About section
 - output/${slug}-interview-prep.md        -> STAR stories and red-flag questions
 - output/${slug}-contacts-and-journal.md  -> Warm contacts, referral status, and pasted communication log
 - data/applications-row.md                -> Ready-to-append row for career-ops data/applications.md

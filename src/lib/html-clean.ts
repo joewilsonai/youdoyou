@@ -1,3 +1,5 @@
+const MAX_HTML_CHARS = 1024 * 1024;
+
 const NAMED_ENTITIES: Record<string, string> = {
   nbsp: " ",
   amp: "&",
@@ -28,8 +30,8 @@ const NAMED_ENTITIES: Record<string, string> = {
  * payloads from Greenhouse (`&lt;h2&gt;...&lt;/h2&gt;` or `&amp;rsquo;`) become clean markup/text.
  */
 export function decodeHtmlEntities(input: string, passes = 2): string {
-  let out = input;
-  for (let i = 0; i < passes; i++) {
+  let out = input.slice(0, MAX_HTML_CHARS);
+  for (let i = 0; i < Math.min(2, passes); i++) {
     const next = out
       .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
         const cp = Number.parseInt(hex, 16);
@@ -45,7 +47,7 @@ export function decodeHtmlEntities(input: string, passes = 2): string {
       })
       .replace(/&([a-z]+);/gi, (full, name: string) => {
         const mapped = NAMED_ENTITIES[name.toLowerCase()];
-        return mapped !== undefined ? mapped : full;
+        return typeof mapped === "string" ? mapped : full;
       });
     if (next === out) break;
     out = next;
@@ -53,35 +55,103 @@ export function decodeHtmlEntities(input: string, passes = 2): string {
   return out;
 }
 
-/**
- * Converts raw or HTML-entity-encoded job descriptions (Greenhouse, Ashby, Lever,
- * Remotive, Jobicy, etc.) into crisp, readable plain text with preserved paragraphs.
- */
+// Move forward once, including on incomplete tags and raw-text sections.
+// Limit attributes retained for metadata separately from the input byte cap.
+function* htmlParts(html: string) {
+  const open = /<!--|<!doctype\b|<\/?([a-z][\w:-]*)/gi;
+  const rawEnds = new Map([
+    ["script", /<\/script\s*>/gi],
+    ["style", /<\/style\s*>/gi],
+    ["noscript", /<\/noscript\s*>/gi],
+    ["title", /<\/title\s*>/gi],
+  ]);
+  let pos = 0;
+  let tags = 0;
+  for (;;) {
+    open.lastIndex = pos;
+    const match = open.exec(html);
+    if (!match) {
+      if (pos < html.length) yield html.slice(pos);
+      return;
+    }
+    if (match.index > pos) yield html.slice(pos, match.index);
+    if (++tags > 32_768) return;
+    if (match[0] === "<!--") {
+      const end = html.indexOf("-->", open.lastIndex);
+      if (end < 0) return;
+      pos = end + 3;
+      yield " ";
+      continue;
+    }
+
+    let quote = "";
+    let end = open.lastIndex;
+    for (; end < html.length; end++) {
+      const c = html[end];
+      if (quote) {
+        if (c === quote) quote = "";
+      } else if (c === "'" || c === '"') quote = c;
+      else if (c === ">") break;
+    }
+    if (end === html.length) return;
+    const attrs = html.slice(open.lastIndex, Math.min(end, open.lastIndex + 4096));
+    const name = (match[1] || "").toLowerCase();
+    const closing = match[0].startsWith("</");
+    pos = end + 1;
+    let body = "";
+    const close = rawEnds.get(name);
+    if (close && !closing) {
+      close.lastIndex = pos;
+      const found = close.exec(html);
+      if (!found) return;
+      body = html.slice(pos, found.index);
+      pos = close.lastIndex;
+    }
+    yield { name, closing, attrs, body };
+  }
+}
+
+/** Metadata and visible text share the same bounded tokenizer. */
+export function readHtmlMetadata(input: string) {
+  let title = "", ogTitle = "", ogDescription = "";
+  const jsonLd: string[] = [];
+  for (const tag of htmlParts(input.slice(0, MAX_HTML_CHARS))) {
+    if (typeof tag === "string" || tag.closing) continue;
+    if (tag.name === "title" && !title) title = tag.body.slice(0, 512);
+    if (tag.name !== "meta" && tag.name !== "script") continue;
+    const attrs = new Map<string, string>();
+    for (const m of tag.attrs.matchAll(/\b(property|name|content|type)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi)) {
+      attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? m[4]);
+    }
+    if (tag.name === "script") {
+      if (attrs.get("type")?.toLowerCase() === "application/ld+json" &&
+          jsonLd.length < 16 && tag.body.length <= 128 * 1024) jsonLd.push(tag.body);
+    } else {
+      const key = (attrs.get("property") || attrs.get("name"))?.toLowerCase();
+      const value = attrs.get("content") || "";
+      if (key === "og:title" && !ogTitle) ogTitle = value.slice(0, 512);
+      if ((key === "og:description" || key === "description") && !ogDescription) ogDescription = value;
+    }
+  }
+  return { title, ogTitle, ogDescription, jsonLd };
+}
+
+/** Clean literal and entity-encoded markup while preserving paragraph breaks. */
 export function htmlToCleanText(raw: string): string {
-  if (!raw) return "";
-
-  // Decode BEFORE stripping tags so Greenhouse's `&lt;h2&gt;Who we are&lt;/h2&gt;`
-  // turns into real `<h2>` tags and gets cleanly stripped.
-  const decoded = decodeHtmlEntities(raw, 2);
-
-  const stripped = decoded
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<(br|hr)\b[^>]*\/?>/gi, "\n")
-    .replace(/<\/(p|div|section|article|h[1-6]|li|tr|ul|ol|blockquote)>/gi, "\n")
-    .replace(/<h[1-6]\b[^>]*>/gi, "\n")
-    .replace(/<li\b[^>]*>/gi, "\n- ")
-    .replace(/<[^>]+>/g, " ");
-
-  // Decode once more in case text nodes contained `&amp;amp;` or similar.
-  return decodeHtmlEntities(stripped, 1)
-    .replace(/\u00A0/g, " ")
+  if (!raw || typeof raw !== "string") return "";
+  const parts: string[] = [];
+  for (const tag of htmlParts(decodeHtmlEntities(raw))) {
+    if (typeof tag === "string") parts.push(tag);
+    else if (tag.name === "title") parts.push(" ", tag.body, " ");
+    else if (tag.closing && /^(p|div|section|article|h[1-6]|li|tr|ul|ol|blockquote)$/.test(tag.name)) parts.push("\n");
+    else if (!tag.closing && /^(br|hr|h[1-6])$/.test(tag.name)) parts.push("\n");
+    else if (!tag.closing && tag.name === "li") parts.push("\n- ");
+    else parts.push(" ");
+  }
+  return decodeHtmlEntities(parts.join(""), 1)
     .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n[ \t]+/g, "\n")
-    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t\u00a0]+/g, " ")
+    .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -118,14 +188,14 @@ export function buildRoleSnippet(
 ): string {
   if (!cleanText) return "";
 
-  const lines = cleanText
-    .split(/\n+/)
+  const lines = cleanText.slice(0, 32_000)
+    .split(/\n+/, 512)
     .map((l) => l.replace(/^[-•*]\s*/, "").trim())
     .filter(Boolean);
 
   if (lines.length === 0) return "";
 
-  const escapedCompany = company
+  const escapedCompany = company.slice(0, 256)
     .trim()
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const companyIntroRx = escapedCompany

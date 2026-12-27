@@ -1,5 +1,8 @@
 "use client";
 
+import { navigationUrl } from "@/lib/direct-apply-utils";
+import { requestAi } from "@/lib/ai-request-client";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -19,7 +22,6 @@ import {
   Mail,
   MapPin,
   MessageSquare,
-  Puzzle,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -28,7 +30,6 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { EXTENSION_VERSION } from "@/lib/extension-version";
 import type { StoredAiSettings } from "@/lib/storage";
 import type {
   ApplicationWorkspace,
@@ -49,7 +50,6 @@ export interface InboxAgentModalProps {
   open: boolean;
   workspaces: ApplicationWorkspace[];
   capturedMessages: CapturedInboxMessage[];
-  extensionConnected: boolean;
   aiSettings: StoredAiSettings;
   isEvaluating: boolean;
   onClose: () => void;
@@ -63,7 +63,6 @@ export interface InboxAgentModalProps {
   onMarkCapturedProcessed: (ids: string[]) => void;
   onRemoveCaptured: (id: string) => void;
   onClearCaptured: () => void;
-  onOpenExtensionModal: () => void;
   onNotify?: (kind: "ok" | "error", text: string) => void;
 }
 
@@ -249,7 +248,6 @@ function deduplicateParsedItems(items: InboxParsedItem[]): InboxParsedItem[] {
 function InboxAgentModalContent({
   workspaces,
   capturedMessages,
-  extensionConnected,
   aiSettings,
   isEvaluating,
   onClose,
@@ -258,7 +256,6 @@ function InboxAgentModalContent({
   onMarkCapturedProcessed,
   onRemoveCaptured,
   onClearCaptured,
-  onOpenExtensionModal,
   onNotify,
 }: Omit<InboxAgentModalProps, "open">) {
   const unprocessedCaptured = useMemo(
@@ -266,9 +263,8 @@ function InboxAgentModalContent({
     [capturedMessages]
   );
 
-  const [activeTab, setActiveTab] = useState<ModalTab>(() =>
-    capturedMessages.some((m) => !m.processed) ? "captures" : "paste"
-  );
+  const [selectedTab, setActiveTab] = useState<ModalTab>("paste");
+  const activeTab = capturedMessages.length ? selectedTab : "paste";
   const [rawText, setRawText] = useState("");
   const [sourceHint, setSourceHint] = useState<SourceOptionValue>("");
   const [droppedFileNames, setDroppedFileNames] = useState<string[]>([]);
@@ -351,33 +347,17 @@ function InboxAgentModalContent({
       setIsParsing(true);
 
       try {
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-        };
-        const useByok =
-          aiSettings.mode === "byok" && Boolean(aiSettings.apiKey.trim());
-        if (useByok) {
-          headers["x-byok-key"] = aiSettings.apiKey.trim();
-        }
-
-        const res = await fetch("/api/ingest-inbox", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            rawText: cleaned.slice(0, MAX_CLIENT_TEXT_CHARS),
-            sourceHint: params.hint || undefined,
-            senderMeta: params.senderMeta,
-            workspaces: workspaceCandidates,
-            mode: useByok ? "byok" : "free_hosted",
-            provider: aiSettings.provider,
-            model: aiSettings.model,
-          }),
+        const res = await requestAi("ingest-inbox", aiSettings, {
+          rawText: cleaned.slice(0, MAX_CLIENT_TEXT_CHARS),
+          sourceHint: params.hint || undefined,
+          senderMeta: params.senderMeta,
+          workspaces: workspaceCandidates,
         });
 
         const json = (await res.json()) as IngestApiResponse;
         if (!res.ok || !json.ok || !Array.isArray(json.items)) {
           throw new Error(
-            json.error || "Could not parse inbox content. Please try again."
+            json.error || "We couldn’t read these messages. Check the text and try again."
           );
         }
 
@@ -412,14 +392,14 @@ function InboxAgentModalContent({
 
         onNotify?.(
           "ok",
-          `Parsed ${uniqueItems.length} item${
+          `Found ${uniqueItems.length} item${
             uniqueItems.length === 1 ? "" : "s"
           }${json.usedFallback ? " locally" : ""}.`
         );
 
         requestAnimationFrame(() => {
           resultsSectionRef.current?.scrollIntoView({
-            behavior: "smooth",
+            behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth",
             block: "nearest",
           });
         });
@@ -428,7 +408,7 @@ function InboxAgentModalContent({
         const msg =
           err instanceof Error
             ? err.message
-            : "Failed to parse inbox message.";
+            : "We couldn’t read this message.";
         setParseError(msg);
         onNotify?.("error", msg);
         return false;
@@ -437,10 +417,7 @@ function InboxAgentModalContent({
       }
     },
     [
-      aiSettings.apiKey,
-      aiSettings.mode,
-      aiSettings.model,
-      aiSettings.provider,
+      aiSettings,
       onMarkCapturedProcessed,
       onNotify,
       workspaceCandidates,
@@ -454,9 +431,13 @@ function InboxAgentModalContent({
       if (files.length === 0) return;
 
       const supported = files.filter(isSupportedDropFile);
+      if (supported.length > 10 || supported.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) {
+        setParseError("Choose up to 10 files, no more than 4 MB in total.");
+        return;
+      }
       if (supported.length === 0) {
         setParseError(
-          "Drop .eml, .txt, or plain-text .msg files to parse email threads."
+          "Drop .eml, .txt, or plain-text .msg files here."
         );
         return;
       }
@@ -516,7 +497,7 @@ function InboxAgentModalContent({
               readResults.length === 1 ? "" : "s"
             } (trimmed long attachments to ${(
               MAX_CLIENT_TEXT_CHARS / 1000
-            ).toFixed(0)}k chars).`
+            ).toFixed(0)}k characters).`
           );
         }
       } catch (err) {
@@ -701,7 +682,7 @@ function InboxAgentModalContent({
       "ok",
       `Filed ${fileableMatchedItems.length} update${
         fileableMatchedItems.length === 1 ? "" : "s"
-      } to your Pipeline journal.`
+      } to your job history.`
     );
   };
 
@@ -767,23 +748,11 @@ function InboxAgentModalContent({
                     id="inbox-agent-title"
                     className="font-display text-lg font-bold tracking-tight text-ink-1"
                   >
-                    Inbox &amp; Notification Agent
+                    Add messages to jobs
                   </h2>
-                  <span className="inline-flex items-center rounded-full border border-tone-info-border bg-tone-info-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-info-ink">
-                    Emails · LinkedIn DMs · Job Alerts
-                  </span>
-                  {extensionConnected && (
-                    <span className="hidden items-center gap-1.5 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-pass-ink sm:inline-flex">
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 rounded-full bg-tone-pass-solid"
-                      />
-                      Sidekick Connected
-                    </span>
-                  )}
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-ink-2">
-                  Drop <code className="rounded-md border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">.eml</code> files, paste recruiter threads or job digests, or sync directly from LinkedIn Messaging &amp; Notifications via Chrome Sidekick v{EXTENSION_VERSION}.
+                <p className="mt-1 text-sm leading-relaxed text-ink-2">
+                  Drop <code className="rounded-md border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-sm text-ink-1">.eml</code> files here, or paste a recruiter email, LinkedIn message or job alert.
                 </p>
               </div>
             </div>
@@ -792,17 +761,17 @@ function InboxAgentModalContent({
               type="button"
               onClick={onClose}
               disabled={isBusy}
-              aria-label="Close Inbox Agent modal"
+              aria-label="Close messages"
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-3 transition-colors hover:border-hairline hover:bg-surface-hover hover:text-ink-1 disabled:opacity-40"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {/* 2-View Tab Switcher */}
+          {capturedMessages.length > 0 && (
           <div
             role="tablist"
-            aria-label="Inbox intake views"
+            aria-label="Message source"
             className="ydy-segmented mt-4 inline-flex flex-wrap items-center gap-1 rounded-xl p-1"
           >
             <button
@@ -810,14 +779,14 @@ function InboxAgentModalContent({
               role="tab"
               aria-selected={activeTab === "paste"}
               onClick={() => setActiveTab("paste")}
-              className={`inline-flex items-center gap-2 rounded-[9px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition-colors ${
                 activeTab === "paste"
                   ? "ydy-segmented-active"
                   : "text-ink-2 hover:text-ink-1"
               }`}
             >
               <Mail className="h-3.5 w-3.5" />
-              Paste / Drop Emails
+              Paste or upload
             </button>
 
             <button
@@ -825,7 +794,7 @@ function InboxAgentModalContent({
               role="tab"
               aria-selected={activeTab === "captures"}
               onClick={() => setActiveTab("captures")}
-              className={`inline-flex items-center gap-2 rounded-[9px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition-colors ${
                 activeTab === "captures"
                   ? "ydy-segmented-active"
                   : "text-ink-2 hover:text-ink-1"
@@ -833,7 +802,7 @@ function InboxAgentModalContent({
             >
               <MessageSquare className="h-3.5 w-3.5" />
               <span>
-                LinkedIn Captures (
+                Saved messages (
                 <span className="tabular-nums">
                   {unprocessedCaptured.length}
                 </span>
@@ -847,11 +816,12 @@ function InboxAgentModalContent({
               )}
             </button>
           </div>
+          )}
         </div>
 
         {/* Scrollable Architectural Body */}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
-          {/* TAB 1: Paste / Drop Emails, .eml Files, or Job Alert Digests */}
+          {/* TAB 1: Paste or upload, .eml Files, or Job Alert Digests */}
           {activeTab === "paste" && (
             <form onSubmit={handleParsePaste} className="space-y-4">
               {/* Drag-and-Drop Zone */}
@@ -885,24 +855,23 @@ function InboxAgentModalContent({
                       <Upload className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-ink-1">
+                      <div className="text-sm font-semibold text-ink-1">
                         Drop{" "}
-                        <span className="font-mono text-[11px] text-ink-2">
+                        <span className="font-mono text-sm text-ink-2">
                           .eml
                         </span>
                         ,{" "}
-                        <span className="font-mono text-[11px] text-ink-2">
+                        <span className="font-mono text-sm text-ink-2">
                           .txt
                         </span>
                         , or text{" "}
-                        <span className="font-mono text-[11px] text-ink-2">
+                        <span className="font-mono text-sm text-ink-2">
                           .msg
                         </span>{" "}
                         files here
                       </div>
-                      <p className="mt-0.5 text-[11px] text-ink-3">
-                        Read 100% in-browser — drop multiple emails at once to
-                        batch-parse headers, senders, and links cleanly.
+                      <p className="mt-0.5 text-sm text-ink-3">
+                        Up to 10 files, 4 MB total. Remove private details before sending to AI.
                       </p>
                     </div>
                   </div>
@@ -910,22 +879,22 @@ function InboxAgentModalContent({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-panel px-3 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-panel px-3 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                   >
                     <FileText className="h-3.5 w-3.5 text-ink-3" />
-                    Choose Files
+                    Choose files
                   </button>
                 </div>
 
                 {droppedFileNames.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2.5">
-                    <span className="text-[11px] font-medium text-ink-3">
+                    <span className="text-sm font-medium text-ink-3">
                       Loaded:
                     </span>
                     {droppedFileNames.map((name) => (
                       <span
                         key={name}
-                        className="inline-flex items-center gap-1 rounded-full border border-tone-info-border bg-tone-info-bg px-2.5 py-0.5 font-mono text-[10px] font-medium text-tone-info-ink"
+                        className="inline-flex max-w-full wrap-anywhere items-center gap-1 rounded-full border border-tone-info-border bg-tone-info-bg px-2.5 py-0.5 font-mono text-sm font-medium text-tone-info-ink"
                       >
                         <FileText className="h-3 w-3" />
                         {name}
@@ -940,15 +909,15 @@ function InboxAgentModalContent({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor="inbox-agent-textarea"
-                    className="text-xs font-semibold text-ink-1"
+                    className="text-sm font-semibold text-ink-1"
                   >
-                    Email thread, LinkedIn DM, or job alert digest
+                    Email, LinkedIn message or job alert
                   </label>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <div
                       role="group"
-                      aria-label="Message source hint"
+                      aria-label="Message type"
                       className="ydy-segmented inline-flex flex-wrap items-center gap-0.5 rounded-xl p-0.5"
                     >
                       {SOURCE_OPTIONS.map((opt) => (
@@ -956,7 +925,7 @@ function InboxAgentModalContent({
                           key={opt.label}
                           type="button"
                           onClick={() => setSourceHint(opt.value)}
-                          className={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          className={`rounded-[9px] px-2.5 py-1 text-sm font-semibold transition-colors ${
                             sourceHint === opt.value
                               ? "ydy-segmented-active"
                               : "text-ink-2 hover:text-ink-1"
@@ -980,8 +949,8 @@ function InboxAgentModalContent({
                       if (parseError) setParseError(null);
                     }}
                     onKeyDown={handleTextareaKeyDown}
-                    placeholder="Paste any recruiter email, interview invite, rejection, LinkedIn InMail, or job alert digest..."
-                    className="w-full resize-y rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-xs leading-relaxed text-ink-1 placeholder:font-sans placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                    placeholder="Paste your messages here…"
+                    className="w-full resize-y rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-sm leading-relaxed text-ink-1 placeholder:font-sans placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                   />
                 </div>
 
@@ -991,7 +960,7 @@ function InboxAgentModalContent({
                     <button
                       type="button"
                       onClick={handleLoadSample}
-                      className="text-[11px] font-semibold text-tone-info-ink hover:underline"
+                      className="text-sm font-semibold text-tone-info-ink hover:underline"
                     >
                       Load sample recruiter email
                     </button>
@@ -999,15 +968,15 @@ function InboxAgentModalContent({
                       <button
                         type="button"
                         onClick={handleClearPaste}
-                        className="text-[11px] font-medium text-ink-3 transition-colors hover:text-ink-1"
+                        className="text-sm font-medium text-ink-3 transition-colors hover:text-ink-1"
                       >
                         Clear
                       </button>
                     )}
-                    <span className="font-mono text-[11px] text-ink-3 tabular-nums">
-                      {trimmedLen.toLocaleString()} chars
+                    <span className="font-mono text-sm text-ink-3 tabular-nums">
+                      {trimmedLen.toLocaleString()} characters
                       {trimmedLen > MAX_CLIENT_TEXT_CHARS
-                        ? ` (first ${MAX_CLIENT_TEXT_CHARS.toLocaleString()} parsed)`
+                        ? ` (first ${MAX_CLIENT_TEXT_CHARS.toLocaleString()} sent)`
                         : ""}
                     </span>
                   </div>
@@ -1015,28 +984,26 @@ function InboxAgentModalContent({
                   <button
                     type="submit"
                     disabled={!canParsePaste}
-                    className="ydy-tint-btn inline-flex items-center gap-2 rounded-[10px] px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-45"
+                    className="ydy-tint-btn inline-flex items-center gap-2 rounded-[10px] px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     {isParsing && !parsingCaptureId && !isBatchParsing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Parsing &amp; Matching...
+                        Checking messages…
                       </>
                     ) : (
                       <>
                         <Sparkles className="h-3.5 w-3.5" />
-                        Parse &amp; Match to Pipeline
+                        Match messages
                       </>
                     )}
                   </button>
                 </div>
 
-                <div className="mt-2.5 flex items-center gap-1.5 border-t border-hairline pt-2.5 text-[11px] text-ink-3">
+                <div className="mt-2.5 flex items-center gap-1.5 border-t border-hairline pt-2.5 text-sm text-ink-3">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-tone-pass-ink" />
                   <span>
-                    Incoming threads are treated as untrusted data and checked
-                    for recruiter scams, payment red flags, and prompt
-                    injection.
+                    Matching sends the messages to AI and uses one AI run. Check each match before saving. Confirm the sender before sharing personal details.
                   </span>
                 </div>
               </div>
@@ -1046,78 +1013,9 @@ function InboxAgentModalContent({
           {/* TAB 2: LinkedIn Messaging & Notifications Captures */}
           {activeTab === "captures" && (
             <div className="space-y-3.5">
-              {capturedMessages.length === 0 ? (
-                <div className="rounded-[18px] border border-dashed border-hairline-strong bg-surface-well px-6 py-10 text-center">
-                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-hairline bg-surface-panel text-ink-3">
-                    <Puzzle className="h-5 w-5" />
-                  </div>
-                  <h3 className="mt-3 font-display text-sm font-bold text-ink-1">
-                    No LinkedIn messages or notifications captured yet
-                  </h3>
-                  <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-ink-2">
-                    When you browse{" "}
-                    <code className="rounded-md border border-hairline bg-surface-input px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
-                      linkedin.com/messaging
-                    </code>{" "}
-                    or{" "}
-                    <code className="rounded-md border border-hairline bg-surface-input px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
-                      linkedin.com/notifications
-                    </code>
-                    , the{" "}
-                    <strong className="font-semibold text-ink-1">
-                      YouDoYou Chrome Sidekick v{EXTENSION_VERSION}
-                    </strong>{" "}
-                    floating pill captures the open thread in 1 click and syncs
-                    it right here.
-                  </p>
-
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                    {!extensionConnected ? (
-                      <button
-                        type="button"
-                        onClick={onOpenExtensionModal}
-                        className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold"
-                      >
-                        <Puzzle className="h-3.5 w-3.5" />
-                        Install Chrome Sidekick v{EXTENSION_VERSION}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    ) : (
-                      <>
-                        <a
-                          href="https://www.linkedin.com/messaging/"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold"
-                        >
-                          Open LinkedIn Messaging
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                        <a
-                          href="https://www.linkedin.com/notifications/"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-panel px-3.5 py-2 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
-                        >
-                          Open Notifications
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("paste")}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-panel px-3.5 py-2 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
-                    >
-                      Or paste text manually
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
                   {/* Captures Toolbar */}
                   <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-[18px] px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span className="font-semibold text-ink-1 tabular-nums">
                         {unprocessedCaptured.length} unprocessed
                       </span>
@@ -1127,39 +1025,29 @@ function InboxAgentModalContent({
                         {capturedMessages.length === 1 ? "" : "s"}
                       </span>
                       {unprocessedCaptured.length > MAX_BATCH_CAPTURES && (
-                        <span className="rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-[10px] font-medium text-ink-3 tabular-nums">
+                        <span className="rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-sm font-medium text-ink-3 tabular-nums">
                           Batches up to {MAX_BATCH_CAPTURES} per scan
                         </span>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {!extensionConnected && (
-                        <button
-                          type="button"
-                          onClick={onOpenExtensionModal}
-                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-tone-info-border bg-tone-info-bg px-2.5 py-1.5 text-xs font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover"
-                        >
-                          <Puzzle className="h-3.5 w-3.5" />
-                          Sidekick Setup
-                        </button>
-                      )}
                       {unprocessedCaptured.length > 0 && (
                         <button
                           type="button"
                           disabled={isParsing}
                           onClick={() => void handleParseBatchUnprocessed()}
-                          className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+                          className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-sm font-semibold disabled:opacity-50"
                         >
                           {isBatchParsing ? (
                             <>
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              Batch Parsing...
+                              Checking messages…
                             </>
                           ) : (
                             <>
                               <Sparkles className="h-3.5 w-3.5" />
-                              Parse All Unprocessed (
+                              Check unread messages (
                               <span className="tabular-nums">
                                 {unprocessedCaptured.length}
                               </span>
@@ -1172,7 +1060,7 @@ function InboxAgentModalContent({
                         type="button"
                         disabled={isParsing}
                         onClick={onClearCaptured}
-                        className="inline-flex items-center gap-1 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-tone-stop-border hover:bg-tone-stop-bg hover:text-tone-stop-ink disabled:opacity-45"
+                        className="inline-flex items-center gap-1 rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-sm font-semibold text-ink-2 transition-colors hover:border-tone-stop-border hover:bg-tone-stop-bg hover:text-tone-stop-ink disabled:opacity-45"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Clear All
@@ -1205,24 +1093,24 @@ function InboxAgentModalContent({
                                     "LinkedIn Message"}
                                 </span>
                                 <span
-                                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sourceBadge.className}`}
+                                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold ${sourceBadge.className}`}
                                 >
                                   {sourceBadge.label}
                                 </span>
                                 {msg.processed && (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[10px] font-semibold text-tone-pass-ink">
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-sm font-semibold text-tone-pass-ink">
                                     <Check className="h-3 w-3" />
                                     Processed ✓
                                   </span>
                                 )}
-                                <span className="inline-flex items-center gap-1 text-[11px] text-ink-3 tabular-nums">
+                                <span className="inline-flex items-center gap-1 text-sm text-ink-3 tabular-nums">
                                   <Clock className="h-3 w-3" />
                                   {formatTimestampShort(msg.capturedAt)}
                                 </span>
                               </div>
 
                               {(msg.senderRole || msg.companyHint || msg.subject) && (
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ink-3">
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm text-ink-3">
                                   {msg.senderRole && (
                                     <span className="font-medium text-ink-2">
                                       {msg.senderRole}
@@ -1244,9 +1132,9 @@ function InboxAgentModalContent({
                               )}
 
                               <p
-                                className={`mt-2 text-xs leading-relaxed text-ink-2 ${
+                                className={`mt-2 text-sm leading-relaxed text-ink-2 ${
                                   isExpanded
-                                    ? "whitespace-pre-line rounded-xl border border-hairline bg-surface-input p-2.5 font-mono text-[11px]"
+                                    ? "whitespace-pre-line rounded-xl border border-hairline bg-surface-input p-2.5 font-mono text-sm"
                                     : "line-clamp-2"
                                 }`}
                               >
@@ -1261,7 +1149,7 @@ function InboxAgentModalContent({
                                       isExpanded ? null : msg.id
                                     )
                                   }
-                                  className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-semibold text-ink-3 transition-colors hover:text-tone-info-ink"
+                                  className="mt-1 inline-flex items-center gap-0.5 text-sm font-semibold text-ink-3 transition-colors hover:text-tone-info-ink"
                                 >
                                   {isExpanded ? (
                                     <>
@@ -1285,7 +1173,7 @@ function InboxAgentModalContent({
                                 onClick={() =>
                                   void handleParseSingleCapture(msg)
                                 }
-                                className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                                className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-sm font-semibold transition-colors disabled:opacity-50 ${
                                   msg.processed
                                     ? "border border-hairline bg-surface-panel text-ink-1 hover:border-hairline-strong hover:bg-surface-hover"
                                     : "ydy-tint-btn"
@@ -1294,14 +1182,14 @@ function InboxAgentModalContent({
                                 {isThisParsing ? (
                                   <>
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    Parsing...
+                                    Checking…
                                   </>
                                 ) : (
                                   <>
                                     <Sparkles className="h-3.5 w-3.5" />
                                     {msg.processed
-                                      ? "Re-parse"
-                                      : "Parse & Match"}
+                                      ? "Check again"
+                                      : "Match message"}
                                   </>
                                 )}
                               </button>
@@ -1324,8 +1212,6 @@ function InboxAgentModalContent({
                       );
                     })}
                   </div>
-                </>
-              )}
             </div>
           )}
 
@@ -1333,7 +1219,7 @@ function InboxAgentModalContent({
           {parseError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-tone-stop-border bg-tone-stop-bg px-4 py-3 text-xs text-tone-stop-ink"
+              className="flex items-start gap-2.5 rounded-xl border border-tone-stop-border bg-tone-stop-bg px-4 py-3 text-sm text-tone-stop-ink"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="min-w-0 flex-1 leading-snug">{parseError}</div>
@@ -1352,14 +1238,14 @@ function InboxAgentModalContent({
           {parseMeta?.usedFallback && parsedItems.length > 0 && (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-tone-warn-border bg-tone-warn-bg px-4 py-2.5 text-xs text-tone-warn-ink"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-tone-warn-border bg-tone-warn-bg px-4 py-2.5 text-sm text-tone-warn-ink"
             >
               <div className="flex items-center gap-2 font-medium">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-tone-warn-ink" />
-                <span>Parsed locally — review matches below</span>
+                <span>Review the matches below</span>
               </div>
               {parseMeta.fallbackReason && (
-                <span className="text-[11px] text-tone-warn-ink/85">
+                <span className="text-sm text-tone-warn-ink/85">
                   {parseMeta.fallbackReason}
                 </span>
               )}
@@ -1370,28 +1256,28 @@ function InboxAgentModalContent({
           {parsedItems.length > 0 && (
             <section
               ref={resultsSectionRef}
-              aria-label="Parsed results and review queue"
+              aria-label="Review messages"
               className="space-y-3.5 border-t border-hairline pt-5"
             >
               {/* Queue Header */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-display text-sm font-bold tracking-tight text-ink-1">
-                    Parsed Results &amp; Review Queue
+                    Review matches
                   </h3>
-                  <span className="inline-flex items-center rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-[11px] font-semibold text-ink-2 tabular-nums">
+                  <span className="inline-flex items-center rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-sm font-semibold text-ink-2 tabular-nums">
                     {parsedItems.length} item
                     {parsedItems.length === 1 ? "" : "s"}
                   </span>
                   {filedCount > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-pass-ink tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2.5 py-0.5 text-sm font-semibold text-tone-pass-ink tabular-nums">
                       <CheckCircle2 className="h-3 w-3" />
                       {filedCount}/{parsedItems.length} filed
                     </span>
                   )}
                   {parseMeta && !parseMeta.usedFallback && (
-                    <span className="hidden rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-[10px] font-medium text-ink-3 sm:inline-flex">
-                      Parsed from {parseMeta.sourceLabel}
+                    <span className="hidden rounded-full border border-hairline bg-surface-well px-2.5 py-0.5 text-sm font-medium text-ink-3 sm:inline-flex">
+                      Read from {parseMeta.sourceLabel}
                     </span>
                   )}
                 </div>
@@ -1401,10 +1287,10 @@ function InboxAgentModalContent({
                     <button
                       type="button"
                       onClick={handleFileAllMatched}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] bg-tone-pass-solid px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110"
+                      className="inline-flex items-center gap-1.5 rounded-[10px] bg-tone-pass-solid px-3.5 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-110"
                     >
                       <CheckCheck className="h-3.5 w-3.5" />
-                      File All Matched (
+                      Save matches (
                       <span className="tabular-nums">
                         {fileableMatchedItems.length}
                       </span>
@@ -1418,9 +1304,9 @@ function InboxAgentModalContent({
                       setParseMeta(null);
                       setFiledIds({});
                     }}
-                    className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
+                    className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-sm font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                   >
-                    Clear Queue
+                    Clear results
                   </button>
                 </div>
               </div>
@@ -1468,7 +1354,7 @@ function InboxAgentModalContent({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${kindMeta.badgeClass}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-semibold ${kindMeta.badgeClass}`}
                             >
                               {item.kind === "scam_warning" && (
                                 <ShieldAlert className="h-3 w-3" />
@@ -1476,12 +1362,12 @@ function InboxAgentModalContent({
                               {kindMeta.label}
                             </span>
 
-                            <span className="inline-flex items-center rounded-full border border-hairline bg-surface-well px-2 py-0.5 text-[10px] font-semibold text-ink-2">
+                            <span className="inline-flex items-center rounded-full border border-hairline bg-surface-well px-2 py-0.5 text-sm font-semibold text-ink-2">
                               {channelLabel}
                             </span>
 
                             {item.receivedAt && (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-ink-3 tabular-nums">
+                              <span className="inline-flex items-center gap-1 text-sm text-ink-3 tabular-nums">
                                 <Clock className="h-3 w-3" />
                                 {formatTimestampShort(item.receivedAt)}
                               </span>
@@ -1493,7 +1379,7 @@ function InboxAgentModalContent({
                               {item.company}
                             </h4>
                             {item.roleTitle && (
-                              <span className="text-xs font-medium text-ink-2">
+                              <span className="text-sm font-medium text-ink-2">
                                 · {item.roleTitle}
                               </span>
                             )}
@@ -1501,9 +1387,9 @@ function InboxAgentModalContent({
                         </div>
 
                         {isFiled && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2.5 py-1 text-[11px] font-bold text-tone-pass-ink">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-pass-border bg-tone-pass-bg px-2.5 py-1 text-sm font-bold text-tone-pass-ink">
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            Filed ✓
+                            Saved ✓
                           </span>
                         )}
                       </div>
@@ -1514,17 +1400,17 @@ function InboxAgentModalContent({
                           role="alert"
                           className="mt-3 rounded-xl border border-tone-stop-border bg-tone-stop-bg p-3.5 text-tone-stop-ink"
                         >
-                          <div className="flex items-center gap-2 text-xs font-bold text-tone-stop-ink">
+                          <div className="flex items-center gap-2 text-sm font-bold text-tone-stop-ink">
                             <ShieldAlert className="h-4 w-4 shrink-0" />
                             <span>
-                              Scam / Red-Flag Alert (
+                              Possible scam (
                               <span className="tabular-nums">
                                 {item.scamSignals.length}
                               </span>{" "}
                               detected)
                             </span>
                           </div>
-                          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-tone-stop-ink/90">
+                          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-tone-stop-ink/90">
                             {item.scamSignals.map((signal, idx) => (
                               <li key={`${item.id}-scam-${idx}`}>{signal}</li>
                             ))}
@@ -1536,7 +1422,7 @@ function InboxAgentModalContent({
                       {(item.contact || item.suggestedStatus || warmthMeta) && (
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           {item.contact && (
-                            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-hairline bg-surface-well px-2.5 py-1 text-[11px] text-ink-2">
+                            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-hairline bg-surface-well px-2.5 py-1 text-sm text-ink-2">
                               <UserCheck className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                               <span className="font-semibold text-ink-1">
                                 {item.contact.name}
@@ -1547,16 +1433,16 @@ function InboxAgentModalContent({
                                 </span>
                               )}
                               {item.contact.email && (
-                                <span className="font-mono text-[10px] text-ink-3">
+                                <span className="font-mono text-sm text-ink-3">
                                   ({item.contact.email})
                                 </span>
                               )}
                               {item.contact.isRecruiter && (
-                                <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-1.5 py-0.5 text-[10px] font-bold text-tone-info-ink">
+                                <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-1.5 py-0.5 text-sm font-bold text-tone-info-ink">
                                   Recruiter
                                 </span>
                               )}
-                              {item.contact.linkedinUrl && (
+                              {item.contact.linkedinUrl && /^(?:www\.)?linkedin\.com$/i.test(navigationUrl(item.contact.linkedinUrl)?.hostname || "") && (
                                 <a
                                   href={item.contact.linkedinUrl}
                                   target="_blank"
@@ -1572,37 +1458,37 @@ function InboxAgentModalContent({
 
                           {item.suggestedStatus && (
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-semibold ${
                                 STATUS_BADGE_CLASS[item.suggestedStatus]
                               }`}
                             >
-                              Status:{" "}
+                              Status{" "}
                               {TRACKER_STATUS_LABELS[item.suggestedStatus]}
                             </span>
                           )}
 
                           {warmthMeta && (
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${warmthBadgeClass}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-semibold ${warmthBadgeClass}`}
                             >
-                              Warmth: {warmthMeta.shortLabel}
+                              Connection {warmthMeta.shortLabel}
                             </span>
                           )}
                         </div>
                       )}
 
                       {/* Crisp Summary */}
-                      <p className="mt-3 text-xs leading-relaxed text-ink-2">
+                      <p className="mt-3 text-sm leading-relaxed text-ink-2">
                         {item.summary}
                       </p>
 
                       {/* Next Action Chip */}
                       {item.nextAction && (
-                        <div className="mt-2.5 inline-flex max-w-full items-start gap-2 rounded-xl border border-tone-info-border bg-tone-info-bg px-3 py-1.5 text-[11px] text-ink-2">
+                        <div className="mt-2.5 inline-flex max-w-full items-start gap-2 rounded-xl border border-tone-info-border bg-tone-info-bg px-3 py-1.5 text-sm text-ink-2">
                           <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tone-info-ink" />
                           <span>
                             <strong className="font-semibold text-ink-1">
-                              Next action:
+                              Next step
                             </strong>{" "}
                             {item.nextAction}
                           </span>
@@ -1619,7 +1505,7 @@ function InboxAgentModalContent({
                                 isExcerptExpanded ? null : item.id
                               )
                             }
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-3 transition-colors hover:text-ink-1"
+                            className="inline-flex items-center gap-1 text-sm font-medium text-ink-3 transition-colors hover:text-ink-1"
                           >
                             {isExcerptExpanded ? (
                               <>
@@ -1634,28 +1520,28 @@ function InboxAgentModalContent({
                             )}
                           </button>
                           {isExcerptExpanded && (
-                            <p className="mt-1.5 rounded-xl border border-hairline bg-surface-input px-3 py-2 font-mono text-[11px] leading-relaxed text-ink-2">
+                            <p className="mt-1.5 rounded-xl border border-hairline bg-surface-input px-3 py-2 font-mono text-sm leading-relaxed text-ink-2">
                               {item.rawExcerpt}
                             </p>
                           )}
                         </div>
                       )}
 
-                      {/* Job Alert / Job Lead Evaluation Panel */}
+                      {/* Job Alert / Job opening Evaluation Panel */}
                       {item.jobLead && (
                         <div className="mt-3.5 rounded-xl border border-tone-info-border bg-tone-info-bg p-3.5">
                           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-full border border-tone-info-border bg-surface-panel px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-tone-info-ink">
-                                  Job Lead
+                                <span className="rounded-full border border-tone-info-border bg-surface-panel px-2 py-0.5 text-sm font-bold uppercase tracking-wide text-tone-info-ink">
+                                  Job opening
                                 </span>
-                                <span className="font-display text-xs font-bold text-ink-1">
+                                <span className="font-display text-sm font-bold text-ink-1">
                                   {item.jobLead.title}
                                 </span>
                               </div>
 
-                              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-2">
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
                                 <span className="inline-flex items-center gap-1 font-semibold text-ink-1">
                                   <Building2 className="h-3 w-3 text-ink-3" />
                                   {item.jobLead.company}
@@ -1677,14 +1563,14 @@ function InboxAgentModalContent({
                                       )}
                                     </span>
                                   )}
-                                {item.jobLead.url && (
+                                {item.jobLead.url && navigationUrl(item.jobLead.url) && (
                                   <a
                                     href={item.jobLead.url}
                                     target="_blank"
                                     rel="noreferrer"
                                     className="inline-flex items-center gap-1 font-semibold text-tone-info-ink hover:underline"
                                   >
-                                    Posting Link
+                                    View posting
                                     <ExternalLink className="h-3 w-3" />
                                   </a>
                                 )}
@@ -1695,17 +1581,17 @@ function InboxAgentModalContent({
                               type="button"
                               disabled={isEvaluating || Boolean(evaluatingItemId)}
                               onClick={() => void handleEvaluateLead(item)}
-                              className="ydy-tint-btn inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
+                              className="ydy-tint-btn inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-2 text-sm font-semibold disabled:opacity-50"
                             >
                               {isEvaluatingThis ? (
                                 <>
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                  Evaluating Fit...
+                                  Checking fit…
                                 </>
                               ) : (
                                 <>
                                   <Sparkles className="h-3.5 w-3.5" />
-                                  Evaluate Fit Now →
+                                  Check my fit · 1 AI run
                                 </>
                               )}
                             </button>
@@ -1720,14 +1606,14 @@ function InboxAgentModalContent({
                             <div className="mb-1 flex items-center justify-between gap-2">
                               <label
                                 htmlFor={`workspace-select-${item.id}`}
-                                className="text-[11px] font-semibold text-ink-2"
+                                className="text-sm font-semibold text-ink-2"
                               >
-                                Match to Pipeline Role
+                                Choose a saved job
                               </label>
                               {isAutoMatched && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-tone-pass-ink">
+                                <span className="inline-flex items-center gap-1 text-sm font-semibold text-tone-pass-ink">
                                   <CheckCircle2 className="h-3 w-3" />
-                                  Auto-matched
+                                  Suggested match
                                 </span>
                               )}
                             </div>
@@ -1741,12 +1627,12 @@ function InboxAgentModalContent({
                                   [item.id]: e.target.value,
                                 }))
                               }
-                              className="w-full rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-xs text-ink-1 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg disabled:opacity-50"
+                              className="w-full rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1.5 text-sm text-ink-1 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg disabled:opacity-50"
                             >
                               <option value="">
                                 {workspaces.length === 0
-                                  ? "No jobs in Pipeline yet — evaluate a role first"
-                                  : "Select a tracked job in your Pipeline..."}
+                                  ? "Save a job first"
+                                  : "Choose a saved job…"}
                               </option>
                               {workspaces.map((ws) => (
                                 <option key={ws.id} value={ws.id}>
@@ -1759,19 +1645,19 @@ function InboxAgentModalContent({
 
                           <div className="sm:self-end">
                             {isFiled ? (
-                              <span className="inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] border border-tone-pass-border bg-tone-pass-bg px-3.5 py-1.5 text-xs font-bold text-tone-pass-ink sm:w-auto">
+                              <span className="inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] border border-tone-pass-border bg-tone-pass-bg px-3.5 py-1.5 text-sm font-bold text-tone-pass-ink sm:w-auto">
                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                Filed ✓
+                                Saved ✓
                               </span>
                             ) : (
                               <button
                                 type="button"
                                 disabled={!selectedWsId}
                                 onClick={() => handleFileSingle(item)}
-                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] bg-tone-pass-solid px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] bg-tone-pass-solid px-3.5 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                               >
                                 <Check className="h-3.5 w-3.5" />
-                                File to Pipeline Journal
+                                Save to job
                               </button>
                             )}
                           </div>

@@ -1,4 +1,6 @@
+import { requireAccess, routeError } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
+import { InputError, readJsonObject } from "@/lib/bounded-fetch";
 import { buildRoleSnippet, htmlToCleanText } from "@/lib/html-clean";
 import { jobSources, readJobSources, type SourceJob } from "@/lib/job-sources";
 
@@ -49,20 +51,17 @@ function escapeRegex(value: string): string {
  * Compiles a word-boundary-safe matcher so short tokens like "ai" match
  * "AI", "AI/ML", "(AI)", "Gen-AI" — and NEVER false-match "Training", "Detail", or "Email".
  */
-function buildTermRegex(term: string): RegExp {
+function buildTermRegex(term: string, flags = "i"): RegExp {
   const escaped = escapeRegex(term.trim());
   const startBoundary = /^[a-z0-9]/i.test(term) ? "(?<![a-z0-9])" : "";
   const endBoundary = /[a-z0-9]$/i.test(term) ? "(?![a-z0-9])" : "";
-  return new RegExp(`${startBoundary}${escaped}${endBoundary}`, "i");
+  return new RegExp(`${startBoundary}${escaped}${endBoundary}`, flags);
 }
 
-function countTermOccurrences(text: string, term: string): number {
-  const escaped = escapeRegex(term.trim());
-  const startBoundary = /^[a-z0-9]/i.test(term) ? "(?<![a-z0-9])" : "";
-  const endBoundary = /[a-z0-9]$/i.test(term) ? "(?![a-z0-9])" : "";
-  const rx = new RegExp(`${startBoundary}${escaped}${endBoundary}`, "gi");
-  const matches = text.match(rx);
-  return matches ? matches.length : 0;
+// Scoring only needs zero, one or at least two occurrences.
+function countTermOccurrences(text: string, matcher: RegExp): number {
+  matcher.lastIndex = 0;
+  return !matcher.test(text) ? 0 : matcher.test(text) ? 2 : 1;
 }
 
 function extractSalary(text: string): string {
@@ -126,7 +125,7 @@ function matchesLocationFilter(
   }
 
   // Handle comma/space-separated alias tokens like "nyc" or "sf"
-  const aliasMatches = LOCATION_ALIASES[filter];
+  const aliasMatches = Object.hasOwn(LOCATION_ALIASES, filter) ? LOCATION_ALIASES[filter] : undefined;
   if (aliasMatches) {
     if (aliasMatches.some((alias) => buildTermRegex(alias).test(loc))) return true;
     if (isRemote && GLOBAL_REMOTE_RX.test(location)) return true;
@@ -139,30 +138,31 @@ function matchesLocationFilter(
 }
 
 export async function POST(request: Request) {
+  try { await requireAccess(request, "search"); }
+  catch(error) { return routeError(error); }
   try {
-    const body = (await request.json()) as {
-      query?: string;
-      location?: string;
-      skills?: string[];
-      remoteOnly?: boolean;
-    };
-
-    const query = (body.query || "").trim();
-    const locationFilter = (body.location || "").trim();
-    const remoteOnly = Boolean(body.remoteOnly);
-
+    const body = await readJsonObject(request, 16 * 1024);
+    const { query: rawQuery = "", location = "", remoteOnly = false, skills: rawSkills = [] } = body;
+    if (typeof rawQuery !== "string" || rawQuery.length > 160 ||
+        typeof location !== "string" || location.length > 120 ||
+        typeof remoteOnly !== "boolean" || !Array.isArray(rawSkills) ||
+        rawSkills.length > 64 || rawSkills.some(s => typeof s !== "string" || s.length > 160)) {
+      throw new InputError("Check your search filters or shorten the keywords.");
+    }
+    const query = rawQuery.trim();
+    const locationFilter = location.trim();
     const skills = Array.from(
-      new Set(
-        (body.skills || [])
-          .map((s) => s.trim())
-          .filter((s) => s.length >= 2 && s.length <= 40)
-      )
+      new Set<string>(rawSkills.map(s => s.trim()).filter(s => s.length >= 2 && s.length <= 40))
     ).slice(0, 16);
 
     const rawQueryTokens = query
       .split(/[\s,/|]+/)
       .map((t) => t.replace(/^[-–—:()]+|[-–—:()]+$/g, "").trim())
       .filter((t) => t.length >= 2 && !STOP_WORDS.has(t.toLowerCase()));
+
+    if (rawQueryTokens.length > 12 || rawQueryTokens.some(t => t.length > 64)) {
+      throw new InputError("Search using up to 12 short keywords.");
+    }
 
     const queryTokens = Array.from(
       new Map(rawQueryTokens.map((t) => [t.toLowerCase(), t])).values()
@@ -183,12 +183,11 @@ export async function POST(request: Request) {
       queryTokens.length >= 2 ? buildTermRegex(queryTokens.join(" ")) : null;
     const queryMatchers = queryTokens.map((tok) => ({
       label: tok,
-      lower: tok.toLowerCase(),
+      occurrences: buildTermRegex(tok, "gi"),
       rx: buildTermRegex(tok),
     }));
     const skillMatchers = skills.map((sk) => ({
       label: sk,
-      lower: sk.toLowerCase(),
       rx: buildTermRegex(sk),
     }));
 
@@ -239,7 +238,7 @@ export async function POST(request: Request) {
           bodyHits += 1;
           pushMatch(qm.label);
         } else {
-          const count = countTermOccurrences(cleanText, qm.label);
+          const count = countTermOccurrences(cleanText, qm.occurrences);
           if (count > 0) {
             bodyHits += 1;
             bodyTotalOccurrences += count;
@@ -306,10 +305,12 @@ export async function POST(request: Request) {
 
     const queryLowerTokens = queryTokens.map((t) => t.toLowerCase());
 
+    const endsAt = Date.now() + 12_000;
     const sourcesChecked = await readJobSources(
       jobSources(searchPhrase, queryLowerTokens[0] || "ai"),
       (jobs) => {
         for (const job of jobs) {
+          if (Date.now() >= endsAt || request.signal.aborted) break;
           const scored = scoreCandidate(job);
           if (!scored) continue;
           rawHits.push({
@@ -333,7 +334,8 @@ export async function POST(request: Request) {
             matchedTerms: scored.matchedTerms,
           });
         }
-      }
+      },
+      { signal: request.signal }
     );
 
     // One row per company and title. The employer's own posting wins over a feed's
@@ -362,8 +364,9 @@ export async function POST(request: Request) {
       jobs: deduped,
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Live job search failed.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof InputError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: "Live job search failed." }, { status: 500 });
   }
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { requestAi } from "@/lib/ai-request-client";
+
 import React, { useEffect, useRef, useState } from "react";
 import {
   Ban,
@@ -10,7 +12,6 @@ import {
   GripHorizontal,
   Link2,
   Loader2,
-  Mic,
   Plus,
   Sparkles,
   StickyNote,
@@ -24,11 +25,6 @@ import {
   type BrainDumpCard,
   type DumpTag,
 } from "@/lib/board-sync";
-import {
-  DEFAULT_PROOF_TITLE,
-  PULLING_PROOF_TITLE,
-  titleAfterFailedPull,
-} from "@/lib/proof-link";
 import type { StoredAiSettings } from "@/lib/storage";
 
 type FocusField = "title" | "metric" | "link" | "text";
@@ -50,25 +46,25 @@ const TAG_META: Record<
   { label: string; pill: string; accent: string; bg: string }
 > = {
   role: {
-    label: "Career Role",
+    label: "Job",
     pill: "bg-surface-well text-ink-1 border-hairline-strong",
     accent: "border-t-ink-2",
     bg: "bg-surface-panel",
   },
   metric: {
-    label: "Big Metric",
+    label: "Result",
     pill: "bg-tone-pass-bg text-tone-pass-ink border-tone-pass-border",
     accent: "border-t-tone-pass-solid",
     bg: "bg-surface-panel",
   },
   win: {
-    label: "New Win",
+    label: "Win",
     pill: "bg-tone-info-bg text-tone-info-ink border-tone-info-border",
     accent: "border-t-tone-info-solid",
     bg: "bg-surface-panel",
   },
   project: {
-    label: "Shipped Proof",
+    label: "Project",
     pill: "bg-tone-info-bg text-tone-info-ink border-tone-info-border",
     accent: "border-t-tone-info-solid",
     bg: "bg-surface-panel",
@@ -80,7 +76,7 @@ const TAG_META: Record<
     bg: "bg-surface-panel",
   },
   skill: {
-    label: "Verified Skill",
+    label: "Skill",
     pill: "bg-tone-pass-bg text-tone-pass-ink border-tone-pass-border",
     accent: "border-t-tone-pass-solid",
     bg: "bg-surface-panel",
@@ -92,7 +88,7 @@ const TAG_META: Record<
     bg: "bg-tone-stop-bg",
   },
   raw: {
-    label: "Quick Note",
+    label: "Note",
     pill: "bg-tone-warn-bg text-tone-warn-ink border-tone-warn-border",
     accent: "border-t-tone-warn-solid",
     bg: "bg-tone-warn-bg",
@@ -102,18 +98,18 @@ const TAG_META: Record<
 const GUIDED_STARTERS: GuidedStarter[] = [
   {
     id: "mess",
-    chipLabel: "+ Mess I cleaned up",
+    chipLabel: "+ A problem I solved",
     tag: "win",
-    title: "Mess I cleaned up",
+    title: "A problem I solved",
     focusField: "text",
     icon: Wrench,
     iconHoverClass: "group-hover:text-tone-info-ink",
   },
   {
     id: "metric",
-    chipLabel: "+ Metric / Scale Win",
+    chipLabel: "+ A result I can measure",
     tag: "metric",
-    title: "Big Metric / Scale",
+    title: "Result in numbers",
     metricValue: "",
     focusField: "metric",
     icon: BarChart3,
@@ -121,9 +117,9 @@ const GUIDED_STARTERS: GuidedStarter[] = [
   },
   {
     id: "proof",
-    chipLabel: "+ GitHub / Proof Link",
+    chipLabel: "+ Project link",
     tag: "project",
-    title: "Shipped Proof",
+    title: "Project",
     linkUrl: "",
     focusField: "link",
     icon: Link2,
@@ -131,18 +127,18 @@ const GUIDED_STARTERS: GuidedStarter[] = [
   },
   {
     id: "skill",
-    chipLabel: "+ Skill I forgot to list",
+    chipLabel: "+ A skill I forgot",
     tag: "skill",
-    title: "Verified Skill / Tool",
+    title: "Skill or tool",
     focusField: "text",
     icon: Code2,
     iconHoverClass: "group-hover:text-tone-pass-ink",
   },
   {
     id: "dealbreaker",
-    chipLabel: "+ Hard dealbreaker",
+    chipLabel: "+ What I need in a job",
     tag: "dealbreaker",
-    title: "Hard Dealbreaker",
+    title: "Job requirement",
     focusField: "text",
     icon: Ban,
     iconHoverClass: "group-hover:text-tone-stop-ink",
@@ -157,21 +153,21 @@ function detectFirstUrl(text: string): string | null {
 function getCardTextareaPlaceholder(card: BrainDumpCard): string {
   switch (card.tag) {
     case "win":
-      return "What was broken, what you did to fix it, and the concrete outcome...";
+      return "What did you fix? What changed afterward?";
     case "metric":
-      return "Context behind this metric — baseline, scope, and what you owned...";
+      return "What was the starting point? What did you change?";
     case "project":
-      return "Paste a GitHub repo, case study, talk, or portfolio URL above and click Pull...";
+      return "What did you contribute? Add a public link above if you have one.";
     case "skill":
-      return "Tool, framework, or domain skill + where you used it in production...";
+      return "What skill did you use, and where?";
     case "dealbreaker":
-      return "e.g. Remote US only, $190k+ base, no 5-day on-site...";
+      return "For example, a weekday shift or a minimum salary";
     case "role":
-      return "Key scope, shipped outcomes, and measurable bullets for this role...";
+      return "What were you responsible for? What did you achieve?";
     case "leadership":
-      return "Team size, coaching, cross-functional scope, or org-level impact...";
+      return "Who did you lead or train? What changed for the team?";
     default:
-      return "Dump raw details, metrics, or paste any link...";
+      return "What do you want to remember?";
   }
 }
 
@@ -206,7 +202,6 @@ interface BrainDumpCanvasProps {
   cards: BrainDumpCard[];
   aiSettings: StoredAiSettings;
   onChangeCards: (next: BrainDumpCard[]) => void;
-  onLaunchVoice: (focusPrompt?: string) => void;
   onNotify?: (kind: "ok" | "error", text: string) => void;
 }
 
@@ -214,15 +209,12 @@ export function BrainDumpCanvas({
   cards,
   aiSettings,
   onChangeCards,
-  onLaunchVoice,
   onNotify,
 }: BrainDumpCanvasProps) {
   const [draft, setDraft] = useState("");
   const [selectedTag, setSelectedTag] = useState<DumpTag>("win");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [fetchingCardId, setFetchingCardId] = useState<string | null>(null);
-  // Links that failed: leaving the link box doesn't try them again, Pull does.
-  const unreadableLinksRef = useRef(new Set<string>());
   const [recentlySpawnedId, setRecentlySpawnedId] = useState<string | null>(
     null
   );
@@ -302,11 +294,11 @@ export function BrainDumpCanvas({
           board.scrollTo({
             left: targetLeft,
             top: targetTop,
-            behavior: "smooth",
+            behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth",
           });
         }
       } else if (activeNode) {
-        activeNode.scrollIntoView({ behavior: "smooth", block: "center" });
+        activeNode.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth", block: "center" });
       }
 
       if (pending.shouldFocus && activeNode) {
@@ -344,25 +336,12 @@ export function BrainDumpCanvas({
 
   const pullAndOptimizeLink = async (cardId: string, rawUrl: string) => {
     const cleanUrl = rawUrl.trim();
-    if (!cleanUrl) return;
+    const original = cardsRef.current.find(card => card.id === cardId);
+    if (!cleanUrl || !original || fetchingCardId) return;
     setFetchingCardId(cardId);
     try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      const useByok =
-        aiSettings.mode === "byok" && Boolean(aiSettings.apiKey.trim());
-      if (useByok) headers["x-byok-key"] = aiSettings.apiKey.trim();
-
-      const res = await fetch("/api/fetch-proof", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          url: cleanUrl,
-          mode: useByok ? "byok" : "free_hosted",
-          provider: aiSettings.provider,
-          model: aiSettings.model,
-        }),
+      const res = await requestAi("fetch-proof", aiSettings, {
+        url: cleanUrl,
       });
       const json = (await res.json()) as {
         ok?: boolean;
@@ -373,9 +352,17 @@ export function BrainDumpCanvas({
         error?: string;
       };
       if (!res.ok || !json.ok) {
-        throw new Error(json.error || "Could not pull link details.");
+        throw new Error(json.error || "We couldn’t read this link.");
       }
 
+      if (cardsRef.current.find(card => card.id === cardId) !== original) {
+        onNotify?.("error", "This note changed while the link was loading. Your edits are still here.");
+        return;
+      }
+      const details = [json.title, json.summary, json.metricHighlight].filter(Boolean).join("\n\n");
+      if (!details || !window.confirm(
+        "Does this excerpt describe your own work? Confirm to replace this note’s title and text.\n\n" + details
+      )) return;
       onChangeCards(
         cardsRef.current.map((c) =>
           c.id === cardId
@@ -391,14 +378,8 @@ export function BrainDumpCanvas({
             : c
         )
       );
-      onNotify?.("ok", `Pulled & summarized proof from ${cleanUrl}`);
+      onNotify?.("ok", "Added the excerpt you confirmed.");
     } catch (err) {
-      unreadableLinksRef.current.add(cleanUrl);
-      onChangeCards(
-        cardsRef.current.map((c) =>
-          c.id === cardId ? { ...c, title: titleAfterFailedPull(c.title) } : c
-        )
-      );
       onNotify?.(
         "error",
         err instanceof Error ? err.message : "Could not fetch link."
@@ -429,20 +410,18 @@ export function BrainDumpCanvas({
 
     const defaultTitle =
       effectiveTag === "metric"
-        ? "Big Metric / Scale"
+        ? "Result in numbers"
         : effectiveTag === "dealbreaker"
-        ? "Hard Dealbreaker"
+        ? "Job requirement"
         : effectiveTag === "project"
-        ? detectedUrl
-          ? PULLING_PROOF_TITLE
-          : DEFAULT_PROOF_TITLE
+        ? "Project"
         : effectiveTag === "skill"
-        ? "Verified Skill / Tool"
+        ? "Skill or tool"
         : effectiveTag === "role"
-        ? "Role / Experience"
+        ? "Job"
         : effectiveTag === "win"
-        ? "New Win"
-        : "Live Career Note";
+        ? "Accomplishment"
+        : "Note";
 
     const resolvedMetricValue =
       options?.metricValue !== undefined
@@ -525,11 +504,6 @@ export function BrainDumpCanvas({
     highlightTimerRef.current = window.setTimeout(() => {
       setRecentlySpawnedId((curr) => (curr === id ? null : curr));
     }, 2400);
-
-    // Automatically pull & optimize proof if a URL was dropped in!
-    if (detectedUrl) {
-      void pullAndOptimizeLink(id, detectedUrl);
-    }
   };
 
   const spawnFromStarter = (starter: GuidedStarter) => {
@@ -637,39 +611,39 @@ export function BrainDumpCanvas({
     if (card.source === "master_sync") {
       return (
         <span
-          className="whitespace-nowrap rounded-full border border-hairline bg-surface-well px-2 py-0.5 text-[9.5px] font-semibold tracking-wide text-ink-3"
-          title="Synced from your Master Resume"
+          className="whitespace-nowrap rounded-full border border-hairline bg-surface-well px-2 py-0.5 text-sm font-semibold tracking-wide text-ink-3"
+          title="From your résumé"
         >
-          Master
+          Résumé
         </span>
       );
     }
     if (card.tag === "dealbreaker") {
       return (
         <span
-          className="whitespace-nowrap rounded-full border border-tone-stop-border bg-tone-stop-bg px-2 py-0.5 text-[9.5px] font-semibold tracking-wide text-tone-stop-ink"
-          title="Active dealbreaker checked on every job score"
+          className="whitespace-nowrap rounded-full border border-tone-stop-border bg-tone-stop-bg px-2 py-0.5 text-sm font-semibold tracking-wide text-tone-stop-ink"
+          title="What you need in a job"
         >
-          Boundary
+          Preference
         </span>
       );
     }
     if (card.folded) {
       return (
         <span
-          className="whitespace-nowrap rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-[9.5px] font-semibold tracking-wide text-tone-pass-ink"
-          title="Folded into your Master Resume (edit anytime to re-fold)"
+          className="whitespace-nowrap rounded-full border border-tone-pass-border bg-tone-pass-bg px-2 py-0.5 text-sm font-semibold tracking-wide text-tone-pass-ink"
+          title="Already added to your résumé"
         >
-          Folded ✓
+          Added ✓
         </span>
       );
     }
     return (
       <span
-        className="whitespace-nowrap rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 text-[9.5px] font-semibold tracking-wide text-tone-info-ink"
-        title="Live note included in every job score — ready to fold into Master Resume"
+        className="whitespace-nowrap rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 text-sm font-semibold tracking-wide text-tone-info-ink"
+        title="Review this note before adding it to your résumé"
       >
-        Live Note
+        New note
       </span>
     );
   };
@@ -681,73 +655,59 @@ export function BrainDumpCanvas({
     return (
       <div className="min-w-0 space-y-2 p-3">
         <input
+          aria-label="Note title"
           data-card-field="title"
           value={card.title || ""}
           onChange={(e) => updateCard(card.id, { title: e.target.value })}
-          placeholder="Card title..."
-          className="w-full min-w-0 border-0 bg-transparent p-0 font-display text-[13px] font-bold tracking-[-0.01em] text-ink-1 placeholder:text-ink-3 focus:outline-none"
+          placeholder="Note title"
+          className="w-full min-w-0 border-0 bg-transparent p-0 font-display text-sm font-bold tracking-[-0.01em] text-ink-1 placeholder:text-ink-3 focus:outline-none"
         />
 
         {card.subtitle && (
-          <div className="font-mono text-[10px] text-ink-3 tabular-nums">
+          <div className="font-mono text-sm text-ink-3 tabular-nums">
             {card.subtitle}
           </div>
         )}
 
         {(card.tag === "metric" || card.metricValue !== undefined) && (
           <input
+            aria-label="Result in numbers"
             data-card-field="metric"
             value={card.metricValue || ""}
             onChange={(e) =>
               updateCard(card.id, { metricValue: e.target.value })
             }
-            placeholder="e.g. $2.4M ARR, -45% p99 latency, 12-person team"
-            className="w-full min-w-0 rounded-[10px] border border-tone-pass-border bg-tone-pass-bg px-2.5 py-1.5 font-display text-sm font-extrabold text-tone-pass-ink tabular-nums placeholder:font-sans placeholder:text-[11px] placeholder:font-medium placeholder:text-ink-3 transition-colors focus:border-tone-pass-solid focus:bg-surface-input focus:outline-none focus:ring-2 focus:ring-tone-pass-bg"
+            placeholder="For example, trained 12 employees"
+            className="w-full min-w-0 rounded-[10px] border border-tone-pass-border bg-tone-pass-bg px-2.5 py-1.5 font-display text-sm font-extrabold text-tone-pass-ink tabular-nums placeholder:font-sans placeholder:text-sm placeholder:font-medium placeholder:text-ink-3 transition-colors focus:border-tone-pass-solid focus:bg-surface-input focus:outline-none focus:ring-2 focus:ring-tone-pass-bg"
           />
         )}
 
         {(card.tag === "project" || card.linkUrl !== undefined) && (
           <div className="flex min-w-0 items-center gap-1.5">
             <input
+              aria-label="Public project link"
               data-card-field="link"
               value={card.linkUrl || ""}
               onChange={(e) => updateCard(card.id, { linkUrl: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && linkCandidate && !isFetchingThis) {
-                  e.preventDefault();
-                  void pullAndOptimizeLink(card.id, linkCandidate);
-                }
-              }}
-              onBlur={(e) => {
-                const val = e.target.value.trim();
-                if (
-                  val &&
-                  !card.text.trim() &&
-                  /^https?:\/\//i.test(val) &&
-                  !unreadableLinksRef.current.has(val)
-                ) {
-                  void pullAndOptimizeLink(card.id, val);
-                }
-              }}
-              placeholder="Paste GitHub / portfolio / talk URL..."
-              className="w-full min-w-0 flex-1 rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1 font-mono text-[10px] text-tone-info-ink placeholder:font-sans placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+              placeholder="Public project link"
+              className="w-full min-w-0 flex-1 rounded-[10px] border border-hairline bg-surface-input px-2.5 py-1 font-mono text-sm text-tone-info-ink placeholder:font-sans placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
             />
             <button
               type="button"
-              disabled={isFetchingThis || !linkCandidate}
+              disabled={fetchingCardId !== null || !linkCandidate}
               onClick={() =>
                 linkCandidate &&
                 void pullAndOptimizeLink(card.id, linkCandidate)
               }
-              className="ydy-tint-btn inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1 text-[10px] font-semibold disabled:opacity-40"
-              title="Pull from URL & summarize proof"
+              className="ydy-tint-btn inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1 text-sm font-semibold disabled:opacity-40"
+              title="Use one AI run to find an excerpt from this page"
             >
               {isFetchingThis ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
                 <Globe className="h-3 w-3 text-white/90" />
               )}
-              Pull
+              Excerpt · 1 AI run
             </button>
           </div>
         )}
@@ -757,26 +717,27 @@ export function BrainDumpCanvas({
           linkCandidate && (
             <button
               type="button"
-              disabled={isFetchingThis}
+              disabled={fetchingCardId !== null}
               onClick={() => void pullAndOptimizeLink(card.id, linkCandidate)}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-tone-info-border bg-tone-info-bg px-2.5 py-1 text-[10.5px] font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-tone-info-border bg-tone-info-bg px-2.5 py-1 text-sm font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover disabled:opacity-50"
             >
               {isFetchingThis ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
                 <Sparkles className="h-3 w-3" />
               )}
-              Pull &amp; summarize link
+              Get excerpt · 1 AI run
             </button>
           )}
 
         <textarea
+          aria-label="Note details"
           data-card-field="text"
           rows={card.tag === "role" ? 5 : 4}
           value={card.text}
           onChange={(e) => updateCard(card.id, { text: e.target.value })}
           placeholder={getCardTextareaPlaceholder(card)}
-          className="w-full min-w-0 resize-none border-0 bg-transparent p-0 text-[11.5px] leading-[1.55] text-ink-2 placeholder:text-ink-3 transition-colors focus:text-ink-1 focus:outline-none"
+          className="w-full min-w-0 resize-none border-0 bg-transparent p-0 text-sm leading-[1.55] text-ink-2 placeholder:text-ink-3 transition-colors focus:text-ink-1 focus:outline-none"
         />
       </div>
     );
@@ -800,7 +761,7 @@ export function BrainDumpCanvas({
             aria-label="Card category"
             value={selectedTag}
             onChange={(e) => setSelectedTag(e.target.value as DumpTag)}
-            className="h-9 shrink-0 whitespace-nowrap rounded-[10px] border border-hairline bg-surface-input px-3 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+            className="h-9 shrink-0 whitespace-nowrap rounded-[10px] border border-hairline bg-surface-input px-3 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
           >
             {(
               [
@@ -818,6 +779,7 @@ export function BrainDumpCanvas({
             ))}
           </select>
           <input
+            aria-label="New note"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -826,23 +788,23 @@ export function BrainDumpCanvas({
                 addQuickCapture();
               }
             }}
-            placeholder="Pin any win, metric, or paste a GitHub/project URL (auto-fetches & summarizes proof!)..."
-            className="h-9 min-w-0 w-full flex-1 rounded-[10px] border border-hairline bg-surface-input px-3.5 text-xs text-ink-1 placeholder:text-ink-3 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+            placeholder="Add an accomplishment, skill or public link…"
+            className="h-9 min-w-0 w-full flex-1 rounded-[10px] border border-hairline bg-surface-input px-3.5 text-sm text-ink-1 placeholder:text-ink-3 transition-colors hover:border-hairline-strong focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
           />
           <button
             type="button"
             disabled={!draft.trim()}
             onClick={addQuickCapture}
-            className="ydy-tint-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-4 text-xs font-semibold disabled:opacity-40"
+            className="ydy-tint-btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span className="whitespace-nowrap">Pin to Canvas</span>
+            <span className="whitespace-nowrap">Add note</span>
           </button>
         </div>
 
         {/* 1-Click Guided Capture Starters */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2">
-          <span className="mr-1 whitespace-nowrap text-[11px] font-medium text-ink-3">
+          <span className="mr-1 whitespace-nowrap text-sm font-medium text-ink-3">
             Quick add
           </span>
           {GUIDED_STARTERS.map((starter) => {
@@ -852,7 +814,7 @@ export function BrainDumpCanvas({
                 key={starter.id}
                 type="button"
                 onClick={() => spawnFromStarter(starter)}
-                className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface-well px-3 py-1 text-[11.5px] font-medium text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
+                className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface-well px-3 py-1 text-sm font-medium text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
               >
                 <Icon
                   className={`h-3.5 w-3.5 text-ink-3 transition-colors ${starter.iconHoverClass}`}
@@ -870,13 +832,13 @@ export function BrainDumpCanvas({
         className="ydy-canvas-surface relative flex min-w-0 scroll-mt-4 flex-col overflow-hidden rounded-[18px] border border-hairline shadow-[var(--glass-shadow)] md:flex-row"
       >
         {/* Detached Floating Liquid Glass Left Tool Dock */}
-        <div className="z-10 flex shrink-0 flex-row items-center gap-1 overflow-x-auto p-2 md:w-[76px] md:flex-col md:py-3 md:pl-3 md:pr-0">
+        <div className="z-10 flex shrink-0 flex-row items-center gap-1 overflow-x-auto p-2 md:w-[86px] md:flex-col md:py-3 md:pl-3 md:pr-0">
           <div className="ydy-canvas-dock flex flex-row items-center gap-1 rounded-[18px] p-1.5 md:flex-col md:py-2.5">
             <button
               type="button"
               onClick={() => spawnCard("raw", "", { autoFocus: true })}
-              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-[10px] font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
-              title="Pin Quick Note"
+              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-sm font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
+              title="Pin Note"
             >
               <StickyNote className="h-4 w-4 text-tone-warn-ink" />
               <span>Note</span>
@@ -885,45 +847,45 @@ export function BrainDumpCanvas({
               type="button"
               onClick={() =>
                 spawnCard("metric", "", {
-                  title: "Big Metric / Scale",
+                  title: "Result in numbers",
                   metricValue: "",
                   focusField: "metric",
                   autoFocus: true,
                 })
               }
-              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-[10px] font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
-              title="Pin Big Metric"
+              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-sm font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
+              title="Pin Result in numbers"
             >
               <BarChart3 className="h-4 w-4 text-tone-pass-ink" />
-              <span>Metric</span>
+              <span>Result</span>
             </button>
             <button
               type="button"
               onClick={() =>
                 spawnCard("project", "", {
-                  title: "Shipped Proof",
+                  title: "Project",
                   linkUrl: "",
                   focusField: "link",
                   autoFocus: true,
                 })
               }
-              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-[10px] font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
-              title="Pin Shipped Proof / Auto-Fetch Link"
+              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-sm font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
+              title="Add a project"
             >
               <Link2 className="h-4 w-4 text-tone-info-ink" />
-              <span>Proof</span>
+              <span>Link</span>
             </button>
             <button
               type="button"
               onClick={() =>
                 spawnCard("role", "", {
-                  title: "Role / Experience",
+                  title: "Job",
                   focusField: "title",
                   autoFocus: true,
                 })
               }
-              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-[10px] font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
-              title="Pin Career Role"
+              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-sm font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
+              title="Add a job"
             >
               <Briefcase className="h-4 w-4 text-ink-1" />
               <span>Role</span>
@@ -932,26 +894,16 @@ export function BrainDumpCanvas({
               type="button"
               onClick={() =>
                 spawnCard("dealbreaker", "", {
-                  title: "Hard Dealbreaker",
+                  title: "Job requirement",
                   focusField: "text",
                   autoFocus: true,
                 })
               }
-              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-[10px] font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
+              className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-sm font-semibold text-ink-2 transition-colors hover:bg-surface-hover hover:text-ink-1"
               title="Pin Dealbreaker"
             >
               <Ban className="h-4 w-4 text-tone-stop-ink" />
               <span>No-Go</span>
-            </button>
-            <div className="hidden h-px w-7 bg-hairline md:my-1.5 md:block" />
-            <button
-              type="button"
-              onClick={() => onLaunchVoice()}
-              className="ydy-tint-btn flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-2 text-[10px] font-semibold"
-              title="Pull up Real-Talk Liz while viewing your canvas"
-            >
-              <Mic className="h-4 w-4 text-white" />
-              <span>Liz</span>
             </button>
           </div>
         </div>
@@ -974,12 +926,10 @@ export function BrainDumpCanvas({
                 <Sparkles className="h-5 w-5" />
               </div>
               <h3 className="mt-4 font-display text-lg font-bold tracking-tight text-ink-1">
-                Your YouDoYouCanvas is a clean blank slate
+                What would you like to remember?
               </h3>
-              <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-ink-2">
-                Pin a real win, scale metric, shipped link, or non-negotiable
-                boundary below — everything here stays grounded in your actual
-                work and feeds your job fit scores automatically.
+              <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-2">
+                Start a note about a project, a result or something you need in your next job.
               </p>
 
               <div className="mt-6 flex max-w-xl flex-wrap items-center justify-center gap-2">
@@ -990,7 +940,7 @@ export function BrainDumpCanvas({
                       key={starter.id}
                       type="button"
                       onClick={() => spawnFromStarter(starter)}
-                      className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-hairline bg-surface-panel px-3 py-2 text-xs font-medium text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
+                      className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-hairline bg-surface-panel px-3 py-2 text-sm font-medium text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                     >
                       <Icon
                         className={`h-3.5 w-3.5 text-ink-3 transition-colors ${starter.iconHoverClass}`}
@@ -1002,21 +952,8 @@ export function BrainDumpCanvas({
               </div>
 
               <div className="mt-6 flex flex-col items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onLaunchVoice(
-                      "Help me surface 3 concrete wins, metrics, or shipped projects to pin onto my blank YouDoYouCanvas."
-                    )
-                  }
-                  className="ydy-tint-btn inline-flex items-center gap-2 whitespace-nowrap rounded-[10px] px-4 py-2.5 text-xs font-semibold"
-                >
-                  <Mic className="h-3.5 w-3.5 text-white" />
-                  Talk through wins with Real-Talk Liz
-                </button>
-                <p className="text-[11px] text-ink-3">
-                  Or upload a resume above, drop any URL in the quick-drop bar,
-                  or double-click anywhere on the grid.
+                <p className="text-sm text-ink-3">
+                  Type a note above or choose a prompt.
                 </p>
               </div>
             </div>
@@ -1026,17 +963,17 @@ export function BrainDumpCanvas({
               className="relative hidden md:block"
               style={{ width: `${boardWidth}px`, height: `${boardHeight}px` }}
             >
-              <div className="pointer-events-none absolute top-4 left-[28px] flex items-center gap-2 whitespace-nowrap text-[11px] font-semibold text-ink-3">
+              <div className="pointer-events-none absolute top-4 left-[28px] flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-ink-3">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-3" />
-                <span>Career Roles · Synced from Master</span>
+                <span>Jobs from your résumé</span>
               </div>
-              <div className="pointer-events-none absolute top-4 left-[352px] flex items-center gap-2 whitespace-nowrap text-[11px] font-semibold text-ink-3">
+              <div className="pointer-events-none absolute top-4 left-[352px] flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-ink-3">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tone-pass-solid" />
-                <span>Verified Metrics</span>
+                <span>Results</span>
               </div>
-              <div className="pointer-events-none absolute top-4 left-[676px] flex items-center gap-2 whitespace-nowrap text-[11px] font-semibold text-ink-3">
+              <div className="pointer-events-none absolute top-4 left-[676px] flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-ink-3">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tone-info-solid" />
-                <span>Proof Links &amp; Live Notes</span>
+                <span>Links and notes</span>
                 <span className="font-normal opacity-65">· Double-click grid to add</span>
               </div>
 
@@ -1074,7 +1011,7 @@ export function BrainDumpCanvas({
                       <div className="flex min-w-0 items-center gap-1.5">
                         <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                         <span
-                          className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.pill}`}
+                          className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-semibold ${meta.pill}`}
                         >
                           {meta.label}
                         </span>
@@ -1118,7 +1055,7 @@ export function BrainDumpCanvas({
                   >
                     <div className="flex min-w-0 items-center justify-between gap-2 border-b border-hairline px-3 py-2">
                       <span
-                        className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.pill}`}
+                        className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-semibold ${meta.pill}`}
                       >
                         {meta.label}
                       </span>

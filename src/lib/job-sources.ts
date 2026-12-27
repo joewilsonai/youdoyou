@@ -103,8 +103,13 @@ export const LEVER_BOARDS: Board[] = [
   { slug: "wealthfront", company: "Wealthfront" },
 ];
 
+const MAX_ROWS_PER_SOURCE = 300;
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+const MAX_CONCURRENT = 4;
+const MAX_SEARCH_MS = 12_000;
+
 const text = (value: unknown) =>
-  typeof value === "string" ? decodeHtmlEntities(value).trim() : "";
+  typeof value === "string" ? decodeHtmlEntities(value.slice(0, 512)).trim().slice(0, 256) : "";
 
 /** YYYY-MM-DD from an ISO date, or a Unix time in seconds or milliseconds. */
 function day(value: unknown): string {
@@ -125,10 +130,10 @@ export function formatPay(
 ): string {
   const [low, high] = [Number(min), Number(max)];
   if (!(low > 0) || !(high > 0)) return "";
-  const code = (currency || "USD").toUpperCase();
+  const code = (text(currency) || "USD").slice(0, 8).toUpperCase();
   const amount = (n: number) =>
     `${SYMBOLS[code] ?? `${code} `}${n.toLocaleString("en-US")}`;
-  const per = /hour|day|week|month/i.exec((period || "").replace(/dai/i, "day"));
+  const per = /hour|day|week|month/i.exec(text(period).replace(/dai/i, "day"));
   return `${amount(low)} - ${amount(high)}${per ? ` per ${per[0].toLowerCase()}` : ""}`;
 }
 
@@ -141,7 +146,7 @@ function withRemote(location: string, remote: boolean): string {
 function rows<T>(data: unknown, key?: string): T[] {
   const list = key ? (data as Record<string, unknown> | null)?.[key] : data;
   return Array.isArray(list)
-    ? list.filter((row) => row && typeof row === "object")
+    ? list.slice(0, MAX_ROWS_PER_SOURCE).filter((row) => row && typeof row === "object")
     : [];
 }
 
@@ -230,7 +235,7 @@ function lever({ slug, company }: Board): JobSource {
       }>(data).map((j) => {
         const isRemote = j.workplaceType === "remote";
         const places = j.categories?.allLocations?.length
-          ? j.categories.allLocations.join(" / ")
+          ? j.categories.allLocations.slice(0, 12).join(" / ")
           : j.categories?.location;
         const pay = j.salaryRange;
         return {
@@ -246,7 +251,7 @@ function lever({ slug, company }: Board): JobSource {
           publishedAt: day(j.createdAt),
           description: [
             j.descriptionPlain,
-            ...(j.lists || []).map((l) => `${l.text || ""}\n${l.content || ""}`),
+            ...(j.lists || []).slice(0, 32).map((l) => `${l.text || ""}\n${l.content || ""}`),
             j.additionalPlain,
           ]
             .filter(Boolean)
@@ -349,7 +354,7 @@ function himalayas(phrase: string): JobSource {
         title: text(j.title),
         company: text(j.companyName),
         location:
-          (j.locationRestrictions || [])
+          (j.locationRestrictions || []).slice(0, 12)
             .map((l) => text(typeof l === "string" ? l : l?.name))
             .filter(Boolean)
             .join(", ") || "Worldwide",
@@ -394,53 +399,89 @@ const REMOTE_OK: JobSource = {
       })),
 };
 
-export const COMPANY_COUNT =
-  GREENHOUSE_BOARDS.length + ASHBY_BOARDS.length + LEVER_BOARDS.length;
-
-/** The company boards plus the four remote feeds. */
+// These counts are also displayed in the UI. Each search gets four feeds and
+// a mix of employer boards, with any employer named in the query first.
+export const COMPANY_COUNT = 12;
 export const SOURCE_COUNT = COMPANY_COUNT + 4;
 
+const CORE_BOARDS = new Set([
+  "Anthropic", "GitLab", "Reddit", "Vercel", "OpenAI", "Linear", "Palantir", "Outreach",
+]);
+
 export function jobSources(phrase: string, tag: string): JobSource[] {
+  const employers = [
+    ...GREENHOUSE_BOARDS.map(greenhouse),
+    ...ASHBY_BOARDS.map(ashby),
+    ...LEVER_BOARDS.map(lever),
+  ];
+  const query = phrase.toLowerCase();
+  const named = employers.filter(s => query.includes(s.name.toLowerCase()));
+  const core = employers.filter(s => CORE_BOARDS.has(s.name));
+  const others = employers.filter(s => !CORE_BOARDS.has(s.name));
+  // Vary the remaining boards by query, keeping repeated searches consistent.
+  let start = 0;
+  for (const char of query) start = (start * 31 + char.charCodeAt(0)) % others.length;
+  const selected = new Set([...named, ...core, ...others.slice(start), ...others.slice(0, start)]);
   return [
     remotive(phrase),
     jobicy(tag),
     himalayas(phrase),
     REMOTE_OK,
-    ...GREENHOUSE_BOARDS.map(greenhouse),
-    ...ASHBY_BOARDS.map(ashby),
-    ...LEVER_BOARDS.map(lever),
+    ...Array.from(selected).slice(0, COMPANY_COUNT),
   ];
 }
 
-/**
- * Reads every source, a few at a time, and hands each answer to `onJobs` as it
- * arrives, so one search never holds all the boards in memory. A source that is
- * down or slow is skipped, and nothing new is read once `deadlineMs` has passed.
- * Returns how many sources answered.
- */
+function boundedRows(jobs: SourceJob[]): SourceJob[] {
+  return jobs.slice(0, MAX_ROWS_PER_SOURCE).filter(job =>
+    job.title && typeof job.url === "string" && job.url.length <= 4096 &&
+    typeof job.description === "string" && job.id.length <= 256
+  ).map(job => ({
+    ...job,
+    location: job.location.slice(0, 256),
+    description: job.description.slice(0, 32_000),
+  }));
+}
+
+/** Each source gets one request. Skip unavailable or oversized feeds and keep
+ * successful answers. Even callers supplying their own queue can't raise caps. */
 export async function readJobSources(
   sources: JobSource[],
   onJobs: (jobs: SourceJob[]) => void,
-  { atOnce = 24, deadlineMs = 17000 } = {}
+  { atOnce = MAX_CONCURRENT, deadlineMs = MAX_SEARCH_MS, signal }: {
+    atOnce?: number;
+    deadlineMs?: number;
+    signal?: AbortSignal;
+  } = {}
 ): Promise<number> {
-  const endsAt = Date.now() + deadlineMs;
-  const queue = [...sources];
+  // The browser imports the board counts. Keep Node's DNS and HTTP modules
+  // on the server side of that shared module boundary.
+  const endsAt = Date.now() + Math.min(deadlineMs, MAX_SEARCH_MS);
+  const server = typeof window === "undefined" ? await import("./bounded-fetch") : null;
+  if (!server) throw new Error("Job feeds require a server.");
+  const { fetchBounded } = server;
+  const queue = sources.slice(0, SOURCE_COUNT);
   let answered = 0;
 
   const worker = async () => {
     for (let s = queue.shift(); s; s = queue.shift()) {
-      const left = Math.min(s.timeoutMs, endsAt - Date.now());
-      if (left <= 0) return;
+      const left = Math.min(s.timeoutMs, 5000, endsAt - Date.now());
+      if (left <= 0 || signal?.aborted) return;
       try {
-        const res = await fetch(s.url, {
-          signal: AbortSignal.timeout(left),
+        const res = await fetchBounded(s.url, {
+          signal,
+          timeoutMs: left,
+          maxBytes: MAX_SOURCE_BYTES,
+          maxRedirects: 0,
           headers: {
             "User-Agent": "YouDoYouJobSearch/1.0",
             Accept: "application/json",
           },
         });
         if (!res.ok) continue;
-        onJobs(s.parse(await res.json()));
+        if (Date.now() >= endsAt || signal?.aborted) return;
+        const jobs = boundedRows(s.parse(await res.json()));
+        if (Date.now() >= endsAt || signal?.aborted) return;
+        onJobs(jobs);
         answered += 1;
       } catch {
         // Skipped: the other sources still answer.
@@ -448,6 +489,6 @@ export async function readJobSources(
     }
   };
 
-  await Promise.all(Array.from({ length: atOnce }, worker));
+  await Promise.all(Array.from({ length: Math.min(atOnce, MAX_CONCURRENT, queue.length) }, worker));
   return answered;
 }

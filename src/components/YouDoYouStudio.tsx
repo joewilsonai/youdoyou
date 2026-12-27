@@ -1,6 +1,12 @@
 "use client";
 
+import { newAlertJobs } from "@/lib/morning-jobs";
+import { AI_USAGE_CHANGED, requestAi } from "@/lib/ai-request-client";
+
+import { confirmationOptions, confirmFacts } from "@/lib/confirm-facts";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import {
   AlertTriangle,
   ArrowRight,
@@ -11,7 +17,7 @@ import {
   Layers,
   Loader2,
   Plus,
-  Puzzle,
+  FileJson,
   Search,
   ShieldCheck,
   Sparkles,
@@ -28,7 +34,6 @@ import {
   type BrainDumpCard,
 } from "@/lib/board-sync";
 import {
-  buildResumeFilename,
   masterResumeToMarkdown,
   renderAtsCvHtml,
 } from "@/lib/cv-renderer";
@@ -37,24 +42,23 @@ import {
   MAX_JOBS_PER_SYNC,
   mergeLinkedInQueues,
 } from "@/lib/linkedin-queue";
-import { buildApplyPacketFromWorkspace } from "@/lib/inbox-agent";
-import {
-  analyzeMasterResumeHealth,
-  buildMasterResumeCoachSummaryForLiz,
-} from "@/lib/master-coach";
 import {
   needsDirectApplyLookup,
   type DirectApplySearchResult,
 } from "@/lib/direct-apply-utils";
+import {scoreBatch} from "@/lib/score-batch";
+import { PREVIEW_DEMOS } from "@/lib/preview-demos";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "@/lib/demo-data";
+import { EXTENSION_ENABLED, EXTENSION_VERSION } from "@/lib/extension-version";
 import {
-  clearLizMemory,
+  clearStudioStorage,
   loadAiSettings,
   loadInboxCaptures,
   loadLinkedInQueue,
   loadLizMemory,
   loadMasterResume,
   loadWorkspaces,
+  openStudioStorage,
   sanitizeLizMemory,
   saveAiSettings,
   saveInboxCaptures,
@@ -62,15 +66,17 @@ import {
   saveLizMemory,
   saveMasterResume,
   saveWorkspaces,
+  STUDIO_OWNER_KEY,
+  studioStorage,
   type StoredAiSettings,
 } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { loadVaultJobs, VaultError, VaultSync } from "@/lib/vault-sync";
 import { keepTrackerRecord } from "@/lib/tracker-import";
 import {
   appendStatusHistory,
   computeMasterFingerprint,
   formatFitScore,
-  formatRelationshipAndJournalForLiz,
   hasFitScore,
   recordWorkspaceChange,
   TRACKER_STATUS_LABELS,
@@ -99,6 +105,8 @@ import {
   type AuthUserInfo,
 } from "./AccountPrivacyModal";
 import { AddJobHubModal } from "./AddJobHubModal";
+import { ApplicationBridge } from "./ApplicationBridge";
+import { clearApplicationData, type Review } from "@/lib/application-handoff";
 import { ApplyPrepTab } from "./ApplyPrepTab";
 import {
   EvaluationProgressCard,
@@ -109,11 +117,7 @@ import { InboxAgentModal } from "./InboxAgentModal";
 import { JobSearchModal } from "./JobSearchModal";
 import { LinkedInImportModal } from "./LinkedInImportModal";
 import { MasterResumeTab } from "./MasterResumeTab";
-import {
-  NebulaVoiceInterview,
-  type LizAvailableJob,
-} from "./NebulaVoiceInterview";
-import { OnboardingWizard } from "./OnboardingWizard";
+import { OnboardingWizard, StudioDialog } from "./OnboardingWizard";
 import { ScorecardTab } from "./ScorecardTab";
 import {
   TailorDiffTab,
@@ -132,6 +136,30 @@ const DEMO_BYPASS_KEY = "youdoyou.demoBypass.v1";
 const PENDING_LINKEDIN_IMPORT_KEY = "youdoyou.pendingLinkedInImport.v1";
 const PENDING_INBOX_IMPORT_KEY = "youdoyou.pendingInboxImport.v1";
 
+function disconnectExtension(ownerId: string | null) {
+  window.dispatchEvent(new CustomEvent("youdoyou:disconnect", { detail: ownerId }));
+  // Older installations only understand the individual cleanup messages.
+  const installed = document.documentElement.dataset.youdoyouExtension;
+  if (!installed || installed === EXTENSION_VERSION) return;
+  for (const type of [
+    "YOUDOYOU_WEB_CLEAR_ALL", "YOUDOYOU_WEB_CLEAR_INBOX", "YOUDOYOU_WEB_CLEAR_PENDING",
+    "YOUDOYOU_WEB_CLEAR_PENDING_INBOX", "YOUDOYOU_WEB_SET_APPLY_PACKET",
+  ]) {
+    window.postMessage({ source: "youdoyou-web", type, ownerId, packet: null }, window.location.origin);
+  }
+}
+
+function sessionFlag(key: string, value?: string | null) {
+  try {
+    if (value === null) window.sessionStorage.removeItem(key);
+    else if (value !== undefined) window.sessionStorage.setItem(key, value);
+    else return window.sessionStorage.getItem(key);
+  } catch {
+    // Private browsing may disable storage.
+  }
+  return null;
+}
+
 const WARMTH_RANK: Record<RelationshipWarmth, number> = {
   cold: 0,
   warm_contact: 1,
@@ -141,11 +169,13 @@ const WARMTH_RANK: Record<RelationshipWarmth, number> = {
   hiring_manager_direct: 5,
 };
 
+type QueueRequest = (init: RequestInit) => Promise<Response>;
+
 /** Puts jobs in the signed-in user's account. False when any of them did not arrive. */
-async function saveJobsToAccount(jobs: SavedLinkedInJob[]): Promise<boolean> {
+async function saveJobsToAccount(jobs: SavedLinkedInJob[], request: QueueRequest): Promise<boolean> {
   try {
     for (let i = 0; i < jobs.length; i += MAX_JOBS_PER_SYNC) {
-      const res = await fetch("/api/linkedin-queue", {
+      const res = await request({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobs: jobs.slice(i, i + MAX_JOBS_PER_SYNC) }),
@@ -158,9 +188,9 @@ async function saveJobsToAccount(jobs: SavedLinkedInJob[]): Promise<boolean> {
   }
 }
 
-async function removeJobsFromAccount(keys: string[]): Promise<boolean> {
+async function removeJobsFromAccount(keys: string[], request: QueueRequest): Promise<boolean> {
   try {
-    const res = await fetch("/api/linkedin-queue", {
+    const res = await request({
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ keys }),
@@ -207,12 +237,15 @@ function createBlankMaster(user?: AuthUserInfo | null): MasterResume {
 }
 
 export function YouDoYouStudio() {
+  const [morningIds, setMorningIds] = useState<string[]>([]);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [user, setUser] = useState<AuthUserInfo | null>(null);
   const [demoBypass, setDemoBypass] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [accountLoadFailed, setAccountLoadFailed] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const [signOutStep, setSignOutStep] = useState<"saving" | "unsaved" | null>(null);
 
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
@@ -220,6 +253,9 @@ export function YouDoYouStudio() {
 
   const [room, setRoom] = useState<PrimaryRoom>("jobs");
   const [jobStage, setJobStage] = useState<JobStage>("scorecard");
+  useEffect(() => {
+    window.scrollTo?.({top:0,behavior:"instant"});
+  }, [room, jobStage]);
 
   const [master, setMaster] = useState<MasterResume>(DEMO_MASTER_RESUME);
   const [boardCards, setBoardCards] = useState<BrainDumpCard[]>(() =>
@@ -244,11 +280,10 @@ export function YouDoYouStudio() {
   const [trackerImportOpen, setTrackerImportOpen] = useState(false);
   const [linkedInQueue, setLinkedInQueue] = useState<SavedLinkedInJob[]>([]);
   const [capturedInbox, setCapturedInbox] = useState<CapturedInboxMessage[]>([]);
+  const [extensionAllowed, setExtensionAllowed] = useState(false);
+  const extensionOwnerRef = useRef<string | null>(null);
   const [extensionConnected, setExtensionConnected] = useState(false);
-  const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
-  const [applyPacketSyncedId, setApplyPacketSyncedId] = useState<string | null>(
-    null
-  );
+  const [applicationReview, setApplicationReview] = useState<Review | null>(null);
   const [highlightedLinkedInId, setHighlightedLinkedInId] = useState<string | null>(
     null
   );
@@ -256,15 +291,15 @@ export function YouDoYouStudio() {
   const [accountInitialTab, setAccountInitialTab] = useState<"privacy" | "ai">(
     "privacy"
   );
-  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
-  const [lizFocusPrompt, setLizFocusPrompt] = useState<string>("");
   const [lizMemory, setLizMemory] = useState<LizMemoryEntry[]>([]);
+  const [batchProgress,setBatchProgress] = useState<string>("");
+  const batchId=useRef<AbortController|null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isRefreshingWorkspace, setIsRefreshingWorkspace] = useState(false);
   const [evalProgressMode, setEvalProgressMode] =
     useState<EvalProgressMode>("evaluate");
   const [evalProgressJobLabel, setEvalProgressJobLabel] = useState<string>("");
-  const [autoDirectLookupId, setAutoDirectLookupId] = useState<string | null>(
+  const [autoDirectLookupId] = useState<string | null>(
     null
   );
   const [isBuildingMaster, setIsBuildingMaster] = useState(false);
@@ -279,21 +314,89 @@ export function YouDoYouStudio() {
   const [quota, setQuota] = useState<{
     hostedKeyAvailable: boolean;
     hostedProvider?: ByokProvider | null;
-    ipRemaining: number;
-    ipLimit: number;
+    remaining: number;
+    dailyLimit: number;
     globalRemaining: number;
-    unlimited?: boolean;
+
   } | null>(null);
 
   const cloudReadyRef = useRef(false);
+  const vaultSyncRef = useRef<VaultSync | null>(null);
+  const [vaultProblem, setVaultProblem] = useState<{ conflict: boolean; message: string } | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ownerRef = useRef<string | null>(null);
+  const leavingRef = useRef(false);
+
+  const stopSaving = useCallback(() => {
+    cloudReadyRef.current = false;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+  }, []);
+
+  // Keep old state out of the guest autosave path. A new document starts
+  // with clean React state, including child forms, voice and modal drafts.
+  const endSession = useCallback((navigate = true) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    extensionOwnerRef.current = null;
+    batchId.current?.abort();
+    stopSaving();
+    setAuthLoaded(false);
+    clearStudioStorage();
+    if (ownerRef.current) disconnectExtension(ownerRef.current);
+    if (navigate) window.location.replace("/");
+  }, [stopSaving]);
+
+  useEffect(() => {
+    if (!authLoaded) return;
+    const owner = ownerRef.current;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || (event.key === STUDIO_OWNER_KEY && event.newValue !== owner)) {
+        endSession();
+      }
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        stopSaving();
+        setAuthLoaded(false);
+        window.location.reload();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
+    const client = getSupabaseBrowserClient();
+    const subscription = client?.auth.onAuthStateChange(
+      (event: AuthChangeEvent, session: Session | null) => {
+        // A stale browser cookie cannot override the server's signed-out result.
+        if (event === "INITIAL_SESSION" && !owner) return;
+        const nextOwner = event === "SIGNED_OUT" ? null : session?.user.id ?? null;
+        if (nextOwner !== owner) endSession();
+      }
+    ).data.subscription;
+    return () => {
+      subscription?.unsubscribe();
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [authLoaded, endSession, stopSaving]);
+
+  const queueRequest = useCallback(async (init: RequestInit) => {
+    const owner = ownerRef.current;
+    if (!cloudReadyRef.current || !owner) throw new Error("Studio session ended.");
+    const headers = new Headers(init.headers);
+    headers.set("X-YouDoYou-Owner", owner);
+    const response = await fetch("/api/linkedin-queue", { ...init, headers });
+    if (response.status === 401 || response.status === 409) endSession();
+    return response;
+  }, [endSession]);
 
   const postToExtension = useCallback(
     (type: string, payload: Record<string, unknown> = {}) => {
-      if (typeof window === "undefined") return;
+      if (!ownerRef.current || extensionOwnerRef.current !== ownerRef.current || !cloudReadyRef.current || leavingRef.current) return;
       window.postMessage(
         {
           source: "youdoyou-web",
+          ownerId: ownerRef.current,
           type,
           ...payload,
         },
@@ -310,37 +413,54 @@ export function YouDoYouStudio() {
     }, kind === "error" ? 9000 : 4500);
   }, []);
 
+  const quotaRead = useRef(0);
   const refreshQuota = useCallback(async () => {
+    const version = ++quotaRead.current;
+    const account = ownerRef.current;
+    if (!account || leavingRef.current) return;
+    let next: typeof quota = null;
     try {
-      const res = await fetch("/api/quota");
-      if (res.ok) {
-        setQuota(
-          (await res.json()) as {
-            hostedKeyAvailable: boolean;
-            hostedProvider?: ByokProvider | null;
-            ipRemaining: number;
-            ipLimit: number;
-            globalRemaining: number;
-            unlimited?: boolean;
-          }
-        );
-      }
+      const res = await fetch("/api/quota", {
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.ok) next = await res.json();
     } catch {
-      // ignore offline quota check
+      // A lost response leaves the current balance unknown.
+    }
+    if (version === quotaRead.current && ownerRef.current === account && !leavingRef.current) {
+      setQuota(next);
     }
   }, []);
 
+  useEffect(() => {
+    const refresh = () => { void refreshQuota(); };
+    window.addEventListener(AI_USAGE_CHANGED, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener(AI_USAGE_CHANGED, refresh);
+      window.removeEventListener("focus", refresh);
+      quotaRead.current += 1;
+    };
+  }, [refreshQuota]);
+
+  useEffect(() => {
+    if (accountModalOpen) void refreshQuota();
+  }, [accountModalOpen, refreshQuota]);
+
   const consumePendingLinkedInImport = useCallback(() => {
-    const pendingInbox = window.sessionStorage.getItem(PENDING_INBOX_IMPORT_KEY);
+    if (!ownerRef.current || extensionOwnerRef.current !== ownerRef.current) return;
+    const pendingInbox = sessionFlag(PENDING_INBOX_IMPORT_KEY);
     if (pendingInbox) {
-      window.sessionStorage.removeItem(PENDING_INBOX_IMPORT_KEY);
+      sessionFlag(PENDING_INBOX_IMPORT_KEY, null);
       setRoom("pipeline");
       setInboxModalOpen(true);
       postToExtension("YOUDOYOU_WEB_PING");
     }
-    const pending = window.sessionStorage.getItem(PENDING_LINKEDIN_IMPORT_KEY);
+    const pending = sessionFlag(PENDING_LINKEDIN_IMPORT_KEY);
     if (!pending) return;
-    window.sessionStorage.removeItem(PENDING_LINKEDIN_IMPORT_KEY);
+    sessionFlag(PENDING_LINKEDIN_IMPORT_KEY, null);
     if (pending !== "1") setHighlightedLinkedInId(pending);
     setRoom("jobs");
     setLinkedInModalOpen(true);
@@ -352,23 +472,24 @@ export function YouDoYouStudio() {
   // Signed in, the account holds the saved jobs and this browser only keeps the ones
   // that have not arrived there yet. Not signed in, this browser is all there is.
   const storeSavedJobs = useCallback(async (changed: SavedLinkedInJob[]) => {
-    if (changed.length === 0) return;
+    if (leavingRef.current || changed.length === 0) return;
     saveLinkedInQueue(mergeLinkedInQueues(loadLinkedInQueue(), changed));
     if (!cloudReadyRef.current) return;
-    if (!(await saveJobsToAccount(changed))) return;
+    if (!(await saveJobsToAccount(changed, queueRequest)) || !cloudReadyRef.current) return;
     const arrived = new Set(changed.map(linkedInJobKey));
     saveLinkedInQueue(
       loadLinkedInQueue().filter((j) => !arrived.has(linkedInJobKey(j)))
     );
-  }, []);
+  }, [queueRequest]);
 
   const loadAccountJobs = useCallback(async () => {
     if (!cloudReadyRef.current) return;
     await storeSavedJobs(loadLinkedInQueue());
     try {
-      const res = await fetch("/api/linkedin-queue", { cache: "no-store" });
+      const res = await queueRequest({ cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as { jobs?: SavedLinkedInJob[] };
+      if (!cloudReadyRef.current) return;
       const accountJobs = data.jobs || [];
       for (const item of accountJobs) {
         knownLinkedInKeysRef.current.add(linkedInJobKey(item));
@@ -377,36 +498,52 @@ export function YouDoYouStudio() {
     } catch {
       // Offline: what this browser has stays on screen
     }
-  }, [storeSavedJobs]);
+  }, [storeSavedJobs, queueRequest]);
   const knownInboxIdsRef = useRef<Set<string>>(new Set());
 
-  // LinkedIn & ATS Sidekick Chrome Extension v2.0 Bridge (event-driven postMessage listener)
+  // Only the signed-in owner can exchange data with a private Sidekick build.
   useEffect(() => {
+    if (EXTENSION_ENABLED && !authLoaded && !accountLoadFailed) return;
+    if (!extensionAllowed || !user || accountLoadFailed) {
+      const disconnect = () => disconnectExtension(null);
+      const onLegacyReady = (event: MessageEvent) => {
+        if (event.source !== window || event.origin !== window.location.origin) return;
+        if (event.data?.source === "youdoyou-extension" && event.data.type === "YOUDOYOU_EXT_READY") {
+          disconnect();
+        }
+      };
+      disconnect();
+      window.addEventListener("youdoyou:available", disconnect);
+      window.addEventListener("message", onLegacyReady);
+      return () => {
+        window.removeEventListener("youdoyou:available", disconnect);
+        window.removeEventListener("message", onLegacyReady);
+      };
+    }
     const handleExtensionMessage = (event: MessageEvent) => {
+      if (!cloudReadyRef.current || leavingRef.current || extensionOwnerRef.current !== user.id) return;
       if (event.source !== window) return;
       if (event.origin !== window.location.origin) return;
       const msg = event.data as {
         source?: string;
+        ownerId?: string;
         type?: string;
         version?: string;
         jobs?: SavedLinkedInJob[];
         inboxItems?: CapturedInboxMessage[];
-        applyPacket?: { workspaceId?: string } | null;
         pendingEvaluateId?: string | null;
         evaluateJobId?: string | null;
       };
-      if (!msg || msg.source !== "youdoyou-extension") return;
+      if (msg?.source !== "youdoyou-extension" || msg.ownerId !== user.id || msg.version !== EXTENSION_VERSION) return;
 
       if (
         msg.type === "YOUDOYOU_EXT_READY" ||
         msg.type === "YOUDOYOU_EXT_JOBS" ||
         msg.type === "YOUDOYOU_EXT_OPEN_IMPORT" ||
         msg.type === "YOUDOYOU_EXT_INBOX" ||
-        msg.type === "YOUDOYOU_EXT_OPEN_INBOX" ||
-        msg.type === "YOUDOYOU_EXT_APPLY_PACKET"
+        msg.type === "YOUDOYOU_EXT_OPEN_INBOX"
       ) {
         setExtensionConnected(true);
-        if (msg.version) setExtensionVersion(msg.version);
 
         if (Array.isArray(msg.jobs)) {
           const incomingList = msg.jobs;
@@ -460,10 +597,6 @@ export function YouDoYouStudio() {
           }
         }
 
-        if (msg.applyPacket && msg.applyPacket.workspaceId) {
-          setApplyPacketSyncedId(msg.applyPacket.workspaceId);
-        }
-
         const focusId = msg.evaluateJobId || msg.pendingEvaluateId || null;
         if (focusId) {
           setHighlightedLinkedInId(focusId);
@@ -483,21 +616,24 @@ export function YouDoYouStudio() {
     };
 
     window.addEventListener("message", handleExtensionMessage);
-    postToExtension("YOUDOYOU_WEB_PING");
-    const retryTimer = setTimeout(() => {
-      postToExtension("YOUDOYOU_WEB_PING");
-    }, 600);
+    const connect = () => postToExtension("YOUDOYOU_WEB_PING");
+    window.addEventListener("youdoyou:available", connect);
+    connect();
+    const retryTimer = setTimeout(connect, 600);
 
     return () => {
       window.removeEventListener("message", handleExtensionMessage);
+      window.removeEventListener("youdoyou:available", connect);
       clearTimeout(retryTimer);
     };
-  }, [postToExtension, showToast, storeSavedJobs, loadAccountJobs]);
+  }, [authLoaded, accountLoadFailed, extensionAllowed, user, postToExtension, showToast, storeSavedJobs, loadAccountJobs]);
 
   // Boot: Check Supabase session + cloud vault OR demo state
   useEffect(() => {
     let active = true;
-    const init = async () => {
+    const loadBrowserData = (userId: string | null, privateAccess = false) => {
+      ownerRef.current = userId;
+      openStudioStorage(userId);
       setAiSettings(loadAiSettings());
       const storedLinkedIn = loadLinkedInQueue();
       for (const item of storedLinkedIn) {
@@ -505,17 +641,17 @@ export function YouDoYouStudio() {
       }
       setLinkedInQueue((prev) => mergeLinkedInQueues(prev, storedLinkedIn));
 
-      const storedInbox = loadInboxCaptures();
+      const storedInbox = privateAccess ? loadInboxCaptures() : [];
+      if (!privateAccess) {
+        saveInboxCaptures([]);
+        clearApplicationData();
+        sessionFlag(PENDING_LINKEDIN_IMPORT_KEY, null);
+        sessionFlag(PENDING_INBOX_IMPORT_KEY, null);
+      }
       for (const item of storedInbox) {
         if (item?.id) knownInboxIdsRef.current.add(item.id);
       }
       setCapturedInbox((prev) => mergeInboxCaptures(prev, storedInbox));
-
-      const domVersion = document.documentElement.dataset.youdoyouExtension;
-      if (domVersion) {
-        setExtensionConnected(true);
-        setExtensionVersion(domVersion);
-      }
 
       const urlParams = new URLSearchParams(window.location.search);
       const urlAuthErr = urlParams.get("auth_error");
@@ -527,13 +663,14 @@ export function YouDoYouStudio() {
       }
       if (urlParams.get("import") === "linkedin") {
         const jobId = urlParams.get("jobId") || "";
-        window.sessionStorage.setItem(PENDING_LINKEDIN_IMPORT_KEY, jobId || "1");
-        if (jobId) setHighlightedLinkedInId(jobId);
+        if (privateAccess) {
+          sessionFlag(PENDING_LINKEDIN_IMPORT_KEY, jobId || "1");
+        }
         urlParams.delete("import");
         urlParams.delete("jobId");
         urlMutated = true;
       } else if (urlParams.get("import") === "inbox") {
-        window.sessionStorage.setItem(PENDING_INBOX_IMPORT_KEY, "1");
+        if (privateAccess) sessionFlag(PENDING_INBOX_IMPORT_KEY, "1");
         urlParams.delete("import");
         urlMutated = true;
       }
@@ -546,23 +683,22 @@ export function YouDoYouStudio() {
         );
       }
 
-      const hasDemoBypass =
-        window.sessionStorage.getItem(DEMO_BYPASS_KEY) === "1";
-      if (hasDemoBypass) {
-        setDemoBypass(true);
-      }
+      setDemoBypass(!userId && sessionFlag(DEMO_BYPASS_KEY) === "1");
+    };
 
+    const init = async () => {
       let loadFailed = false;
       try {
         const res = await fetch("/api/vault", { cache: "no-store" });
         if (!res.ok) {
-          // Signed in, but the account could not be read: stop here, so nothing
-          // on this page is saved over what the account holds.
-          const failed = (await res.json()) as { authenticated?: boolean };
-          loadFailed = failed.authenticated === true;
+          if (!active) return;
+          if (res.status === 401) loadBrowserData(null);
+          else loadFailed = true;
         } else {
           const data = (await res.json()) as {
             authenticated: boolean;
+            extensionAllowed?: boolean;
+            morning?: { ready?: ApplicationWorkspace[]; recent?: string[]; unavailable?: boolean };
             user: AuthUserInfo | null;
             vault?: {
               onboardingCompleted: boolean;
@@ -570,43 +706,49 @@ export function YouDoYouStudio() {
               boardCards: BrainDumpCard[];
               updatedAt: string | null;
             };
-            workspaces?: ApplicationWorkspace[];
+            version: string;
+            nextOffset: number | null;
+            workspaces: ApplicationWorkspace[];
             lizMemory?: LizMemoryEntry[];
           };
 
           if (!active) return;
 
-          if (data.authenticated && data.user) {
-            // REAL SIGNED-IN USER: ZERO fake sample Maya Chen data or sample jobs!
+          if (data.authenticated && data.user?.id) {
+            const privateAccess = EXTENSION_ENABLED && data.extensionAllowed === true;
+            loadBrowserData(data.user.id, privateAccess);
+            const realJobs = await loadVaultJobs({ ...data, user: data.user });
+            if (!active) return;
+            if (!data.vault || !Array.isArray(data.lizMemory)) throw new Error("Incomplete vault.");
+            const completed = Boolean(data.vault.onboardingCompleted);
+            const resume = data.vault.masterResume ?? createBlankMaster(data.user);
+            const cards = data.vault.boardCards.length || !data.vault.masterResume
+              ? data.vault.boardCards
+              : masterResumeToBoardCards(resume);
+            const memory = sanitizeLizMemory(data.lizMemory);
+            vaultSyncRef.current = new VaultSync(data.user.id, data.version, {
+              onboardingCompleted: completed,
+              masterResume: resume,
+              boardCards: cards,
+              workspaces: realJobs,
+              lizMemory: memory,
+            });
+            // Only the server can grant private access. Never infer it from a local owner or installation.
+            extensionOwnerRef.current = privateAccess ? data.user.id : null;
+            setExtensionAllowed(privateAccess);
             setUser(data.user);
             setDemoBypass(false);
-            const completed = Boolean(data.vault?.onboardingCompleted);
             setOnboardingCompleted(completed);
-            setCloudSavedAt(data.vault?.updatedAt || null);
-
-            if (data.vault?.masterResume) {
-              setMaster(data.vault.masterResume);
-              setBoardCards(
-                data.vault.boardCards && data.vault.boardCards.length > 0
-                  ? data.vault.boardCards
-                  : masterResumeToBoardCards(data.vault.masterResume)
-              );
-            } else {
-              // True blank slate until user uploads/builds their own Master Resume
-              setMaster(createBlankMaster(data.user));
-              setBoardCards([]);
-            }
-
-            const realJobs = (data.workspaces || []).filter((w) => !w.isDemo);
-            setWorkspaces(realJobs);
-            setActiveId(realJobs[0]?.id || "");
-            setRoom(realJobs.length > 0 ? "jobs" : "board");
-
-            const cloudMemory = Array.isArray(data.lizMemory)
-              ? sanitizeLizMemory(data.lizMemory)
-              : [];
-            const localMemory = loadLizMemory(data.user.id);
-            setLizMemory(cloudMemory.length > 0 ? cloudMemory : localMemory);
+            setCloudSavedAt(data.vault.updatedAt);
+            setMaster(resume);
+            setBoardCards(cards);
+            const fresh = newAlertJobs(realJobs, data.morning?.ready, data.morning?.recent);
+            const jobs = fresh.length ? [...fresh, ...realJobs] : realJobs;
+            setMorningIds(fresh.map(job => job.id));
+            setWorkspaces(jobs);
+            setActiveId(jobs[0]?.id || "");
+            setRoom(jobs.length > 0 ? "jobs" : "board");
+            setLizMemory(memory);
 
             if (!completed) {
               setOnboardingOpen(true);
@@ -614,7 +756,8 @@ export function YouDoYouStudio() {
             cloudReadyRef.current = true;
             void loadAccountJobs();
             consumePendingLinkedInImport();
-          } else {
+          } else if (data.authenticated === false) {
+            loadBrowserData(null);
             // INTERACTIVE DEMO MODE: Keeps Maya Chen + 3 rich sample jobs for LinkedIn browsers
             const loadedMaster = loadMasterResume(DEMO_MASTER_RESUME);
             const loadedWs = loadWorkspaces(DEMO_WORKSPACES);
@@ -623,7 +766,7 @@ export function YouDoYouStudio() {
             setActiveId(loadedWs[0]?.id || DEMO_WORKSPACES[0].id);
             setLizMemory(loadLizMemory(null));
             try {
-              const savedBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
+              const savedBoard = studioStorage()?.getItem(BOARD_STORAGE_KEY);
               if (savedBoard) {
                 const parsed = JSON.parse(savedBoard) as BrainDumpCard[];
                 if (Array.isArray(parsed) && parsed.length > 0) {
@@ -633,17 +776,14 @@ export function YouDoYouStudio() {
             } catch {
               // keep demo cards
             }
-            if (hasDemoBypass) {
-              consumePendingLinkedInImport();
-            }
-          }
+          } else loadFailed = true;
         }
       } catch {
-        // Fallback cleanly
+        loadFailed = true;
       } finally {
-        if (active && loadFailed) {
+        if (active && !leavingRef.current && loadFailed) {
           setAccountLoadFailed(true);
-        } else if (active) {
+        } else if (active && !leavingRef.current) {
           setAuthLoaded(true);
           void refreshQuota();
         }
@@ -657,9 +797,9 @@ export function YouDoYouStudio() {
   }, [refreshQuota, consumePendingLinkedInImport, loadAccountJobs]);
 
   useEffect(() => {
-    if (!authLoaded) return;
+    if (!authLoaded || leavingRef.current || (!user && !demoBypass)) return;
     saveAiSettings(aiSettings);
-  }, [aiSettings, authLoaded]);
+  }, [aiSettings, authLoaded, demoBypass, user]);
 
   const latestVaultRef = useRef({
     onboardingCompleted,
@@ -680,6 +820,17 @@ export function YouDoYouStudio() {
     };
   }, [onboardingCompleted, master, boardCards, workspaces, lizMemory, user]);
 
+  const reportVaultError = useCallback((err: unknown) => {
+    const conflict = err instanceof VaultError && (err.status === 409 || err.status === 401);
+    setVaultSaveStatus("error");
+    setVaultProblem({
+      conflict,
+      message: conflict
+        ? "The account or saved version changed. Saving is paused. Reloading discards this tab’s unsaved edits."
+        : err instanceof VaultError ? err.message : "Couldn’t save your edits. Check your connection and retry.",
+    });
+  }, []);
+
   const flushVaultSave = useCallback(
     async (
       override?: {
@@ -687,8 +838,9 @@ export function YouDoYouStudio() {
         boardCards?: BrainDumpCard[];
         onboardingCompleted?: boolean;
       },
-      options?: { keepalive?: boolean; silent?: boolean }
+      options?: { keepalive?: boolean }
     ) => {
+      if (leavingRef.current) return;
       const snap = latestVaultRef.current;
       const nextMaster = override?.masterResume ?? snap.master;
       const nextCards = override?.boardCards ?? snap.boardCards;
@@ -699,7 +851,7 @@ export function YouDoYouStudio() {
         saveMasterResume(nextMaster);
         saveWorkspaces(snap.workspaces);
         try {
-          window.localStorage.setItem(
+          studioStorage()?.setItem(
             BOARD_STORAGE_KEY,
             JSON.stringify(nextCards)
           );
@@ -710,45 +862,27 @@ export function YouDoYouStudio() {
         return;
       }
 
-      if (!cloudReadyRef.current) return;
+      const sync = vaultSyncRef.current;
+      if (!cloudReadyRef.current || sync?.ownerId !== snap.user.id) return;
       if (!options?.keepalive) setVaultSaveStatus("saving");
       try {
-        const r = await fetch("/api/vault", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          keepalive: Boolean(options?.keepalive),
-          body: JSON.stringify({
-            onboardingCompleted: nextOnboard,
-            masterResume: nextMaster,
-            boardCards: nextCards,
-            workspaces: snap.workspaces,
-            lizMemory: snap.lizMemory,
-          }),
-        });
-        if (!r.ok) {
-          const errJson = (await r.json().catch(() => ({}))) as {
-            error?: string;
-          };
-          throw new Error(errJson.error || `Cloud save failed (HTTP ${r.status}).`);
-        }
-        const d = (await r.json().catch(() => null)) as {
-          savedAt?: string;
-        } | null;
-        if (d?.savedAt) setCloudSavedAt(d.savedAt);
+        const savedAt = await sync.save({
+          onboardingCompleted: nextOnboard,
+          masterResume: nextMaster,
+          boardCards: nextCards,
+          workspaces: snap.workspaces,
+          lizMemory: snap.lizMemory,
+        }, options?.keepalive);
+        if (!cloudReadyRef.current || sync !== vaultSyncRef.current) return;
+        if (savedAt) setCloudSavedAt(savedAt);
+        setVaultProblem(null);
         setVaultSaveStatus("saved");
       } catch (err) {
-        setVaultSaveStatus("error");
-        if (!options?.silent) {
-          showToast(
-            "error",
-            err instanceof Error
-              ? err.message
-              : "Could not save changes to your cloud vault. Click Retry."
-          );
-        }
+        if (err instanceof VaultError && err.status === 401) return endSession();
+        if (cloudReadyRef.current && sync === vaultSyncRef.current) reportVaultError(err);
       }
     },
-    [showToast]
+    [reportVaultError, endSession]
   );
 
   // Flush pending edits cleanly if user closes tab or refreshes within debounce window
@@ -757,23 +891,31 @@ export function YouDoYouStudio() {
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
-        void flushVaultSave(undefined, { keepalive: true, silent: true });
+        void flushVaultSave(undefined, { keepalive: true });
       }
     };
     const handleVisibility = () => {
       if (document.visibilityState === "hidden") handleHide();
     };
+    const warnOnExit = (event: BeforeUnloadEvent) => {
+      const snap = latestVaultRef.current;
+      if (cloudReadyRef.current && vaultSyncRef.current?.hasChanges({ ...snap, masterResume: snap.master })) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", warnOnExit);
     window.addEventListener("pagehide", handleHide);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
+      window.removeEventListener("beforeunload", warnOnExit);
       window.removeEventListener("pagehide", handleHide);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [flushVaultSave]);
 
-  // Auto-save vault (Supabase when signed in, localStorage when guest demo)
+  // Keep guest demo edits in this tab.
   useEffect(() => {
-    if (!authLoaded) return;
+    if (!authLoaded || leavingRef.current || (!user && !demoBypass)) return;
 
     saveLizMemory(lizMemory, user?.id || null);
 
@@ -781,7 +923,7 @@ export function YouDoYouStudio() {
       saveMasterResume(master);
       saveWorkspaces(workspaces);
       try {
-        window.localStorage.setItem(
+        studioStorage()?.setItem(
           BOARD_STORAGE_KEY,
           JSON.stringify(boardCards)
         );
@@ -794,7 +936,7 @@ export function YouDoYouStudio() {
       return () => window.cancelAnimationFrame(frame);
     }
 
-    if (!cloudReadyRef.current) return;
+    if (!cloudReadyRef.current || vaultProblem?.conflict) return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
     saveTimerRef.current = setTimeout(() => {
@@ -807,12 +949,14 @@ export function YouDoYouStudio() {
     };
   }, [
     authLoaded,
+    demoBypass,
     user,
     onboardingCompleted,
     master,
     boardCards,
     workspaces,
     lizMemory,
+    vaultProblem?.conflict,
     flushVaultSave,
   ]);
 
@@ -836,17 +980,52 @@ export function YouDoYouStudio() {
     }
   };
 
+  const finishSignOut = async () => {
+    setSignOutStep(null);
+    endSession(false);
+    setSignOutFailed(false);
+    try {
+      const client = getSupabaseBrowserClient();
+      if (!client || (await client.auth.signOut()).error) {
+        setSignOutFailed(true);
+        return;
+      }
+      window.location.replace("/");
+    } catch {
+      setSignOutFailed(true);
+    }
+  };
+
   const handleSignOut = async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) await supabase.auth.signOut();
-    cloudReadyRef.current = false;
-    setLinkedInQueue([]);
-    setUser(null);
-    setDemoBypass(false);
-    setLizMemory([]);
-    window.sessionStorage.removeItem(DEMO_BYPASS_KEY);
-    setAccountModalOpen(false);
-    showToast("ok", "Signed out cleanly.");
+    if (leavingRef.current || signOutStep) return;
+    const sync = vaultSyncRef.current;
+    const dirty = () => {
+      const snapshot = latestVaultRef.current;
+      return sync?.hasChanges({ ...snapshot, masterResume: snapshot.master });
+    };
+    // Only an intentional sign-out can wait. Auth loss or an account switch
+    // must still retire the previous session immediately.
+    if (sync && cloudReadyRef.current && dirty()) {
+      setAccountModalOpen(false);
+      setSignOutStep("saving");
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          flushVaultSave(),
+          new Promise<void>(resolve => { timer = setTimeout(resolve, 8000); }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (leavingRef.current || vaultSyncRef.current !== sync) return;
+      if (dirty()) {
+        setSignOutStep("unsaved");
+        return;
+      }
+    }
+    await finishSignOut();
   };
 
   const handleExportAllData = () => {
@@ -873,23 +1052,39 @@ export function YouDoYouStudio() {
     showToast("ok", "Exported all your career data as JSON.");
   };
 
-  const handleWipeData = async () => {
-    if (user) {
-      const res = await fetch("/api/vault", { method: "DELETE" });
-      if (!res.ok) {
-        showToast("error", "Could not wipe cloud data.");
+  const removeAccountData = async (deleteLogin: boolean) => {
+    if (!cloudReadyRef.current || leavingRef.current) return;
+    stopSaving();
+    try {
+      const sync = vaultSyncRef.current;
+      if (!user || !sync || sync.ownerId !== user.id) throw new Error("Reload your account first.");
+      if (!deleteLogin) {
+        await sync.wipe();
+        vaultSyncRef.current = null;
+        endSession();
         return;
       }
+      const res = await fetch("/api/account/delete", { method: "POST", headers: { "X-YouDoYou-Owner": user.id } });
+      if (res.status === 401) return endSession();
+      const result = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !result.ok) throw new Error(result.error);
+      endSession();
+    } catch (error) {
+      if (leavingRef.current) return;
+      cloudReadyRef.current = true;
+      showToast("error", error instanceof Error && error.message
+        ? error.message
+        : "Could not confirm deletion. Please try again.");
     }
-    window.localStorage.removeItem("youdoyou.masterResume.v1");
-    window.localStorage.removeItem("youdoyou.workspaces.v1");
-    window.localStorage.removeItem("youdoyou.linkedinQueue.v1");
-    window.localStorage.removeItem(BOARD_STORAGE_KEY);
-    postToExtension("YOUDOYOU_WEB_CLEAR_ALL");
-    saveInboxCaptures([]);
-    clearLizMemory(user?.id || null);
-    clearLizMemory(null);
-    setMaster(createBlankMaster(user));
+  };
+
+  const handleWipeData = async () => {
+    if (user) return removeAccountData(false);
+    clearStudioStorage();
+    disconnectExtension(null);
+    openStudioStorage(null);
+    setAiSettings(loadAiSettings());
+    setMaster(createBlankMaster());
     setBoardCards([]);
     setWorkspaces([]);
     setLinkedInQueue([]);
@@ -907,32 +1102,7 @@ export function YouDoYouStudio() {
     );
   };
 
-  const handleDeleteAccount = async () => {
-    const res = await fetch("/api/account/delete", { method: "POST" });
-    const json = (await res.json()) as {
-      ok?: boolean;
-      error?: string;
-      authUserDeleted?: boolean;
-    };
-    if (!res.ok || !json.ok) {
-      showToast("error", json.error || "Could not delete account.");
-      return;
-    }
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    postToExtension("YOUDOYOU_WEB_CLEAR_ALL");
-    cloudReadyRef.current = false;
-    setLinkedInQueue([]);
-    setUser(null);
-    setDemoBypass(false);
-    setAccountModalOpen(false);
-    showToast(
-      "ok",
-      json.authUserDeleted
-        ? "Account and all career data permanently deleted."
-        : "All YouDoYou data permanently deleted and signed out."
-    );
-  };
+  const handleDeleteAccount = () => removeAccountData(true);
 
   const activeWorkspace =
     workspaces.find((w) => w.id === activeId) || workspaces[0] || null;
@@ -947,11 +1117,6 @@ export function YouDoYouStudio() {
     [master, liveBoardNotes]
   );
 
-  const masterHealth = useMemo(
-    () => analyzeMasterResumeHealth(master, boardCards),
-    [master, boardCards]
-  );
-
   const activeFlaggedCount = useMemo(() => {
     if (!activeWorkspace) return 0;
     const html = renderAtsCvHtml(master, activeWorkspace.tailored, template, {
@@ -962,241 +1127,10 @@ export function YouDoYouStudio() {
       master,
       activeWorkspace.tailored,
       html,
-      liveBoardNotes
+      []
     );
     return lint.flaggedItems?.length || 0;
-  }, [activeWorkspace, master, template, liveBoardNotes]);
-
-  const openLizWithFocus = useCallback((focusPrompt?: string) => {
-    setLizFocusPrompt(focusPrompt?.trim() || "");
-    setVoiceModalOpen(true);
-  }, []);
-
-  // Live screen context + active Job Description passed straight to Real-Talk Liz
-  const { activeScreenLabel, activeScreenContext, activeJobDescription } =
-    useMemo(() => {
-      if (room === "board") {
-        const coachBrief = buildMasterResumeCoachSummaryForLiz(
-          master,
-          masterHealth
-        );
-        const focusLine = lizFocusPrompt
-          ? `\n\nIMMEDIATE USER COACHING REQUEST:\n${lizFocusPrompt}`
-          : "";
-        return {
-          activeScreenLabel: "Career Vault (YouDoYouCanvas & Master Resume)",
-          activeScreenContext: `Candidate is working in Career Vault: YouDoYouCanvas (${boardCards.length} cards, ${liveBoardNotes.length} live notes) & Master Resume (${master.experience.length} roles).\n\n${coachBrief}${focusLine}`,
-          activeJobDescription: "",
-        };
-      }
-      if (room === "pipeline") {
-        return {
-          activeScreenLabel: `Pipeline Tracker (${workspaces.length} jobs)`,
-          activeScreenContext: workspaces
-            .map((w) => {
-              const warmth = WARMTH_META[w.relationship?.warmth || "cold"].shortLabel;
-              const contacts = w.relationship?.contacts?.length
-                ? ` (${w.relationship.contacts.map((c) => c.name).join(", ")})`
-                : "";
-              const logCount = w.activityLog?.length || 0;
-              return `- ${w.job.company} | ${w.job.title} | ${
-                hasFitScore(w) ? `${formatFitScore(w)}/5` : "not scored"
-              } | ${warmth}${contacts} | ${w.trackerStatus}${
-                logCount > 0 ? ` | ${logCount} comms logged` : ""
-              }`;
-            })
-            .join("\n"),
-          activeJobDescription: "",
-        };
-      }
-      if (!activeWorkspace) {
-        return {
-          activeScreenLabel: "Jobs Room (Ready to Search)",
-          activeScreenContext:
-            "Candidate has no evaluated jobs yet and is ready to search live jobs or paste a job description.",
-          activeJobDescription: "",
-        };
-      }
-
-      const jobHeader = [
-        `Role: ${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
-        `Location: ${activeWorkspace.job.location} | Salary: ${activeWorkspace.job.salaryRange}`,
-        `Fit Score: ${activeWorkspace.evaluation.overallScore.toFixed(1)}/5 (${activeWorkspace.evaluation.verdict} — ${activeWorkspace.evaluation.verdictHeadline})`,
-      ].join("\n");
-
-      const relationshipBlock = formatRelationshipAndJournalForLiz(activeWorkspace);
-
-      if (activeWorkspace.imported) {
-        return {
-          activeScreenLabel: `${activeWorkspace.job.company} · Imported job`,
-          activeScreenContext: [
-            `Role: ${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
-            `Status: ${activeWorkspace.trackerStatus}`,
-            "Imported from the candidate's old tracker. YouDoYou has not seen the posting, so there is no scorecard or tailored resume yet.",
-            hasFitScore(activeWorkspace)
-              ? `Score in the old tracker: ${formatFitScore(activeWorkspace)}/5`
-              : "",
-            activeWorkspace.notes ? `Notes: ${activeWorkspace.notes}` : "",
-            relationshipBlock,
-          ]
-            .filter(Boolean)
-            .join("\n"),
-          activeJobDescription: "",
-        };
-      }
-
-      const gapsSummary = activeWorkspace.evaluation.blockC_gaps.length
-        ? activeWorkspace.evaluation.blockC_gaps
-            .map((g) => `- [${g.severity}] ${g.gap} (Strategy: ${g.honestStrategy})`)
-            .join("\n")
-        : "(none flagged)";
-
-      const jdText = [
-        `${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
-        `Location: ${activeWorkspace.job.location} | Salary: ${activeWorkspace.job.salaryRange}`,
-        activeWorkspace.job.directApplyUrl
-          ? `Direct Apply URL: ${activeWorkspace.job.directApplyUrl}`
-          : "",
-        activeWorkspace.job.url ? `Original URL: ${activeWorkspace.job.url}` : "",
-        "",
-        activeWorkspace.job.rawText || "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-
-      if (jobStage === "scorecard") {
-        return {
-          activeScreenLabel: `${activeWorkspace.job.company} · Fit Score (${activeWorkspace.evaluation.overallScore.toFixed(
-            1
-          )}/5)`,
-          activeScreenContext: `${jobHeader}\nSummary: ${
-            activeWorkspace.evaluation.verdictSummary
-          }\nAxes:\n${activeWorkspace.evaluation.axes
-            .map((a) => `- ${a.label}: ${a.score.toFixed(1)}/5 (${a.note})`)
-            .join("\n")}\nGaps:\n${gapsSummary}${
-            relationshipBlock ? `\n\n${relationshipBlock}` : ""
-          }`,
-          activeJobDescription: jdText,
-        };
-      }
-
-      if (jobStage === "tailor") {
-        const tailoredExperienceText = activeWorkspace.tailored.experience
-          .map(
-            (exp) =>
-              `${exp.role} @ ${exp.company} (${exp.dates}, ${exp.location})\n${exp.bullets
-                .map((b) => `  • ${b}`)
-                .join("\n")}`
-          )
-          .join("\n\n");
-
-        const tailoredDiffsText = activeWorkspace.tailored.diffs
-          .map(
-            (d) =>
-              `- [${d.kind}] ${d.section} (${d.role}): "${d.before}" -> "${d.after}" (Reason: ${d.reason})`
-          )
-          .join("\n");
-
-        const doNotClaim =
-          activeWorkspace.evaluation.blockE_tailorPlan.doNotClaim.length > 0
-            ? activeWorkspace.evaluation.blockE_tailorPlan.doNotClaim.join(", ")
-            : "(none)";
-
-        return {
-          activeScreenLabel: `${activeWorkspace.job.company} · Tailored Resume & Diff`,
-          activeScreenContext: `${jobHeader}\n\n=== TAILORED RESUME CREATED FOR THIS JOB ===\nHeadline: ${
-            activeWorkspace.tailored.headline
-          }\nSummary: ${
-            activeWorkspace.tailored.summary
-          }\nCore Competencies: ${activeWorkspace.tailored.coreCompetencies.join(
-            ", "
-          )}\n\nTailored Experience:\n${tailoredExperienceText}\n\nSide-by-Side Diffs:\n${tailoredDiffsText}\n\nKnown Gaps to Watch:\n${gapsSummary}\nDo NOT Claim (unverified in Master CV): ${doNotClaim}${
-            relationshipBlock ? `\n\n${relationshipBlock}` : ""
-          }`,
-          activeJobDescription: jdText,
-        };
-      }
-
-      const starSummary = activeWorkspace.evaluation.blockF_interview.starStories
-        .map(
-          (s) =>
-            `- Q: ${s.question} | Result: ${s.result} (${s.sourceRole})`
-        )
-        .join("\n");
-
-      return {
-        activeScreenLabel: `${activeWorkspace.job.company} · Interview & Submit Gate`,
-        activeScreenContext: `${jobHeader}\nCover Note:\n${
-          activeWorkspace.evaluation.blockH_application.coverNote
-        }\nOutreach DM: ${
-          activeWorkspace.evaluation.blockH_application.outreachMessage
-        }\nSTAR Stories:\n${starSummary}\nLikely Pushback: ${activeWorkspace.evaluation.blockF_interview.likelyPushback.join(
-          "; "
-        )}\nQuestions to Ask: ${activeWorkspace.evaluation.blockF_interview.redFlagQuestionsToAsk.join(
-          "; "
-        )}\nGaps:\n${gapsSummary}${
-          relationshipBlock ? `\n\n${relationshipBlock}` : ""
-        }`,
-        activeJobDescription: jdText,
-      };
-    }, [
-      room,
-      jobStage,
-      activeWorkspace,
-      boardCards.length,
-      liveBoardNotes.length,
-      master,
-      masterHealth,
-      lizFocusPrompt,
-      workspaces,
-    ]);
-
-  const activeJobLabel =
-    room === "jobs" && activeWorkspace
-      ? `${activeWorkspace.job.company} · ${activeWorkspace.job.title}`
-      : "";
-
-  const availableJobsForLiz = useMemo<LizAvailableJob[]>(() => {
-    const items: LizAvailableJob[] = [];
-    for (const ws of workspaces) {
-      const jdText = [
-        `${ws.job.title} @ ${ws.job.company}`,
-        `Location: ${ws.job.location} | Salary: ${ws.job.salaryRange}`,
-        ws.job.directApplyUrl ? `Direct Apply URL: ${ws.job.directApplyUrl}` : "",
-        ws.job.url ? `Original URL: ${ws.job.url}` : "",
-        "",
-        ws.job.rawText || "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      items.push({
-        id: `ws:${ws.id}`,
-        company: ws.job.company,
-        title: ws.job.title,
-        jdText,
-      });
-    }
-    for (const li of linkedInQueue) {
-      if (li.evaluatedWorkspaceId) continue;
-      if (!li.rawText?.trim()) continue;
-      const jdText = [
-        `${li.title} @ ${li.company}`,
-        `Location: ${li.location} | Salary: ${li.salaryRange}`,
-        li.url ? `Original URL: ${li.url}` : "",
-        "",
-        li.rawText,
-      ]
-        .filter(Boolean)
-        .join("\n");
-      items.push({
-        id: `li:${li.id}`,
-        company: li.company,
-        title: `${li.title} (LinkedIn Queue)`,
-        jdText,
-      });
-    }
-    return items;
-  }, [workspaces, linkedInQueue]);
+  }, [activeWorkspace, master, template]);
 
   const handleUpdateWorkspace = useCallback((next: ApplicationWorkspace) => {
     setWorkspaces((prev) =>
@@ -1209,28 +1143,13 @@ export function YouDoYouStudio() {
     options?: { silentNoMatch?: boolean }
   ): Promise<DirectApplySearchResult | null> => {
     try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (aiSettings.mode === "byok" && aiSettings.apiKey.trim()) {
-        if (aiSettings.provider === "gemini") {
-          headers["x-gemini-key"] = aiSettings.apiKey.trim();
-        } else if (aiSettings.provider === "openrouter") {
-          headers["x-openrouter-key"] = aiSettings.apiKey.trim();
-        }
-      }
-
-      const res = await fetch("/api/find-direct-link", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          title: ws.job.title,
-          company: ws.job.company,
-          location: ws.job.location,
-          salaryRange: ws.job.salaryRange,
-          rawText: ws.job.rawText,
-          existingUrl: ws.job.url,
-        }),
+      const res = await requestAi("find-direct-link", aiSettings, {
+        title: ws.job.title,
+        company: ws.job.company,
+        location: ws.job.location,
+        salaryRange: ws.job.salaryRange,
+        rawText: ws.job.rawText,
+        existingUrl: ws.job.url,
       });
 
       const json = (await res.json()) as DirectApplySearchResult & {
@@ -1297,17 +1216,19 @@ export function YouDoYouStudio() {
   const handleEvaluateJob = async (
     job: JobPosting,
     initialRelationship?: JobRelationship,
-    importedWs?: ApplicationWorkspace
+    importedWs?: ApplicationWorkspace,
+    background=false
   ): Promise<string | null> => {
     if (master.experience.length === 0 && boardCards.length === 0) {
       showToast(
         "error",
-        "Upload your resume or add notes to YouDoYouCanvas first so we can score honestly against your background."
+        "Upload your resume or add notes to the Notes board first so we can score honestly against your background."
       );
-      setOnboardingOpen(true);
+      if(!background) setOnboardingOpen(true);
       return null;
     }
 
+    if(!background){
     setEvalProgressMode("evaluate");
     setEvalProgressJobLabel(
       job.company && job.company !== "Target Company"
@@ -1317,36 +1238,23 @@ export function YouDoYouStudio() {
         : "Job Posting"
     );
     setIsEvaluating(true);
+    }
     try {
-      const useByok =
-        aiSettings.mode === "byok" && Boolean(aiSettings.apiKey.trim());
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (useByok) headers["x-byok-key"] = aiSettings.apiKey.trim();
-
-      const res = await fetch("/api/evaluate", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          masterResume: master,
-          liveBoardNotes,
-          job,
-          mode: useByok ? "byok" : "free_hosted",
-          provider: aiSettings.provider,
-          model: aiSettings.model,
-          reasoningEffort: aiSettings.reasoningEffort || "low",
-        }),
+      const res = await requestAi("evaluate", aiSettings, {
+        scoreOnly:true,
+        masterResume: master,
+        liveBoardNotes,
+        job,
       });
 
       const rawBody = await res.text();
       let json: {
+        resumePending?: boolean;
         jobParsed?: Partial<JobPosting>;
         evaluation?: EvaluationReport;
         tailored?: TailoredResumeResult;
         modelUsed?: string;
         providerUsed?: string;
-        quota?: typeof quota;
         error?: string;
       } = {};
       try {
@@ -1354,20 +1262,20 @@ export function YouDoYouStudio() {
       } catch {
         throw new Error(
           res.status === 504
-            ? "Evaluation timed out on the server (504). Try re-running or switching Reasoning Effort to Minimal in Account → AI Settings."
+            ? "The evaluation timed out. Try a shorter job description."
             : `Evaluation failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
         );
       }
-      if (json.quota) setQuota(json.quota);
 
       if (!res.ok || !json.evaluation || !json.tailored) {
-        if (res.status === 429 || res.status === 503) {
+        if (!background && (res.status === 429 || res.status === 503)) {
           setAccountInitialTab("ai");
           setAccountModalOpen(true);
         }
         throw new Error(json.error || `Evaluation failed (HTTP ${res.status}).`);
       }
 
+      if (leavingRef.current) return null;
       const mergedJob: JobPosting = {
         ...job,
         title: json.jobParsed?.title || job.title,
@@ -1410,7 +1318,8 @@ export function YouDoYouStudio() {
       }
 
       const scoredWs: ApplicationWorkspace = {
-        id: `ws-${Date.now()}`,
+        id: "ws-" + crypto.randomUUID(),
+        resumePending: json.resumePending === true,
         isDemo: false,
         job: mergedJob,
         evaluation: json.evaluation,
@@ -1430,11 +1339,9 @@ export function YouDoYouStudio() {
         evaluatedMasterHash: currentMasterHash,
         ...(initialRelationship ? { relationship: initialRelationship } : {}),
         statusHistory: history,
-        aiMeta: {
-          provider: json.providerUsed || "openrouter",
-          model: json.modelUsed || "google/gemini-4-neon",
-          mode: useByok ? "byok" : "free_hosted",
-        },
+        aiMeta: json.providerUsed && json.modelUsed
+          ? { provider: json.providerUsed, model: json.modelUsed, mode: aiSettings.mode }
+          : undefined,
       };
 
       const newWs = importedWs
@@ -1448,6 +1355,7 @@ export function YouDoYouStudio() {
             )
           : [newWs, ...prev]
       );
+      if(background) return newWs.id;
       setActiveId(newWs.id);
       setRoom("jobs");
       setJobStage("scorecard");
@@ -1458,18 +1366,7 @@ export function YouDoYouStudio() {
           : `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5.`
       );
 
-      // Auto-find the Direct Company Apply Link in the background for viable LinkedIn/aggregator roles
-      if (
-        !mergedJob.directApplyUrl &&
-        needsDirectApplyLookup(mergedJob.url) &&
-        json.evaluation.overallScore >= 3.3
-      ) {
-        setAutoDirectLookupId(newWs.id);
-        void handleFindDirectLink(newWs, { silentNoMatch: true }).finally(() => {
-          setAutoDirectLookupId((cur) => (cur === newWs.id ? null : cur));
-        });
-      }
-
+      // A second hosted action requires an explicit request.
       return newWs.id;
     } catch (err) {
       showToast(
@@ -1478,7 +1375,7 @@ export function YouDoYouStudio() {
       );
       return null;
     } finally {
-      setIsEvaluating(false);
+      if(!background) setIsEvaluating(false);
     }
   };
 
@@ -1487,7 +1384,8 @@ export function YouDoYouStudio() {
     scope: WorkspaceRefreshScope,
     userNote?: string,
     overrideMaster?: MasterResume,
-    overrideLiveBoardNotes?: string[]
+    overrideLiveBoardNotes?: string[],
+    openDraft = false
   ): Promise<void> => {
     const masterToUse = overrideMaster || master;
     const notesToUse = overrideLiveBoardNotes || liveBoardNotes;
@@ -1497,32 +1395,15 @@ export function YouDoYouStudio() {
     setEvalProgressJobLabel(`${ws.job.company} · ${ws.job.title}`);
     setIsRefreshingWorkspace(true);
     try {
-      const useByok =
-        aiSettings.mode === "byok" && Boolean(aiSettings.apiKey.trim());
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (useByok) headers["x-byok-key"] = aiSettings.apiKey.trim();
-
-      const res = await fetch("/api/refresh-workspace", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          scope,
-          masterResume: masterToUse,
-          liveBoardNotes: notesToUse,
-          job: ws.job,
-          existingEvaluation: ws.evaluation,
-          existingTailored: ws.tailored,
-          userNote,
-          mode: useByok ? "byok" : "free_hosted",
-          provider: aiSettings.provider,
-          model: aiSettings.model,
-          reasoningEffort:
-            scope === "resume_only"
-              ? "minimal"
-              : aiSettings.reasoningEffort || "low",
-        }),
+      const res = await requestAi("refresh-workspace", aiSettings, {
+        scope,
+        scoreOnly:ws.resumePending===true && scope==="delta_rescore",
+        masterResume: masterToUse,
+        liveBoardNotes: notesToUse,
+        job: ws.job,
+        existingEvaluation: ws.evaluation,
+        existingTailored: ws.tailored,
+        userNote,
       });
 
       const rawBody = await res.text();
@@ -1532,7 +1413,6 @@ export function YouDoYouStudio() {
         changeSummary?: string;
         modelUsed?: string;
         providerUsed?: string;
-        quota?: typeof quota;
         error?: string;
       } = {};
       try {
@@ -1540,12 +1420,11 @@ export function YouDoYouStudio() {
       } catch {
         throw new Error(
           res.status === 504
-            ? "Refresh timed out (504). Try Rewrite Resume Only or Minimal reasoning in AI Settings."
+            ? "Refresh timed out (504). Please try again with a shorter posting."
             : `Refresh failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
         );
       }
 
-      if (json.quota) setQuota(json.quota);
 
       if (!res.ok || !json.evaluation || !json.tailored) {
         if (res.status === 429 || res.status === 503) {
@@ -1562,16 +1441,17 @@ export function YouDoYouStudio() {
       const refreshLabel =
         scope === "delta_rescore"
           ? refreshDelta === 0
-            ? `Delta rescored (${nextScore.toFixed(1)}/5) & rewrote resume`
-            : `Delta rescored ${prevScore.toFixed(1)} → ${nextScore.toFixed(1)}/5 (${
+            ? `Updated score (${nextScore.toFixed(1)}/5) & rewrote resume`
+            : `Updated score ${prevScore.toFixed(1)} → ${nextScore.toFixed(1)}/5 (${
                 refreshDelta > 0
                   ? `+${refreshDelta.toFixed(1)}`
                   : refreshDelta.toFixed(1)
               })`
-          : "Rewrote tailored resume from updated Master Resume";
+          : "Rewrote tailored resume from updated résumé";
 
       const updatedWs: ApplicationWorkspace = {
         ...ws,
+        resumePending:ws.resumePending===true && scope==="delta_rescore",
         evaluation: json.evaluation,
         tailored: json.tailored,
         previousOverallScore:
@@ -1585,17 +1465,17 @@ export function YouDoYouStudio() {
           detail: json.changeSummary,
           timestamp: nowIso,
         }),
-        aiMeta: {
-          provider: json.providerUsed || ws.aiMeta?.provider || "openrouter",
-          model: json.modelUsed || ws.aiMeta?.model || "google/gemini-4-neon",
-          mode: useByok ? "byok" : "free_hosted",
-        },
+        aiMeta: scope === "resume_only" ? ws.aiMeta
+          : json.providerUsed && json.modelUsed
+            ? { provider: json.providerUsed, model: json.modelUsed, mode: aiSettings.mode }
+            : undefined,
       };
 
       setWorkspaces((prev) =>
         prev.map((item) => (item.id === ws.id ? updatedWs : item))
       );
 
+      if (openDraft && !leavingRef.current) { setActiveId(ws.id); setJobStage("tailor"); }
       if (scope === "delta_rescore") {
         const delta = Math.round((nextScore - prevScore) * 10) / 10;
         const deltaText =
@@ -1606,12 +1486,12 @@ export function YouDoYouStudio() {
               })`;
         showToast(
           "ok",
-          `Delta rescore done (${deltaText}): ${json.changeSummary || "Resume & gaps updated."}`
+          `Updated score (${deltaText}): ${json.changeSummary || "Resume & gaps updated."}`
         );
       } else {
         showToast(
           "ok",
-          json.changeSummary || "Tailored resume rewritten from your updated Master Resume."
+          json.changeSummary || "Tailored resume rewritten from your updated résumé."
         );
       }
     } catch (err) {
@@ -1622,6 +1502,15 @@ export function YouDoYouStudio() {
     } finally {
       setIsRefreshingWorkspace(false);
     }
+  };
+
+  const makeResume = async (ws: ApplicationWorkspace) => {
+    if (isRefreshingWorkspace) return;
+    if (!ws.resumePending) {
+      setJobStage("tailor");
+      return;
+    }
+    await handleRefreshWorkspace(ws,"resume_only",undefined,master,liveBoardNotes,true);
   };
 
   const handleAddProofAndRescore = async (
@@ -1655,22 +1544,7 @@ export function YouDoYouStudio() {
     const nextCards = [...boardCards, newCard];
     setBoardCards(nextCards);
 
-    // Also add concise skill name to Master Resume competencies if not already present
-    let nextMaster = master;
-    const shortGap = gapLabel.trim();
-    if (
-      shortGap.length <= 42 &&
-      !master.coreCompetencies.some(
-        (c) => c.toLowerCase() === shortGap.toLowerCase()
-      )
-    ) {
-      nextMaster = {
-        ...master,
-        coreCompetencies: [...master.coreCompetencies, shortGap],
-      };
-      setMaster(nextMaster);
-    }
-
+    const nextMaster = master;
     const nextLiveBoardNotes = serializeLiveBoardNotes(nextCards);
     await handleRefreshWorkspace(
       ws,
@@ -1727,205 +1601,33 @@ export function YouDoYouStudio() {
     ];
   };
 
-  const handleApproveTermToMaster = (
-    ws: ApplicationWorkspace,
-    term: string
-  ) => {
-    const clean = term.trim();
-    if (!clean) return;
-
-    const alreadySkill = master.coreCompetencies.some(
-      (c) => c.toLowerCase().trim() === clean.toLowerCase()
-    );
-    const nextMaster: MasterResume = alreadySkill
-      ? master
-      : {
-          ...master,
-          coreCompetencies: [...master.coreCompetencies, clean],
-        };
-    setMaster(nextMaster);
-
-    const nextCards = appendVerifiedCanvasNote(
-      boardCards,
-      `Verified skill (${ws.job.company}): ${clean}`
-    );
-    setBoardCards(nextCards);
-
-    const nextHash = computeMasterFingerprint(
-      nextMaster,
-      serializeLiveBoardNotes(nextCards)
-    );
-    const cleanedUnverified = (
-      ws.tailored.integrityAudit.unverifiedTermsFlagged || []
-    ).filter((t) => t.toLowerCase().trim() !== clean.toLowerCase());
-
-    handleUpdateWorkspace({
-      ...ws,
-      evaluatedMasterHash: nextHash,
-      tailored: {
-        ...ws.tailored,
-        integrityAudit: {
-          ...ws.tailored.integrityAudit,
-          fabricatedSkillsCount: 0,
-          unverifiedTermsFlagged: cleanedUnverified,
-        },
-      },
-      updatedAt: new Date().toISOString(),
-    });
-
-    showToast(
-      "ok",
-      `Verified "${clean}" — saved to Master Resume & YouDoYouCanvas (no AI rerun needed).`
-    );
-  };
-
   const handleSaveLiveEditToMaster = (
     ws: ApplicationWorkspace,
     payload: LiveEditMasterSyncPayload
   ) => {
-    let nextMaster = master;
-    let nextCards = boardCards;
-    let addedBulletsCount = 0;
-    let addedSkillsCount = 0;
-
-    if (payload.section === "summary" && payload.text?.trim()) {
-      nextCards = appendVerifiedCanvasNote(
-        nextCards,
-        `Summary angle (${ws.job.company}): ${payload.text.trim()}`
-      );
-    } else if (payload.section === "bullet" && payload.text?.trim()) {
-      const bulletText = payload.text.trim();
-      const targetIdx = nextMaster.experience.findIndex(
-        (e) =>
-          (payload.expId && e.id === payload.expId) ||
-          (payload.company &&
-            payload.role &&
-            e.company.toLowerCase() === payload.company.toLowerCase() &&
-            e.role.toLowerCase() === payload.role.toLowerCase()) ||
-          (payload.company &&
-            e.company.toLowerCase() === payload.company.toLowerCase())
-      );
-
-      if (targetIdx !== -1) {
-        const targetRole = nextMaster.experience[targetIdx];
-        const exists = targetRole.bullets.some(
-          (b) => b.trim().toLowerCase() === bulletText.toLowerCase()
-        );
-        if (!exists) {
-          nextMaster = {
-            ...nextMaster,
-            experience: nextMaster.experience.map((e, idx) =>
-              idx === targetIdx
-                ? { ...e, bullets: [...e.bullets, bulletText] }
-                : e
-            ),
-          };
-          addedBulletsCount = 1;
-        }
-      }
-
-      nextCards = appendVerifiedCanvasNote(
-        nextCards,
-        `${payload.role ? `${payload.role} @ ${payload.company}` : ws.job.company}: ${bulletText}`
-      );
-    } else if (payload.section === "all") {
-      // Merge any new competencies into Master Resume
-      const existingSkills = new Set(
-        nextMaster.coreCompetencies.map((c) => c.toLowerCase().trim())
-      );
-      const newSkills: string[] = [];
-      for (const skill of payload.tailored.coreCompetencies) {
-        const clean = skill.trim();
-        if (!clean || existingSkills.has(clean.toLowerCase())) continue;
-        existingSkills.add(clean.toLowerCase());
-        newSkills.push(clean);
-      }
-      addedSkillsCount = newSkills.length;
-
-      // Merge any new/edited bullets into matching Master Resume roles (preserving existing master bullets)
-      const updatedExperience = nextMaster.experience.map((masterExp) => {
-        const matchingTailored = payload.tailored.experience.find(
-          (te) =>
-            te.id === masterExp.id ||
-            (te.company.toLowerCase() === masterExp.company.toLowerCase() &&
-              te.role.toLowerCase() === masterExp.role.toLowerCase())
-        );
-        if (!matchingTailored) return masterExp;
-
-        const existingBulletSet = new Set(
-          masterExp.bullets.map((b) => b.trim().toLowerCase())
-        );
-        const additions: string[] = [];
-        for (const b of matchingTailored.bullets) {
-          const clean = b.trim();
-          if (!clean || existingBulletSet.has(clean.toLowerCase())) continue;
-          existingBulletSet.add(clean.toLowerCase());
-          additions.push(clean);
-        }
-        addedBulletsCount += additions.length;
-        return additions.length > 0
-          ? { ...masterExp, bullets: [...masterExp.bullets, ...additions] }
-          : masterExp;
-      });
-
-      nextMaster = {
-        ...nextMaster,
-        coreCompetencies: [...nextMaster.coreCompetencies, ...newSkills],
-        experience: updatedExperience,
-      };
-
-      const noteParts: string[] = [];
-      if (newSkills.length > 0) {
-        noteParts.push(`Skills: ${newSkills.join(", ")}`);
-      }
-      if (addedBulletsCount > 0) {
-        noteParts.push(`${addedBulletsCount} updated bullet(s) folded into Master Resume`);
-      }
-      if (noteParts.length > 0) {
-        nextCards = appendVerifiedCanvasNote(
-          nextCards,
-          `Live resume edits (${ws.job.company}) — ${noteParts.join(" · ")}`
-        );
-      }
+    const draft=payload.tailored;
+    const selected = confirmationOptions(master, draft).filter(option =>
+      payload.section === "all"
+        ? payload.confirmedKeys?.includes(option.key)
+        : option.kind === payload.section && option.text === payload.text?.trim() &&
+          option.roleId === payload.expId
+    );
+    if (!selected.length) {
+      showToast("error", "No matching edits. Review this role in your master résumé first.");
+      return;
     }
-
+    const nextMaster = confirmFacts(master, draft, selected.map(s => s.key));
+    const nextCards = selected.reduce((cards, entry) =>
+      appendVerifiedCanvasNote(cards, entry.label + " — " + entry.text), boardCards);
     setMaster(nextMaster);
     setBoardCards(nextCards);
-
-    const nextHash = computeMasterFingerprint(
-      nextMaster,
-      serializeLiveBoardNotes(nextCards)
-    );
     handleUpdateWorkspace({
       ...ws,
-      tailored: payload.tailored,
-      evaluatedMasterHash: nextHash,
+      tailored:draft,
+      evaluatedMasterHash: computeMasterFingerprint(nextMaster, serializeLiveBoardNotes(nextCards)),
       updatedAt: new Date().toISOString(),
     });
-
-    if (payload.section === "summary") {
-      showToast("ok", "Saved summary note to YouDoYouCanvas.");
-    } else if (payload.section === "bullet") {
-      showToast(
-        "ok",
-        addedBulletsCount > 0
-          ? "Saved bullet to your Master Resume & YouDoYouCanvas."
-          : "Saved bullet note to YouDoYouCanvas."
-      );
-    } else {
-      const summary = [
-        addedSkillsCount > 0 ? `${addedSkillsCount} skill(s)` : "",
-        addedBulletsCount > 0 ? `${addedBulletsCount} bullet(s)` : "",
-      ]
-        .filter(Boolean)
-        .join(" and ");
-      showToast(
-        "ok",
-        summary
-          ? `Synced ${summary} back to Master Resume & YouDoYouCanvas (no AI rerun needed).`
-          : "Live edits synced — Master Resume & Canvas are already up to date."
-      );
-    }
+    showToast("ok", "Saved your confirmed edits to the master résumé and canvas.");
   };
 
   const pendingLinkedInCount = useMemo(
@@ -1939,7 +1641,8 @@ export function YouDoYouStudio() {
   );
 
   const handleEvaluateSavedLinkedInJob = async (
-    saved: SavedLinkedInJob
+    saved: SavedLinkedInJob,
+    background=false
   ): Promise<boolean> => {
     let initialRelationship: JobRelationship | undefined;
     const rawContacts = saved.contacts || [];
@@ -2010,7 +1713,7 @@ export function YouDoYouStudio() {
         fetchedAt: saved.savedAt || new Date().toISOString(),
         livenessStatus: "active",
       },
-      initialRelationship
+      initialRelationship,undefined,background
     );
 
     if (workspaceId) {
@@ -2041,13 +1744,53 @@ export function YouDoYouStudio() {
     return false;
   };
 
+  const scoreSavedJobs = async () => {
+    if (batchId.current || !user || !cloudReadyRef.current || !pendingLinkedInCount) return;
+    if(!master.experience.length && !boardCards.length) {
+      showToast("error","Add your résumé before scoring saved jobs.");
+      return;
+    }
+    const controller=new AbortController();
+    batchId.current=controller;
+    setLinkedInModalOpen(false);
+    const active=()=>!controller.signal.aborted && !leavingRef.current &&
+      ownerRef.current===user.id && cloudReadyRef.current;
+    setBatchProgress("Checking today's allowance…");
+    try {
+      let allowance=30;
+      if(aiSettings.mode!=="byok") {
+        const res=await fetch("/api/quota",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+        if(!res.ok) throw new Error();
+        const info=await res.json();
+        if(!info.hostedKeyAvailable) {
+          showToast("error","Hosted AI is unavailable. No new scores were started.");
+          return;
+        }
+        allowance=Math.min(info.remaining,info.globalRemaining);
+      }
+      const update=(n:number)=>setBatchProgress(n+" of "+pendingLinkedInCount+" saved jobs scored");
+      update(0);
+      const {reason,complete}=await scoreBatch(linkedInQueue,allowance,
+        job=>handleEvaluateSavedLinkedInJob(job,true),active,update);
+      if(leavingRef.current||reason==="refused") return;
+      const detail=reason==="limit"?" Today’s allowance is used up. The rest are still saved.":
+        reason==="stopped"?" Stopped. Remaining jobs are still saved.":"";
+      showToast("ok",complete+" saved jobs scored."+detail);
+    } catch {
+      showToast("error","Could not check your allowance. Your jobs are still saved.");
+    } finally {
+      batchId.current=null;
+      setBatchProgress("");
+    }
+  };
+
   const dropSavedJobs = async (gone: SavedLinkedInJob[]) => {
     const keys = new Set(gone.map(linkedInJobKey));
     const keep = (item: SavedLinkedInJob) => !keys.has(linkedInJobKey(item));
     setLinkedInQueue((prev) => prev.filter(keep));
     saveLinkedInQueue(loadLinkedInQueue().filter(keep));
     if (!cloudReadyRef.current || keys.size === 0) return;
-    if (!(await removeJobsFromAccount([...keys]))) {
+    if (!(await removeJobsFromAccount([...keys], queueRequest))) {
       showToast("error", "Could not remove that from your account. Try again.");
       void loadAccountJobs();
     }
@@ -2076,23 +1819,6 @@ export function YouDoYouStudio() {
     void storeSavedJobs(incoming);
     return addedCount || incoming.length;
   };
-
-  const handleSyncApplyPacket = useCallback(
-    (ws: ApplicationWorkspace) => {
-      const filename = buildResumeFilename(master.fullName, {
-        title: ws.job.title,
-        company: ws.job.company,
-      });
-      const packet = buildApplyPacketFromWorkspace(master, ws, `${filename}.pdf`);
-      postToExtension("YOUDOYOU_WEB_SET_APPLY_PACKET", { packet });
-      setApplyPacketSyncedId(ws.id);
-      showToast(
-        "ok",
-        `Loaded ${ws.job.company} Apply Packet into Chrome Sidekick — upload ${filename}.pdf and you still press submit.`
-      );
-    },
-    [master, postToExtension, showToast]
-  );
 
   const handleFileInboxComms = useCallback(
     (workspaceId: string, item: InboxParsedItem) => {
@@ -2248,26 +1974,11 @@ export function YouDoYouStudio() {
   }): Promise<MasterResume | null> => {
     setIsBuildingMaster(true);
     try {
-      const useByok =
-        aiSettings.mode === "byok" && Boolean(aiSettings.apiKey.trim());
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (useByok) headers["x-byok-key"] = aiSettings.apiKey.trim();
-
-      const res = await fetch("/api/master-resume", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          rawResumeText: payload.rawText,
-          existingMaster: payload.existingMaster,
-          brainDumpNotes: payload.brainDumpNotes,
-          interviewAnswers: payload.answers,
-          mode: useByok ? "byok" : "free_hosted",
-          provider: aiSettings.provider,
-          model: aiSettings.model,
-          reasoningEffort: payload.existingMaster ? "minimal" : "low",
-        }),
+      const res = await requestAi("master-resume", aiSettings, {
+        rawResumeText: payload.rawText,
+        existingMaster: payload.existingMaster,
+        brainDumpNotes: payload.brainDumpNotes,
+        interviewAnswers: payload.answers,
       });
 
       const rawBody = await res.text();
@@ -2282,7 +1993,6 @@ export function YouDoYouStudio() {
           certificationsAdded: number;
           targetRolesAdded: number;
         };
-        quota?: typeof quota;
         error?: string;
       } = {};
       try {
@@ -2290,12 +2000,11 @@ export function YouDoYouStudio() {
       } catch {
         throw new Error(
           res.status === 504
-            ? "Master Resume fold timed out on the server (504). Try folding fewer notes at once or retrying."
-            : `Master Resume sync failed (HTTP ${res.status}): ${rawBody.slice(0, 180)}`
+            ? "Saving your résumé took too long. Try fewer notes at once."
+            : `Couldn’t save your résumé (HTTP ${res.status}).`
         );
       }
 
-      if (json.quota) setQuota(json.quota);
 
       if (!res.ok || !json.masterResume) {
         if (res.status === 429 || res.status === 503) {
@@ -2303,11 +2012,13 @@ export function YouDoYouStudio() {
           setAccountModalOpen(true);
         }
         throw new Error(
-          json.error || `Master Resume build failed (HTTP ${res.status}).`
+          json.error || `Couldn’t build your résumé (HTTP ${res.status}).`
         );
       }
 
-      const built = json.masterResume;
+      const built = payload.existingMaster
+        ? { ...json.masterResume, confirmedFacts: payload.existingMaster.confirmedFacts }
+        : json.masterResume;
       const now = new Date().toISOString();
       const baseCards = payload.existingMaster
         ? markCanvasNotesFolded(
@@ -2324,7 +2035,7 @@ export function YouDoYouStudio() {
       setOnboardingCompleted(true);
       if (payload.existingMaster) {
         setLastFoldSummary(
-          json.changeSummary || "Merged Canvas notes into Master Resume."
+          json.changeSummary || "Added your notes to My resume."
         );
       }
 
@@ -2341,13 +2052,13 @@ export function YouDoYouStudio() {
 
       showToast(
         "ok",
-        json.changeSummary || "Master Resume & YouDoYouCanvas synced cleanly."
+        json.changeSummary || "Your résumé and Notes board are up to date."
       );
       return built;
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Could not build Master Resume."
+        err instanceof Error ? err.message : "Could not build your résumé."
       );
       return null;
     } finally {
@@ -2355,50 +2066,16 @@ export function YouDoYouStudio() {
     }
   };
 
-  const handleAppendLizMemory = useCallback((incoming: LizMemoryEntry[]) => {
-    if (incoming.length === 0) return;
-    setLizMemory((prev) => sanitizeLizMemory([...prev, ...incoming]));
-  }, []);
-
-  const handleClearLizMemory = useCallback(() => {
-    clearLizMemory(user?.id || null);
-    setLizMemory([]);
-    showToast("ok", "Cleared Real-Talk Liz's chat memory.");
-  }, [user, showToast]);
-
-  const handleVoiceComplete = async (transcript: string) => {
-    setVoiceModalOpen(false);
-    if (!transcript.trim()) return;
-
-    const draftCard: Partial<BrainDumpCard> = {
-      tag: "win",
-      title: "Real-Talk Liz Notes",
-      text: transcript.trim(),
-    };
-    const slot = findNonOverlappingSlot(boardCards, draftCard, 2);
-
-    const voiceCard: BrainDumpCard = {
-      id: `voice-${Date.now()}`,
-      tag: "win",
-      title: "Real-Talk Liz Notes",
-      text: transcript.trim(),
-      x: slot.x,
-      y: slot.y,
-      z: boardCards.reduce((acc, c) => Math.max(acc, c.z || 1), 1) + 1,
-      createdAt: new Date().toISOString(),
-      source: "voice_nebula",
-      folded: false,
-    };
-
-    setBoardCards((prev) => [...prev, voiceCard]);
-    setOnboardingOpen(false);
-    setOnboardingCompleted(true);
-    setRoom("board");
-    showToast(
-      "ok",
-      "Pinned your Real-Talk Liz notes onto YouDoYouCanvas—live on every job evaluation."
+  if (signOutFailed) {
+    return (
+      <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+        <p>We couldn&apos;t finish signing out. Please retry before leaving this device.</p>
+        <button type="button" className="ydy-tint-btn px-4 py-2" onClick={finishSignOut}>
+          Retry sign-out
+        </button>
+      </div>
     );
-  };
+  }
 
   if (accountLoadFailed) {
     return (
@@ -2441,8 +2118,21 @@ export function YouDoYouStudio() {
     return (
       <WelcomeGate
         onSignInGoogle={() => void handleSignInGoogle()}
+        onPreviewDemo={(id) => {
+          const demo = PREVIEW_DEMOS[id];
+          setMaster(demo.master);
+          setBoardCards(buildDemoBoardCards(demo.master));
+          setWorkspaces(demo.workspaces);
+          setActiveId(demo.workspaces[0]?.id ?? "");
+          setOnboardingCompleted(true);
+          setOnboardingOpen(false);
+          setRoom("jobs");
+          setJobStage("scorecard");
+          sessionFlag(DEMO_BYPASS_KEY, "1");
+          setDemoBypass(true);
+        }}
         onExploreDemo={() => {
-          window.sessionStorage.setItem(DEMO_BYPASS_KEY, "1");
+          sessionFlag(DEMO_BYPASS_KEY, "1");
           setDemoBypass(true);
           consumePendingLinkedInImport();
         }}
@@ -2452,17 +2142,22 @@ export function YouDoYouStudio() {
     );
   }
 
+  const morningJobs = workspaces.filter(w => morningIds.includes(w.id));
+  const canSend = Boolean(activeWorkspace && activeFlaggedCount === 0 && !activeWorkspace.resumePending && !isRefreshingWorkspace);
+  const stage = activeWorkspace?.resumePending ? "scorecard" : jobStage === "apply" && !canSend ? "tailor" : jobStage;
+  const stale = Boolean(activeWorkspace && !activeWorkspace.isDemo && activeWorkspace.evaluatedMasterHash &&
+    activeWorkspace.evaluatedMasterHash !== currentMasterHash);
+
   return (
-    <div className="ydy-studio-shell flex min-h-screen flex-col">
-      {/* Modals & Non-blocking Floating Real-Talk Liz Voice Coach */}
+    <div className="ydy-studio-shell ydy-workflow flex min-h-screen flex-col">
       <OnboardingWizard
         open={onboardingOpen}
         userName={user?.name || "there"}
-        onBuildFromUpload={async (payload) => handleBuildMaster(payload)}
+        onBuildFromUpload={async (payload) => handleBuildMaster({...payload,existingMaster: master})}
         onLaunchVoiceInstead={() => {
           setOnboardingOpen(false);
           setRoom("board");
-          setVoiceModalOpen(true);
+          setOnboardingCompleted(true);
         }}
         onComplete={() => {
           setOnboardingCompleted(true);
@@ -2483,30 +2178,6 @@ export function YouDoYouStudio() {
         isBuilding={isBuildingMaster}
       />
 
-      <NebulaVoiceInterview
-        open={voiceModalOpen}
-        rawResumeText={masterResumeToMarkdown(master)}
-        boardNotesText={liveBoardNotes.join("\n")}
-        memory={lizMemory}
-        activeScreenLabel={activeScreenLabel}
-        activeScreenContext={activeScreenContext}
-        activeJobDescription={activeJobDescription}
-        activeJobLabel={activeJobLabel}
-        availableJobs={availableJobsForLiz}
-        activeRoom={room}
-        activeJobStage={jobStage}
-        initialFocusPrompt={lizFocusPrompt}
-        aiSettings={aiSettings}
-        onClose={() => {
-          setVoiceModalOpen(false);
-          setLizFocusPrompt("");
-        }}
-        onCompleteTranscript={(t) => void handleVoiceComplete(t)}
-        onAppendMemory={handleAppendLizMemory}
-        onClearMemory={handleClearLizMemory}
-        onQuotaRefresh={refreshQuota}
-      />
-
       <EvaluationProgressCard
         active={isEvaluating || isRefreshingWorkspace}
         mode={evalProgressMode}
@@ -2518,33 +2189,25 @@ export function YouDoYouStudio() {
         master={master}
         onClose={() => setJobSearchOpen(false)}
         onEvaluateHit={async (job) => Boolean(await handleEvaluateJob(job))}
-        onOpenLinkedInImport={() => {
-          postToExtension("YOUDOYOU_WEB_PING");
-          setLinkedInModalOpen(true);
-        }}
-        linkedInQueueCount={pendingLinkedInCount}
         isEvaluating={isEvaluating}
       />
 
+      {batchProgress && (
+        <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-4 py-2 text-sm">
+          <span role="status">{batchProgress}</span>
+          <button type="button" className="min-h-11 underline" onClick={()=>batchId.current?.abort()}>Stop after current jobs</button>
+        </div>
+      )}
       <LinkedInImportModal
+        onScoreAll={user ? scoreSavedJobs : undefined}
+        batchRunning={Boolean(batchProgress)}
         open={linkedInModalOpen}
-        extensionConnected={extensionConnected}
-        extensionVersion={extensionVersion}
         jobs={linkedInQueue}
         highlightedJobId={highlightedLinkedInId}
         isEvaluating={isEvaluating}
         onClose={() => {
           setLinkedInModalOpen(false);
           setHighlightedLinkedInId(null);
-        }}
-        onSyncExtension={() => {
-          postToExtension("YOUDOYOU_WEB_PING");
-          showToast(
-            "ok",
-            extensionConnected
-              ? "Synced saved LinkedIn jobs from Chrome extension."
-              : "Checked for YouDoYou LinkedIn Clipper extension."
-          );
         }}
         onEvaluateSavedJob={handleEvaluateSavedLinkedInJob}
         onRemoveSavedJob={handleRemoveSavedLinkedInJob}
@@ -2556,7 +2219,6 @@ export function YouDoYouStudio() {
         open={inboxModalOpen}
         workspaces={workspaces}
         capturedMessages={capturedInbox}
-        extensionConnected={extensionConnected}
         aiSettings={aiSettings}
         isEvaluating={isEvaluating}
         onClose={() => setInboxModalOpen(false)}
@@ -2565,11 +2227,6 @@ export function YouDoYouStudio() {
         onMarkCapturedProcessed={handleMarkCapturedProcessed}
         onRemoveCaptured={handleRemoveCaptured}
         onClearCaptured={handleClearCaptured}
-        onOpenExtensionModal={() => {
-          setInboxModalOpen(false);
-          postToExtension("YOUDOYOU_WEB_PING");
-          setLinkedInModalOpen(true);
-        }}
         onNotify={showToast}
       />
 
@@ -2579,7 +2236,7 @@ export function YouDoYouStudio() {
           onClose={() => setTrackerImportOpen(false)}
           onImport={(imported) => {
             setWorkspaces((prev) => [...prev, ...imported]);
-            if (!activeWorkspace) setActiveId(imported[0].id);
+            if (!activeWorkspace) { setJobStage("scorecard"); setActiveId(imported[0].id); }
             setTrackerImportOpen(false);
             showToast(
               "ok",
@@ -2595,15 +2252,12 @@ export function YouDoYouStudio() {
         open={newJobOpen}
         master={master}
         linkedInQueueCount={pendingLinkedInCount}
-        extensionConnected={extensionConnected}
+        extensionConnected={extensionAllowed && extensionConnected}
         isEvaluating={isEvaluating}
         onClose={() => setNewJobOpen(false)}
         onEvaluateJob={async (job) => Boolean(await handleEvaluateJob(job))}
         onOpenSearchModal={() => setJobSearchOpen(true)}
-        onOpenLinkedInModal={() => {
-          postToExtension("YOUDOYOU_WEB_PING");
-          setLinkedInModalOpen(true);
-        }}
+        onOpenLinkedInModal={() => setLinkedInModalOpen(true)}
       />
 
       <AccountPrivacyModal
@@ -2623,786 +2277,286 @@ export function YouDoYouStudio() {
         onClose={() => setAccountModalOpen(false)}
       />
 
-      {/* Floating Toast */}
-      {toast && (
-        <button
-          type="button"
-          onClick={() => setToast(null)}
-          title="Click to dismiss"
-          className={`modal-enter fixed right-4 bottom-5 left-4 z-[60] flex items-start gap-2.5 rounded-[18px] border bg-surface-elevated px-4 py-3 text-left text-xs font-semibold shadow-2xl sm:right-auto sm:left-5 sm:max-w-md ${
-            toast.kind === "ok"
-              ? "border-tone-pass-border text-tone-pass-ink"
-              : "border-tone-stop-border text-tone-stop-ink"
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-              toast.kind === "ok" ? "bg-tone-pass-solid" : "bg-tone-stop-solid"
-            }`}
-          />
-          <span className="min-w-0 flex-1 leading-snug">{toast.text}</span>
+      {signOutStep && (
+        <StudioDialog titleId="sign-out-title"
+          onDismiss={signOutStep === "unsaved" ? () => setSignOutStep(null) : undefined}>
+          <section className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-hairline bg-surface-panel p-5 text-ink-1">
+            <h2 id="sign-out-title" className="text-xl font-semibold" role="status">
+              {signOutStep === "saving" ? "Saving before sign-out…" : "Some edits may be unsaved"}
+            </h2>
+            {signOutStep === "unsaved" && <>
+              <p>Signing out will discard any unsaved edits in this tab. You can keep a copy or cancel to stay signed in.</p>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className="flow-button" onClick={() => setSignOutStep(null)}>Cancel sign-out</button>
+                <button type="button" className="flow-button" onClick={handleExportAllData}>Download this tab’s data</button>
+                <button type="button" className="flow-button text-tone-stop-ink" onClick={finishSignOut}>Discard edits and sign out</button>
+              </div>
+            </>}
+          </section>
+        </StudioDialog>
+      )}
+
+      {user && vaultProblem && !signOutStep && (
+        <div role="alert" className="fixed inset-x-3 bottom-3 z-[90] mx-auto max-w-xl rounded-2xl border border-tone-stop-border bg-surface-elevated p-4 text-sm text-ink-1 shadow-2xl">
+          <p>{vaultProblem.message}</p>
+          <div className="mt-3 flex flex-wrap gap-4 font-semibold">
+            <button type="button" className="underline" onClick={handleExportAllData}>
+              Download this tab’s data
+            </button>
+            {vaultProblem.conflict ? (
+              <button type="button" className="underline" onClick={() => window.location.reload()}>
+                Reload saved version
+              </button>
+            ) : (
+              <button type="button" className="underline" onClick={() => void flushVaultSave()}>
+                Retry save
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {toast?.kind === "error" && !signOutStep && (
+        <button type="button" onClick={() => setToast(null)} title="Dismiss error"
+          className="modal-enter fixed right-4 bottom-5 left-4 z-[60] flex items-start gap-2.5 rounded-[18px] border border-tone-stop-border bg-surface-elevated px-4 py-3 text-left text-sm font-semibold text-tone-stop-ink shadow-2xl sm:right-auto sm:left-5 sm:max-w-md">
+          <AlertTriangle aria-hidden="true" size={18} />
+          <span role="alert" className="min-w-0 flex-1 leading-snug">{toast.text}</span>
         </button>
       )}
 
-      {/* Floating macOS 27 Liquid Glass Window Toolbar (content glides softly beneath!) */}
-      <header className="sticky top-2.5 z-30 mx-auto w-full max-w-[1440px] px-3 pt-2.5 sm:px-6">
-        <div className="ydy-glass-bar rounded-[18px] px-2.5 py-2 sm:px-4">
-          <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-3">
-            {/* macOS Squircle App Identity */}
-            <div className="flex min-w-0 shrink-0 items-center gap-2">
-              <div className="ydy-app-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] font-display text-[11.5px] font-extrabold tracking-tight text-white">
-                YDY
-              </div>
-              <span className="font-display text-[14.5px] font-bold tracking-[-0.025em] text-ink-1 sm:text-[15.5px]">
-                YouDoYou
-              </span>
-            </div>
-
-            {/* macOS Segmented Liquid Glass Room Switcher */}
-            <nav
-              aria-label="Primary studio rooms"
-              className="ydy-segmented hidden items-center gap-1 rounded-xl p-1 md:flex"
-            >
-              <button
-                type="button"
-                onClick={() => setRoom("board")}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-[9px] px-3.5 text-xs font-semibold transition-colors ${
-                  room === "board"
-                    ? "ydy-segmented-active"
-                    : "text-ink-2 hover:text-ink-1"
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span className="whitespace-nowrap">Career Vault</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRoom("jobs")}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-[9px] px-3.5 text-xs font-semibold transition-colors ${
-                  room === "jobs"
-                    ? "ydy-segmented-active"
-                    : "text-ink-2 hover:text-ink-1"
-                }`}
-              >
-                <Briefcase className="h-3.5 w-3.5 shrink-0" />
-                <span className="whitespace-nowrap">Jobs</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRoom("pipeline")}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-[9px] px-3.5 text-xs font-semibold transition-colors ${
-                  room === "pipeline"
-                    ? "ydy-segmented-active"
-                    : "text-ink-2 hover:text-ink-1"
-                }`}
-              >
-                <Kanban className="h-3.5 w-3.5 shrink-0" />
-                <span className="whitespace-nowrap">
-                  Pipeline{" "}
-                  <span className="font-mono text-[11px] opacity-75 tabular-nums">
-                    ({workspaces.length})
-                  </span>
-                </span>
-                {pendingInboxCount > 0 && (
-                  <span
-                    title={`${pendingInboxCount} unread captured LinkedIn inbox item(s)`}
-                    className="rounded-full bg-tone-pass-solid px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums"
-                  >
-                    {pendingInboxCount}
-                  </span>
-                )}
-              </button>
-            </nav>
-
-            {/* Right Utility Cluster (tuned so all controls stay inside 390px with zero clipping) */}
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setVoiceModalOpen((v) => !v)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-semibold transition-colors sm:h-9 sm:gap-2 sm:px-3.5 sm:text-xs ${
-                  voiceModalOpen
-                    ? "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
-                    : "border-hairline bg-surface-well text-ink-1 hover:border-hairline-strong hover:bg-surface-hover"
-                }`}
-                title="Pull up Real-Talk Liz anytime while viewing your screen"
-              >
-                <span className="nebula-dot h-2 w-2 shrink-0 rounded-full" />
-                <span className="hidden whitespace-nowrap lg:inline">
-                  Real-Talk Liz
-                </span>
-                <span className="whitespace-nowrap lg:hidden">Liz</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  postToExtension("YOUDOYOU_WEB_PING");
-                  setNewJobOpen(true);
-                }}
-                className="ydy-tint-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold sm:h-9 sm:gap-1.5 sm:px-4 sm:text-xs"
-                title="Paste a job URL/JD, search live job boards, or open your LinkedIn Clipper queue"
-              >
-                <Plus className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden whitespace-nowrap sm:inline">
-                  Add / Find Job
-                </span>
-                <span className="whitespace-nowrap sm:hidden">Add</span>
-                {pendingLinkedInCount > 0 && (
-                  <span className="rounded-full border border-white/25 bg-black/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
-                    {pendingLinkedInCount}
-                  </span>
-                )}
-              </button>
-
-              <GlassStudioControl />
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountInitialTab("privacy");
-                  setAccountModalOpen(true);
-                }}
-                className="inline-flex h-8 w-8 items-center justify-center gap-2 rounded-full border border-hairline bg-surface-well text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover sm:h-9 sm:w-auto sm:px-2.5"
-                title="Account, Privacy, Wipe Data & Delete Account"
-              >
-                {user?.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={user.avatarUrl}
-                    alt={user.name}
-                    className="h-5 w-5 rounded-full ring-1 ring-hairline-strong"
-                  />
-                ) : (
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-tone-pass-ink" />
-                )}
-                <span className="hidden whitespace-nowrap md:inline">
-                  {user ? user.name.split(" ")[0] : "Demo · Sign In"}
-                </span>
-              </button>
-            </div>
+      <header className="flow-topbar">
+        <div className="flow-width flow-toolbar">
+          <div className="flow-brand" aria-label="YouDoYou">
+            You<span>Do</span>You
           </div>
-
-          {/* Compact mobile room switcher (< md) */}
-          <nav
-            aria-label="Mobile studio rooms"
-            className="ydy-segmented mt-2 grid grid-cols-3 gap-1 rounded-xl p-1 md:hidden"
-          >
-            <button
-              type="button"
-              onClick={() => setRoom("board")}
-              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 text-[11px] font-semibold transition-colors ${
-                room === "board"
-                  ? "ydy-segmented-active"
-                  : "text-ink-2 hover:text-ink-1"
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Vault</span>
+          <nav aria-label="Workspace" className="flow-nav">
+            <button type="button" aria-current={room === "board" ? "page" : undefined}
+              onClick={() => { setRoom("board"); if (jobStage === "apply") setJobStage("scorecard"); }}>
+              <Layers aria-hidden="true" size={17} /> My resume
             </button>
-            <button
-              type="button"
-              onClick={() => setRoom("jobs")}
-              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 text-[11px] font-semibold transition-colors ${
-                room === "jobs"
-                  ? "ydy-segmented-active"
-                  : "text-ink-2 hover:text-ink-1"
-              }`}
-            >
-              <Briefcase className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Jobs</span>
+            <button type="button" aria-current={room === "jobs" ? "page" : undefined}
+              onClick={() => {
+                if (room !== "jobs" && jobStage === "apply") setJobStage("scorecard");
+                setRoom("jobs");
+              }}>
+              <Briefcase aria-hidden="true" size={17} /> Jobs
             </button>
-            <button
-              type="button"
-              onClick={() => setRoom("pipeline")}
-              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 text-[11px] font-semibold transition-colors ${
-                room === "pipeline"
-                  ? "ydy-segmented-active"
-                  : "text-ink-2 hover:text-ink-1"
-              }`}
-            >
-              <Kanban className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate tabular-nums">
-                Pipeline ({workspaces.length})
-              </span>
+            <button type="button" aria-current={room === "pipeline" ? "page" : undefined}
+              onClick={() => { setRoom("pipeline"); setJobStage("scorecard"); }}>
+              <Kanban aria-hidden="true" size={17} /> Tracker
+              {pendingInboxCount > 0 && <span aria-label={pendingInboxCount + " unread"}>{pendingInboxCount}</span>}
             </button>
           </nav>
+          <div className="flow-tools">
+            <button type="button" className="flow-button" onClick={() => setNewJobOpen(true)}
+              title="Paste a posting, enter a job link or search open roles">
+              <Plus size={18} aria-hidden="true" /> Add posting
+              {pendingLinkedInCount > 0 && <span>({pendingLinkedInCount})</span>}
+            </button>
+            <GlassStudioControl compact />
+            <button type="button" className="flow-account" title="Account and privacy"
+              aria-label={user ? "Account and privacy for " + user.name : "Demo · Sign in and privacy"}
+              onClick={() => {
+                setAccountInitialTab("privacy");
+                setAccountModalOpen(true);
+              }}>
+              {user?.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.avatarUrl} alt="" className="size-6 rounded-full" />
+              ) : (
+                <ShieldCheck size={19} aria-hidden="true" />
+              )}
+              <span>{user ? user.name.split(" ")[0] : "Demo · Sign in"}</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <div className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 sm:px-6">
-        {/* ROOM 1: JOBS */}
-        {room === "jobs" &&
-          (!activeWorkspace ? (
-            <div className="mx-auto max-w-2xl py-14 text-center">
-              <div className="studio-card rounded-[18px] p-6 sm:p-10">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-tone-info-border bg-tone-info-bg text-tone-info-ink">
-                  <Search className="h-6 w-6" />
-                </div>
-                <h2 className="mt-4 font-display text-2xl font-extrabold text-ink-1">
-                  Find or evaluate your first real job
-                </h2>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-2">
-                  Zero fake demo jobs in your account. Search live company job boards and remote job feeds, clip jobs from LinkedIn with our Chrome extension, or paste any posting URL/JD directly.
-                </p>
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setJobSearchOpen(true)}
-                    className="ydy-tint-btn inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold"
-                  >
-                    <Search className="h-4 w-4" />
-                    Search Live Open Jobs
+      <div className="flow-width flex-1 py-5 sm:py-8">
+        {extensionAllowed && user && !demoBypass && !vaultProblem?.conflict && (
+          <ApplicationBridge key={user.id} owner={user.id} version={EXTENSION_VERSION}
+            active={activeWorkspace} master={master} workspaces={workspaces}
+            review={room === "jobs" && stage === "apply" && canSend ? applicationReview : null}
+            post={postToExtension} notify={showToast} />
+        )}
+        <div role="status" className="flow-success">
+          {toast?.kind === "ok" && !signOutStep && (
+            <button type="button" onClick={() => setToast(null)} title="Dismiss message">
+              <CheckCircle2 aria-hidden="true" size={17} />
+              {toast.text}
+            </button>
+          )}
+        </div>
+        {room === "jobs" && (
+          <main className="flow-jobs">
+            {user && morningJobs.length > 0 && (
+              <details className="flow-fold">
+                <summary>{morningJobs.length} ready for you</summary>
+                {morningJobs.map(w => (
+                  <button key={w.id} type="button" className="flow-button" disabled={isRefreshingWorkspace}
+                    onClick={() => { setActiveId(w.id); setJobStage("scorecard"); }}>
+                    {w.job.title} at {w.job.company} · {w.evaluation.overallScore}/5
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      postToExtension("YOUDOYOU_WEB_PING");
-                      setLinkedInModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-2 rounded-[10px] border border-tone-info-border bg-tone-info-bg px-5 py-2.5 text-sm font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover"
-                  >
-                    <Puzzle className="h-4 w-4" />
-                    LinkedIn Clipper
-                    {pendingLinkedInCount > 0 && (
-                      <span className="rounded-full bg-tone-info-solid px-1.5 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
-                        {pendingLinkedInCount}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewJobOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-[10px] border border-hairline bg-surface-well px-5 py-2.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Paste Job URL or JD
-                  </button>
-                </div>
-
-                {pendingLinkedInCount > 0 && (
-                  <div className="mt-7 rounded-xl border border-tone-info-border bg-tone-info-bg p-4 text-left">
-                    <div className="mb-2.5 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-tone-info-ink tabular-nums">
-                        Saved from LinkedIn ({pendingLinkedInCount} ready to score)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setLinkedInModalOpen(true)}
-                        className="shrink-0 text-xs font-semibold text-tone-info-ink hover:underline"
-                      >
-                        View all →
-                      </button>
+                ))}
+              </details>
+            )}
+            {pendingLinkedInCount > 0 && (
+              <details className="flow-fold">
+                <summary>Saved LinkedIn jobs ({pendingLinkedInCount} to score)</summary>
+                {linkedInQueue.filter(job => !job.evaluatedWorkspaceId).slice(0, 5).map(item => (
+                  <div className="flow-between border-b border-hairline py-2" key={item.id}>
+                    <div>
+                      <strong>{item.title} at {item.company}</strong>
+                      <p className="flow-note">{item.location}</p>
                     </div>
-                    <div className="space-y-2">
-                      {linkedInQueue
-                        .filter((j) => !j.evaluatedWorkspaceId)
-                        .slice(0, 4)
-                        .map((item) => (
-                          <div
-                            key={item.id}
-                            className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-panel px-3 py-2.5"
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate text-xs font-semibold text-ink-1">
-                                {item.title}
-                              </div>
-                              <div className="truncate text-[11px] text-ink-2">
-                                {item.company} · {item.location}
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={isEvaluating}
-                              onClick={() => void handleEvaluateSavedLinkedInJob(item)}
-                              className="ydy-tint-btn shrink-0 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
-                            >
-                              Evaluate Fit
-                            </button>
-                          </div>
-                        ))}
-                    </div>
+                    <button className="flow-button" type="button" disabled={isEvaluating || isRefreshingWorkspace || Boolean(batchProgress)}
+                      onClick={() => void handleEvaluateSavedLinkedInJob(item)}>Score job</button>
                   </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex min-w-0 flex-col gap-6 lg:flex-row">
-              <aside className="w-full min-w-0 shrink-0 space-y-3 lg:w-68">
-                {pendingLinkedInCount > 0 && (
-                  <div className="rounded-[18px] border border-tone-info-border bg-tone-info-bg p-3">
-                    <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                      <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold text-tone-info-ink tabular-nums">
-                        <Puzzle className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">
-                          LinkedIn Queue ({pendingLinkedInCount})
-                        </span>
+                ))}
+                <button className="flow-link" type="button" onClick={() => setLinkedInModalOpen(true)}>Manage saved jobs <ArrowRight size={16} aria-hidden="true" /></button>
+              </details>
+            )}
+            {!activeWorkspace ? (
+              <section className="flow-screen">
+                <Sparkles aria-hidden="true" className="flow-accent mb-4" />
+                <h1 className="flow-heading">Which job are you considering?</h1>
+                <p className="mt-3 text-ink-2">Compare a posting with your resume before you apply.</p>
+                <div className="flow-actions">
+                  <button type="button" className="flow-primary" onClick={() => setNewJobOpen(true)}>
+                    <Plus size={18} aria-hidden="true" /> Paste a job link or description
+                  </button>
+                  <button type="button" className="flow-button" onClick={() => setJobSearchOpen(true)}>
+                    <Search size={18} aria-hidden="true" /> Search jobs
+                  </button>
+                  <button type="button" className="flow-button" onClick={() => setLinkedInModalOpen(true)}>
+                    <FileJson size={18} aria-hidden="true" /> Import LinkedIn jobs (.json)
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <>
+                <div className="flow-route">
+                  <label className="flow-picker">
+                    <span>{activeWorkspace.isDemo ? "Demo jobs" : "My jobs"} ({workspaces.length})</span>
+                    <span className="flow-select">
+                      <span className="flow-selection" aria-hidden="true">
+                        {[activeWorkspace.job.company, activeWorkspace.job.title].filter(Boolean).join(" · ")}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setLinkedInModalOpen(true)}
-                        className="shrink-0 text-[11px] font-semibold text-tone-info-ink hover:underline"
-                      >
-                        Manage
-                      </button>
-                    </div>
-                    <div className="space-y-1.5">
-                      {linkedInQueue
-                        .filter((j) => !j.evaluatedWorkspaceId)
-                        .slice(0, 5)
-                        .map((item) => (
-                          <div
-                            key={item.id}
-                            className="min-w-0 rounded-xl border border-hairline bg-surface-panel p-2.5"
-                          >
-                            <div className="line-clamp-1 text-xs font-semibold text-ink-1">
-                              {item.company}
-                            </div>
-                            <div className="mt-0.5 line-clamp-1 text-[11px] text-ink-2">
-                              {item.title}
-                            </div>
-                            <div className="mt-2 flex items-center justify-between gap-2">
-                              <span className="truncate text-[10px] text-ink-3">
-                                {item.location}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={isEvaluating}
-                                onClick={() => void handleEvaluateSavedLinkedInJob(item)}
-                                className="ydy-tint-btn shrink-0 rounded-[10px] px-2.5 py-1 text-[10px] font-semibold disabled:opacity-50"
-                              >
-                                Score Fit
-                              </button>
-                            </div>
-                          </div>
+                      <select aria-label="Choose a job" disabled={isRefreshingWorkspace} value={activeWorkspace.id}
+                        onChange={event => {
+                          setJobStage("scorecard");
+                          setActiveId(event.target.value);
+                        }}>
+                        {workspaces.map(ws => (
+                          <option key={ws.id} value={ws.id}>
+                            {[ws.job.company, ws.job.title, hasFitScore(ws) ? formatFitScore(ws) + "/5" : "Unscored",
+                              TRACKER_STATUS_LABELS[ws.trackerStatus], ws.relationship?.warmth && ws.relationship.warmth !== "cold" &&
+                              WARMTH_META[ws.relationship.warmth].shortLabel, ws.isDemo && "Demo"].filter(Boolean).join(" · ")}
+                          </option>
                         ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="ydy-glass-sidebar rounded-[18px] p-3">
-                  <div className="mb-2.5 flex items-center justify-between gap-2 px-2">
-                    <span className="text-xs font-semibold tracking-[-0.01em] text-ink-1">
-                      Evaluated Jobs{" "}
-                      <span className="font-mono font-medium text-ink-3 tabular-nums">
-                        ({workspaces.length})
-                      </span>
+                      </select>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        postToExtension("YOUDOYOU_WEB_PING");
-                        setNewJobOpen(true);
-                      }}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-tone-info-border bg-tone-info-bg px-2.5 py-1 text-[11px] font-semibold text-tone-info-ink transition-colors hover:bg-tone-info-bg-hover"
-                    >
-                      <Plus className="h-3 w-3" />
-                      Add / Find
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {workspaces.map((ws) => {
-                      const selected = ws.id === activeWorkspace.id;
-                      const score = ws.evaluation.overallScore;
-                      const isSkipVerdict =
-                        ws.evaluation.verdict === "skip" || score < 2.6;
-                      const badge = !hasFitScore(ws)
-                        ? "border-hairline bg-surface-well text-ink-3"
-                        : isSkipVerdict
-                        ? "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink"
-                        : score >= 4.0
-                        ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
-                        : score >= 3.3
-                        ? "border-tone-info-border bg-tone-info-bg text-tone-info-ink"
-                        : "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink";
-                      return (
-                        <button
-                          key={ws.id}
-                          type="button"
-                          onClick={() => setActiveId(ws.id)}
-                          className={`w-full min-w-0 rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                            selected
-                              ? "border-tone-info-border bg-surface-selected text-ink-1"
-                              : "border-transparent bg-transparent text-ink-1 hover:border-hairline hover:bg-surface-hover"
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-start justify-between gap-2">
-                            <span className="line-clamp-1 min-w-0 text-[12.5px] font-semibold tracking-[-0.01em] text-ink-1">
-                              {ws.job.company}
-                            </span>
-                            <span
-                              className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums ${badge}`}
-                            >
-                              {formatFitScore(ws)}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 line-clamp-1 text-[11px] text-ink-2">
-                            {ws.job.title}
-                          </div>
-                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
-                            <span
-                              className={`truncate capitalize ${
-                                selected
-                                  ? "font-medium text-tone-info-ink"
-                                  : "text-ink-3"
-                              }`}
-                            >
-                              {ws.evaluation.verdict === "skip" && !ws.imported
-                                ? "Skip recommended"
-                                : TRACKER_STATUS_LABELS[ws.trackerStatus]}
-                            </span>
-                            {ws.isDemo && (
-                              <span className="shrink-0 rounded-full border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-[10px] text-ink-3">
-                                Demo
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  </label>
+                  {!activeWorkspace.imported && (
+                    <ol className="flow-steps" aria-label="Application progress">
+                      <li aria-current={stage === "scorecard" ? "step" : undefined}>
+                        {stage === "scorecard" ? <span>1</span> : <CheckCircle2 size={20} aria-hidden="true" />} Fit
+                      </li>
+                      <li aria-current={stage === "tailor" ? "step" : undefined}>
+                        {isRefreshingWorkspace ? <Loader2 className="animate-spin" size={20} aria-label="Updating" />
+                          : stage === "apply" ? <CheckCircle2 size={20} aria-hidden="true" />
+                          : stage === "tailor" && activeFlaggedCount > 0 ? <AlertTriangle size={19} aria-label="Review needed" />
+                          : <span>2</span>} Review
+                      </li>
+                      <li aria-current={stage === "apply" ? "step" : undefined}
+                        title={!activeWorkspace.job.directApplyUrl && needsDirectApplyLookup(activeWorkspace.job.url)
+                          ? "Find the employer’s application after review" : "Download your files after review"}>
+                        <span>3</span> Send
+                      </li>
+                    </ol>
+                  )}
                 </div>
-              </aside>
-
-              <main className="min-w-0 flex-1 space-y-5">
-                {activeWorkspace.imported && (
+                {activeWorkspace.imported ? (
                   <ImportedJobPanel
                     key={activeWorkspace.id}
                     workspace={activeWorkspace}
                     isEvaluating={isEvaluating}
-                    onScorePosting={(rawText) =>
-                      void handleEvaluateJob(
-                        { ...activeWorkspace.job, rawText },
-                        undefined,
-                        activeWorkspace
-                      )
-                    }
+                    onScorePosting={(rawText) => void handleEvaluateJob({ ...activeWorkspace.job, rawText }, undefined, activeWorkspace)}
                   />
-                )}
-
-                {/* Guided 3-Step Job Progress Rail with Live Status Ticks */}
-                {!activeWorkspace.imported && (() => {
-                  const score = activeWorkspace.evaluation.overallScore;
-                  const isSkip =
-                    activeWorkspace.evaluation.verdict === "skip" || score < 2.6;
-                  const isStrong =
-                    activeWorkspace.evaluation.verdict === "strong_apply";
-                  const warmth = activeWorkspace.relationship?.warmth || "cold";
-                  const hasWarm = warmth !== "cold";
-                  const isAppliedOrFurther =
-                    activeWorkspace.trackerStatus === "applied" ||
-                    activeWorkspace.trackerStatus === "interviewing" ||
-                    activeWorkspace.trackerStatus === "offer";
-                  const isClosedOut =
-                    activeWorkspace.trackerStatus === "rejected" ||
-                    activeWorkspace.trackerStatus === "no_answer";
-                  const isAutoFinding =
-                    autoDirectLookupId === activeWorkspace.id;
-                  const hasDirectLink = Boolean(
-                    activeWorkspace.job.directApplyUrl ||
-                      (activeWorkspace.job.url &&
-                        !needsDirectApplyLookup(activeWorkspace.job.url))
-                  );
-
-                  const step1Tick = isSkip
-                    ? `${score.toFixed(1)} · Skip`
-                    : isStrong
-                    ? `${score.toFixed(1)} · Strong Apply`
-                    : `${score.toFixed(1)} · Tailor`;
-                  const step1Tone = isSkip
-                    ? "text-tone-stop-ink"
-                    : isStrong
-                    ? "text-tone-pass-ink"
-                    : "text-tone-info-ink";
-
-                  const step2Tick =
-                    activeFlaggedCount > 0
-                      ? `${activeFlaggedCount} term${
-                          activeFlaggedCount === 1 ? "" : "s"
-                        } to verify`
-                      : "Verified & PDF Ready";
-                  const step2Tone =
-                    activeFlaggedCount > 0
-                      ? "text-tone-warn-ink"
-                      : "text-tone-pass-ink";
-
-                  const step3Tick = isClosedOut
-                    ? TRACKER_STATUS_LABELS[activeWorkspace.trackerStatus]
-                    : isAppliedOrFurther
-                    ? activeWorkspace.trackerStatus === "applied"
-                      ? "Applied ✓"
-                      : activeWorkspace.trackerStatus === "interviewing"
-                      ? "Interviewing"
-                      : "Offer 🎉"
-                    : hasWarm
-                    ? WARMTH_META[warmth].shortLabel
-                    : isAutoFinding
-                    ? "Finding direct link..."
-                    : hasDirectLink
-                    ? "Direct Link Ready"
-                    : "Submit Gate";
-                  const step3Tone = isClosedOut
-                    ? "text-ink-3"
-                    : isAppliedOrFurther
-                    ? "text-tone-pass-ink"
-                    : hasWarm
-                    ? "text-tone-pass-ink"
-                    : isAutoFinding
-                    ? "text-tone-info-ink"
-                    : hasDirectLink
-                    ? "text-tone-info-ink"
-                    : "text-ink-3";
-
-                  const nextBestStep: {
-                    label: string;
-                    onClick: () => void;
-                  } | null = isSkip || isClosedOut
-                    ? null
-                    : activeFlaggedCount > 0 && jobStage !== "tailor"
-                    ? {
-                        label: `Verify ${activeFlaggedCount} Flagged Term${
-                          activeFlaggedCount === 1 ? "" : "s"
-                        }`,
-                        onClick: () => setJobStage("tailor"),
-                      }
-                    : jobStage === "scorecard"
-                    ? {
-                        label: "Review Tailored PDF",
-                        onClick: () => setJobStage("tailor"),
-                      }
-                    : jobStage === "tailor" && activeFlaggedCount === 0
-                    ? {
-                        label: hasWarm
-                          ? "Message Contact & Submit"
-                          : "Direct Apply & Submit",
-                        onClick: () => setJobStage("apply"),
-                      }
-                    : null;
-
-                  const railSteps: Array<{
-                    id: JobStage;
-                    num: string;
-                    title: string;
-                    tick: string;
-                    tickTone: string;
-                    icon: React.ReactNode;
-                  }> = [
-                    {
-                      id: "scorecard",
-                      num: "1",
-                      title: "Fit Score",
-                      tick: step1Tick,
-                      tickTone: step1Tone,
-                      icon: isSkip ? (
-                        <AlertTriangle className="h-3.5 w-3.5 text-tone-stop-ink" />
-                      ) : (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-tone-pass-ink" />
-                      ),
-                    },
-                    {
-                      id: "tailor",
-                      num: "2",
-                      title: "Honest Resume & PDF",
-                      tick: step2Tick,
-                      tickTone: step2Tone,
-                      icon:
-                        activeFlaggedCount > 0 ? (
-                          <AlertTriangle className="h-3.5 w-3.5 text-tone-warn-ink" />
-                        ) : (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-tone-pass-ink" />
-                        ),
-                    },
-                    {
-                      id: "apply",
-                      num: "3",
-                      title: "Interview & Submit",
-                      tick: step3Tick,
-                      tickTone: step3Tone,
-                      icon: isAutoFinding ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-tone-info-ink" />
-                      ) : isAppliedOrFurther || hasDirectLink || hasWarm ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-tone-pass-ink" />
-                      ) : (
-                        <span className="h-2 w-2 rounded-full border border-hairline-strong bg-surface-well" />
-                      ),
-                    },
-                  ];
-
-                  return (
-                    <div className="space-y-1.5">
-                      <div className="studio-card flex flex-col gap-2 rounded-[18px] p-1.5 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5 sm:grid-cols-3">
-                          {railSteps.map((st) => {
-                            const active = jobStage === st.id;
-                            return (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() => setJobStage(st.id)}
-                                className={`flex min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
-                                  active
-                                    ? "border-tone-info-border bg-surface-selected text-ink-1"
-                                    : "border-transparent bg-transparent text-ink-2 hover:border-hairline hover:bg-surface-hover hover:text-ink-1"
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 text-xs font-semibold">
-                                    <span
-                                      className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold tabular-nums ${
-                                        active
-                                          ? "bg-tone-info-solid text-white"
-                                          : "border border-hairline bg-surface-well text-ink-2"
-                                      }`}
-                                    >
-                                      {st.num}
-                                    </span>
-                                    <span className="truncate">{st.title}</span>
-                                  </div>
-                                  <div
-                                    className={`mt-0.5 truncate pl-5.5 text-[11px] font-semibold tabular-nums ${st.tickTone}`}
-                                  >
-                                    {st.tick}
-                                  </div>
-                                </div>
-                                <span className="shrink-0">
-                                  {active ? (
-                                    <span className="inline-block h-2 w-2 rounded-full bg-tone-info-solid" />
-                                  ) : (
-                                    st.icon
-                                  )}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {nextBestStep && (
-                          <button
-                            type="button"
-                            onClick={nextBestStep.onClick}
-                            className="ydy-tint-btn inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
-                          >
-                            <span className="whitespace-nowrap">
-                              {nextBestStep.label}
-                            </span>
-                            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                          </button>
-                        )}
-                      </div>
-
-                      {user && cloudSavedAt && (
-                        <div className="flex justify-end px-2">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink-3">
-                            <CloudCheck className="h-3.5 w-3.5 text-tone-pass-ink" />
-                            Synced to private Supabase vault
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {!activeWorkspace.imported && jobStage === "scorecard" && (
+                ) : stage === "scorecard" ? (
                   <ScorecardTab
+                    key={activeWorkspace.id}
                     workspace={activeWorkspace}
-                    isMasterStale={Boolean(
-                      !activeWorkspace.isDemo &&
-                        activeWorkspace.evaluatedMasterHash &&
-                        activeWorkspace.evaluatedMasterHash !== currentMasterHash
-                    )}
+                    isMasterStale={stale}
                     isRefreshing={isRefreshingWorkspace}
-                    isFindingDirectAuto={
-                      autoDirectLookupId === activeWorkspace.id
-                    }
+                    isFindingDirectAuto={autoDirectLookupId === activeWorkspace.id}
                     flaggedTermsCount={activeFlaggedCount}
-                    onGoTailor={() => setJobStage("tailor")}
-                    onGoApply={() => setJobStage("apply")}
+                    onGoTailor={() => void makeResume(activeWorkspace)}
                     onFindDirectLink={handleFindDirectLink}
-                    onRefreshWorkspace={(scope, userNote) =>
-                      handleRefreshWorkspace(activeWorkspace, scope, userNote)
-                    }
-                    onAddProofAndRescore={(gapLabel, proofText) =>
-                      handleAddProofAndRescore(
-                        activeWorkspace,
-                        gapLabel,
-                        proofText
-                      )
-                    }
+                    onRefreshWorkspace={(scope, userNote) => handleRefreshWorkspace(activeWorkspace, scope, userNote)}
+                    onAddProofAndRescore={(gapLabel, proofText) => handleAddProofAndRescore(activeWorkspace, gapLabel, proofText)}
                     onMarkSkipped={() => {
-                      handleUpdateWorkspace({
-                        ...activeWorkspace,
-                        trackerStatus: "skipped",
-                        updatedAt: new Date().toISOString(),
-                      });
-                      showToast(
-                        "ok",
-                        `Archived ${activeWorkspace.job.company} as Skipped—time saved.`
-                      );
+                      if (activeWorkspace.trackerStatus !== "skipped") {
+                        handleUpdateWorkspace({
+                          ...activeWorkspace,
+                          trackerStatus: "skipped",
+                          updatedAt: new Date().toISOString(),
+                        });
+                      }
+                      const next = workspaces.find(ws => ws.id !== activeWorkspace.id && ws.trackerStatus === "evaluated" && !ws.imported);
+                      setJobStage("scorecard");
+                      if (next) setActiveId(next.id);
+                      else setRoom("pipeline");
+                      showToast("ok", `Skipped ${activeWorkspace.job.company}. You can revisit it in the tracker.`);
                     }}
                   />
-                )}
-
-                {!activeWorkspace.imported && jobStage === "tailor" && (
+                ) : stage === "tailor" ? (
                   <TailorDiffTab
                     key={activeWorkspace.id}
                     master={master}
                     workspace={activeWorkspace}
                     template={template}
-                    liveBoardNotes={liveBoardNotes}
-                    isMasterStale={Boolean(
-                      !activeWorkspace.isDemo &&
-                        activeWorkspace.evaluatedMasterHash &&
-                        activeWorkspace.evaluatedMasterHash !== currentMasterHash
-                    )}
+                    isMasterStale={stale}
                     isRefreshing={isRefreshingWorkspace}
                     onChangeTemplate={setTemplate}
-                    onGoApply={() => setJobStage("apply")}
-                    onReviewWithLiz={() => setVoiceModalOpen(true)}
-                    onRefreshWorkspace={(scope, userNote) =>
-                      handleRefreshWorkspace(activeWorkspace, scope, userNote)
-                    }
-                    onUpdateTailored={(nextTailored) =>
-                      handleUpdateWorkspace({
-                        ...activeWorkspace,
-                        tailored: nextTailored,
-                        updatedAt: new Date().toISOString(),
-                      })
-                    }
-                    onApproveTermToMaster={(term) =>
-                      handleApproveTermToMaster(activeWorkspace, term)
-                    }
-                    onSaveLiveEditToMaster={(payload) =>
-                      handleSaveLiveEditToMaster(activeWorkspace, payload)
-                    }
+                    onBack={() => setJobStage("scorecard")}
+                    onEditMaster={() => setRoom("board")}
+                    onGoApply={() => {
+                      if (!canSend) return;
+                      if (extensionAllowed && user) {
+                        setApplicationReview({workspaceId: activeWorkspace.id, master, tailored: activeWorkspace.tailored});
+                      }
+                      setJobStage("apply");
+                    }}
+                    onRefreshWorkspace={(scope, userNote) => handleRefreshWorkspace(activeWorkspace, scope, userNote)}
+                    onUpdateTailored={(nextTailored) => handleUpdateWorkspace({
+                      ...activeWorkspace,
+                      tailored: nextTailored,
+                      updatedAt: new Date().toISOString(),
+                    })}
+                    onSaveLiveEditToMaster={(payload) => handleSaveLiveEditToMaster(activeWorkspace, payload)}
                   />
-                )}
-
-                {!activeWorkspace.imported && jobStage === "apply" && (
+                ) : (
                   <ApplyPrepTab
                     key={activeWorkspace.id}
                     master={master}
                     workspace={activeWorkspace}
                     template={template}
-                    isFindingDirectAuto={
-                      autoDirectLookupId === activeWorkspace.id
-                    }
-                    extensionConnected={extensionConnected}
-                    applyPacketSyncedId={applyPacketSyncedId}
+                    isFindingDirectAuto={autoDirectLookupId === activeWorkspace.id}
                     onUpdateWorkspace={handleUpdateWorkspace}
                     onFindDirectLink={handleFindDirectLink}
-                    onSyncApplyPacket={handleSyncApplyPacket}
-                    onOpenExtensionModal={() => {
-                      postToExtension("YOUDOYOU_WEB_PING");
-                      setLinkedInModalOpen(true);
-                    }}
-                    onGoTracker={() => setRoom("pipeline")}
+                    onGoTailor={() => void makeResume(activeWorkspace)}
+                    onGoTracker={() => { setJobStage("scorecard"); setRoom("pipeline"); }}
+                    onAddJob={() => setNewJobOpen(true)}
                   />
                 )}
-              </main>
-            </div>
-          ))}
+                {user && cloudSavedAt && vaultSaveStatus === "saved" && (
+                  <p className="flow-saved"><CloudCheck size={17} aria-hidden="true" /> Saved to your account</p>
+                )}
+              </>
+            )}
+          </main>
+        )}
 
         {/* ROOM 2: FULL-WIDTH YOUDOYOUCANVAS */}
         {room === "board" && (
@@ -3426,7 +2580,7 @@ export function YouDoYouStudio() {
               if (unfolded.length === 0 || notes.length === 0) {
                 showToast(
                   "ok",
-                  "No new unfolded Canvas notes to fold — your Master Resume is already up to date."
+                  "No new notes to add. Your résumé is up to date."
                 );
                 return false;
               }
@@ -3445,12 +2599,16 @@ export function YouDoYouStudio() {
               return Boolean(built);
             }}
             isBuilding={isBuildingMaster}
-            saveStatus={vaultSaveStatus}
+            saveStatus={vaultProblem?.conflict ? "idle" : vaultSaveStatus}
             isSignedIn={Boolean(user)}
             lastFoldSummary={lastFoldSummary}
             onSaveNow={() => void flushVaultSave()}
             onOpenUploader={() => setOnboardingOpen(true)}
-            onLaunchVoice={(focusPrompt) => openLizWithFocus(focusPrompt)}
+            onChoosePosting={() => {
+              setRoom("jobs");
+              setJobStage("scorecard");
+              if (!workspaces.length) setNewJobOpen(true);
+            }}
             onNotify={showToast}
           />
         )}
@@ -3467,50 +2625,30 @@ export function YouDoYouStudio() {
             }}
             onUpdateWorkspace={handleUpdateWorkspace}
             onDeleteWorkspace={handleDeleteWorkspace}
-            onOpenInboxAgent={() => {
-              postToExtension("YOUDOYOU_WEB_PING");
-              setInboxModalOpen(true);
-            }}
+            onOpenInboxAgent={() => setInboxModalOpen(true)}
             onOpenImport={() => setTrackerImportOpen(true)}
           />
         )}
       </div>
 
-      {/* Whisper-quiet Footer */}
-      <footer className="border-t border-hairline bg-surface-chrome">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-3.5 text-xs text-ink-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p className="min-w-0">
-            <strong className="font-semibold text-ink-1">YouDoYou</strong> · Independent MIT studio based on{" "}
-            <a
-              href="https://github.com/career-ops-hq/career-ops"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-ink-2 underline decoration-hairline-strong underline-offset-2 transition-colors hover:text-ink-1"
-            >
-              career-ops
-            </a>{" "}
-            and{" "}
-            <a
-              href="https://github.com/joewilsonai/d2h2"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-ink-2 underline decoration-hairline-strong underline-offset-2 transition-colors hover:text-ink-1"
-            >
-              Dumped2Hire
-            </a>
-            . Never auto-submits.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
+      <footer className="flow-footer">
+        <div className="flow-width flow-between">
+          <details>
+            <summary>About YouDoYou</summary>
+            <p>Independent project based on{" "}
+              <a href="https://github.com/career-ops-hq/career-ops" target="_blank" rel="noreferrer">career-ops</a>
+              {" "}and <a href="https://github.com/joewilsonai/d2h2" target="_blank" rel="noreferrer">Dumped2Hire</a> under the MIT license.
+              You always submit your own applications.
+            </p>
+          </details>
+          <div className="flow-inline">
+            <a href="/privacy" target="_blank" rel="noreferrer">Privacy</a>
+            <a href="/terms" target="_blank" rel="noreferrer">Terms</a>
+            <button type="button" onClick={() => {
               setAccountInitialTab("privacy");
               setAccountModalOpen(true);
-            }}
-            className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-ink-3 transition-colors hover:text-ink-1"
-          >
-            <Sparkles className="h-3 w-3 text-tone-pass-ink" />
-            Privacy · Wipe / Blank Slate · Delete Account
-          </button>
+            }}>Account and data</button>
+          </div>
         </div>
       </footer>
     </div>

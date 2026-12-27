@@ -1,0 +1,45 @@
+<!-- Synthetic Workday-style controls. No captured employer or applicant data. -->
+<h1 data-automation-id="pageHeaderTitle">My Experience</h1>
+<form>
+<section data-automation-id="workExperienceSection">
+  <h2>Work Experience</h2>
+  <div data-automation-id="workExperience-1">
+    <label>Job Title *<input id="workExperience-1--jobTitle"></label>
+    <label>Company *<input id="workExperience-1--companyName" value="Tern Studio"></label>
+    <label>Location<input id="workExperience-1--location"></label>
+    <label>I currently work here<input type="checkbox" id="workExperience-1--currentlyWorkHere"></label>
+    <div data-automation-id="formField-startDate">
+      <input id="workExperience-1--startDate-month" data-automation-id="dateSectionMonth-input" role="spinbutton" aria-label="Month" placeholder="MM" maxlength="2">
+      <input id="workExperience-1--startDate-year" data-automation-id="dateSectionYear-input" role="spinbutton" aria-label="Year" placeholder="YYYY" maxlength="4">
+    </div>
+    <label>To<input type="month" id="workExperience-1--endDate"></label>
+    <label>Role Description<textarea id="workExperience-1--roleDescription">Parsed incorrectly</textarea></label>
+  </div>
+  <div data-automation-id="workExperience-2">
+    <label>Job Title<input id="workExperience-2--jobTitle"></label>
+    <label>Company<input id="workExperience-2--companyName"></label>
+    <label>Location<input id="workExperience-2--location"></label>
+    <label>I currently work here<input type="checkbox" id="workExperience-2--currentlyWorkHere"></label>
+    <label>From<input type="month" id="workExperience-2--startDate"></label>
+    <label>Role Description<textarea id="workExperience-2--roleDescription"></textarea></label>
+  </div>
+  <button type="button" data-automation-id="addButton">Add Another</button>
+</section>
+<section data-automation-id="educationSection">
+  <h2>Education</h2>
+  <div data-automation-id="education-1">
+    <label>School or University<input id="education-1--school"></label>
+    <label>Degree<select id="education-1--degree"><option value="">Choose</option><option value="1">BA</option><option value="2">MA</option></select></label>
+    <label>Year of graduation<input type="number" id="education-1--endYear"></label>
+  </div>
+  <button type="button" data-automation-id="addButton">Add Another</button>
+</section>
+<label>Skills<textarea data-automation-id="skills"></textarea></label>
+<div data-automation-id="websitesSection">
+  <div data-automation-id="website-1"><label>URL<input type="url" id="website-1--url"></label></div>
+  <button type="button" data-automation-id="addButton">Add Another</button>
+</div>
+<label>Upload Resume<input type="file" accept=".pdf,.docx" data-automation-id="file-upload-input-ref"></label>
+<button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button>
+<button type="submit">Submit</button>
+</form>
