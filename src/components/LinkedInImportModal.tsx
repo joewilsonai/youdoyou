@@ -269,7 +269,7 @@ export function LinkedInImportModal({
                         title="Download Chrome Sidekick v2.1 and reload in chrome://extensions"
                       >
                         <ArrowUpCircle className="h-3 w-3" />
-                        Update to v2.0 available
+                        Update to v2.1 available
                       </button>
                     )}
                   </>
@@ -300,7 +300,7 @@ export function LinkedInImportModal({
           <div className="flex flex-wrap items-center gap-2">
             <a
               href="/youdoyou-linkedin-clipper.zip?v=2.1.0"
-              download="youdoyou-chrome-sidekick-v2.0.zip"
+              download="youdoyou-chrome-sidekick-v2.1.zip"
               className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
@@ -397,7 +397,7 @@ export function LinkedInImportModal({
                   <code className="rounded-md border border-tone-warn-border bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                     v{extensionVersion}
                   </code>
-                  . Download v2.0 above, replace your unzipped extension folder, and click{" "}
+                  . Download v2.1 above, replace your unzipped extension folder, and click{" "}
                   <strong>&#8635; Reload</strong> in{" "}
                   <code className="rounded-md border border-tone-warn-border bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                     chrome://extensions
@@ -406,7 +406,7 @@ export function LinkedInImportModal({
                 </div>
               )}
 
-              {/* 3 v2.0 Capabilities */}
+              {/* 3 capabilities */}
               <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-3">
                 <div className="min-w-0 rounded-xl border border-tone-pass-border bg-tone-pass-bg p-3">
                   <div className="flex items-center gap-1.5 font-bold text-tone-pass-ink">
