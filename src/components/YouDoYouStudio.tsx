@@ -2741,7 +2741,7 @@ export function YouDoYouStudio() {
                   setNewJobOpen(true);
                 }}
                 className="ydy-tint-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold sm:h-9 sm:gap-1.5 sm:px-4 sm:text-xs"
-                title="Paste a job URL/JD, search 17 live ATS boards, or open your LinkedIn Clipper queue"
+                title="Paste a job URL/JD, search live job boards, or open your LinkedIn Clipper queue"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden whitespace-nowrap sm:inline">
@@ -2844,7 +2844,7 @@ export function YouDoYouStudio() {
                   Find or evaluate your first real job
                 </h2>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-2">
-                  Zero fake demo jobs in your account. Search live Greenhouse, Ashby, and remote employer boards, clip jobs from LinkedIn with our Chrome extension, or paste any posting URL/JD directly.
+                  Zero fake demo jobs in your account. Search live company job boards and remote job feeds, clip jobs from LinkedIn with our Chrome extension, or paste any posting URL/JD directly.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                   <button

@@ -7,7 +7,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const target = specifier.startsWith("@/")
       ? SRC + specifier.slice(2)
-      : specifier;
+      : specifier.replace(/^next\/server$/, "next/server.js");
     try {
       return next(target, context);
     } catch (err) {
