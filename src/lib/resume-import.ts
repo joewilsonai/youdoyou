@@ -33,7 +33,10 @@ export const headingDate = (line: string) => line.match(DATE_RANGE)?.[0] || line
 const TITLE = /\b(?:welder|sergeant|controller|manager|specialist|associate|assistant|director|supervisor|coordinator|technician|representative|consultant|designer|engineer|developer|analyst|officer|founder|lead|intern|executive|architect|nurse|teacher|writer|scientist|accountant|administrator|advisor|therapist|technologist|mechanic|clerk|agent|president|vp|chief|ceo|cto|coo|cfo)\b/i;
 const DEGREE = /^(?:BBA|[\p{L} -]{1,30} diploma|[BM]\.?[AS]\.?(?:[CE]|[Cc])?|M\.?B\.?A\.?|A\.?[AS]\.?|Ph\.?D\.?|Bachelor\S*|Master\S*|Doctor\S*|Associate\S*|Diploma|Certificate|J\.?D\.?|M\.?D\.?)\b/iu;
 const SCHOOL = /\b(?:college|university|school|institute|academy|polytechnic)\b/i;
-const NEGATED = /\b(?:no|not|never|without|pending|in progress|planned|seeking|pursuing|expected|want|hope|wish|learning|studying for|interested in)\b/i;
+// Learning and Hope are common in role and employer names. A stated
+// intention to work somewhere still isn't evidence of employment.
+const UNHELD = /\b(?:no|not|never|without|pending|in progress|planned|seeking|pursuing|expected|want|hope to|wish|learning to|studying for|interested in)\b/i;
+const NEGATED = new RegExp(UNHELD.source + "|\\b(?:learning|hope)\\b", "i");
 const EMAIL = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i;
 const PHONE = /(?:\+?\(?\d[\d .()-]{6,22}\d)/;
 const SECTIONS = {
@@ -122,7 +125,8 @@ function employerFirst(line: string, next: string) {
   const bold = next.match(/^\*\*(.+?)\*\*(.*)$/);
   const marked = heading && bold;
   if (!marked && (!/\s--\s/.test(line) || !next || BULLET.test(next) || /^#/.test(next))) return;
-  const [company, location = ""] = (heading || line).replace(/\*\*/g, "").split(/\s+(?:--|[-–—|])\s+/, 2);
+  const employer = (heading || line).replace(/\*\*/g, "");
+  const [company, location = ""] = employer.split(employer.includes(" -- ") ? " -- " : /\s+[-–—|]\s+/, 2);
   const dates = headingDate(marked ? bold[2].trim() : next);
   const title = marked ? bold[1] : (dates ? next.slice(0, next.indexOf(dates)) : next).replace(/[\s,|·—–-]+$/, "");
   return { company, location, role: title.trim(), dates };
@@ -137,7 +141,7 @@ function workHistory(lines: string[], hints: Partial<MasterResume>): ExperienceI
   const start = (item: Pick<ExperienceItem, "role" | "company" | "dates" | "location">) => {
     wrapped = false;
     role = undefined;
-    if (!item.role || !item.company || NEGATED.test(item.role) || NEGATED.test(item.company)) return;
+    if (!item.role || !item.company || UNHELD.test(item.role) || UNHELD.test(item.company)) return;
     role = { ...item, id: "exp-" + (result.length + 1), bullets: [] };
     result.push(role);
   };
@@ -167,16 +171,19 @@ function workHistory(lines: string[], hints: Partial<MasterResume>): ExperienceI
     const parts: string[] = [];
     let dates = "";
     let consumed = 0;
-    const delimited = /[|·@]|\s(?:at|[-—–])\s/i.test(line);
+    const delimiter = /[|·@]|\s(?:at|[-—–])\s/i;
+    const delimited = delimiter.test(line);
     const next = lines[i + 1] || "";
     const after = lines[i + 2] || "";
     // A line of prose before a complete job must remain a duty, even when
     // the next job is dated or immediately followed by a bullet.
+    const nextDate = headingDate(next);
     const adjacent = isHeader(next) && !/[.!?]$/.test(line) &&
-      !/[|·@]|\s(?:at|[-—–])\s/i.test(next.replace(headingDate(next), "")) &&
-      (headingDate(next) || headingDate(after) || BULLET.test(after) ||
+      !delimiter.test(next.replace(nextDate, "").replace(/[\s,|·—–-]+$/, "")) &&
+      (nextDate || headingDate(after) || BULLET.test(after) ||
        suggestions.some(e => e && ((e.company === line && e.role === next) || (e.role === line && e.company === next))));
-    if (isHeader(line) && (TITLE.test(line) || headingDate(line) || delimited || adjacent)) {
+    const continuation = wrapped && /^\p{Ll}/u.test(line) && !/[|·@]/.test(line) && !headingDate(line);
+    if (!continuation && isHeader(line) && (TITLE.test(line) || headingDate(line) || delimited || adjacent)) {
       for (let j = i; j < i + 4 && isHeader(lines[j]); j++) {
         const current = lines[j];
         const range = headingDate(current);
@@ -188,8 +195,12 @@ function workHistory(lines: string[], hints: Partial<MasterResume>): ExperienceI
           else parts.push(field);
         }
         consumed++;
-        if (range) { dates = range; break; }
+        if (range) {
+          dates = range;
+          if (parts.length || j !== i) break; // a standalone leading date precedes its labels
+        }
         if (parts.length >= 2) {
+          if (dates) break;
           const following = lines[j + 1] || "";
           const recorded = headingDate(following);
           if (!recorded || !following.startsWith(recorded)) break;
@@ -199,7 +210,7 @@ function workHistory(lines: string[], hints: Partial<MasterResume>): ExperienceI
     // Resolve order using only complete fields of this heading. A location,
     // date or a word elsewhere on the résumé cannot satisfy a provider hint.
     const [first, second] = parts.filter(part => !/^(?:remote|hybrid|on-site)$/i.test(part));
-    const pair = suggestions.find(r => r && (
+    const pair = suggestions.find(r => r && first && second && first !== second && (
       (r.company === first && r.role === second) || (r.company === second && r.role === first)));
     const title = pair?.role || (TITLE.test(second || "") && !TITLE.test(first || "") ? second : first);
     const company = title === first ? second : first;

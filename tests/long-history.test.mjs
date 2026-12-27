@@ -13,7 +13,7 @@ const roles = [
   ["Restorer, Ink & Cloth", "Hearth Arts", ""],
   ["Chief Weaver", "Spindle Works", "March 2017 – June 2019"],
   ["Rigger", "Helix Yard", "2015–2017"],
-  ["Milliner", "Tiny Hats", "2014"],
+  ["Learning & Development", "Hope Hill", "2014"],
   ["Harbor Pilot", "Shell Bay", ""],
   ["Ceramist", "Clay Arcade", "2011 - 2013"],
   ["Glassblower", "Prism House", "2008 - 2010"],
@@ -71,6 +71,8 @@ test("ordinary job headings work for unfamiliar titles, even after another job",
     "Ceramist at Clay Arcade", "- Filed record 3.",
     "Harbor Pilot", "Shell Bay", "- Filed record 4.",
     "Rigger | Helix Yard | July 2016", "- Filed record 5.",
+    "Fletcher", "Arrow Works | 2014 - 2015", "- Filed record 6.",
+    "2012 - 2013", "Fiddler", "Bell Club", "- Filed record 7.",
   ].join("\n");
   for (const cv of [readMaster(raw), importSource(importLines(raw), {})]) {
     assert.deepEqual(cv.experience.map(e => [e.role, e.company, e.dates, ...e.bullets]), [
@@ -79,6 +81,8 @@ test("ordinary job headings work for unfamiliar titles, even after another job",
       ["Ceramist", "Clay Arcade", "", "Filed record 3."],
       ["Harbor Pilot", "Shell Bay", "", "Filed record 4."],
       ["Rigger", "Helix Yard", "July 2016", "Filed record 5."],
+      ["Fletcher", "Arrow Works", "2014 - 2015", "Filed record 6."],
+      ["Fiddler", "Bell Club", "2012 - 2013", "Filed record 7."],
     ]);
   }
 });
@@ -122,4 +126,15 @@ test("a table can have a single date or no date without changing who owns a duty
     ["Clockmaker", "West Dial", "", "Filed record 1."],
     ["Glassblower", "Prism House", "April 2022", "Filed record 2."],
   ]);
+});
+
+test("a wrapped duty containing at cannot split an employer in two", () => {
+  const raw = [
+    "Experience", "Clockmaker | West Dial | 2019–2022",
+    "- Inspected clocks", "at the factory.", "- Restored dials", "starting at dawn.", "- Filed record 1.",
+  ].join("\n");
+  for (const cv of [readMaster(raw), importSource(importLines(raw), {})]) {
+    assert.equal(cv.experience.length, 1);
+    assert.deepEqual(cv.experience[0].bullets, ["Inspected clocks at the factory.", "Restored dials starting at dawn.", "Filed record 1."]);
+  }
 });
