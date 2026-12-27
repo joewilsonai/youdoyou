@@ -65,10 +65,13 @@ import {
   type StoredAiSettings,
 } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { keepTrackerRecord } from "@/lib/tracker-import";
 import {
   appendStatusHistory,
   computeMasterFingerprint,
+  formatFitScore,
   formatRelationshipAndJournalForLiz,
+  hasFitScore,
   recordWorkspaceChange,
   TRACKER_STATUS_LABELS,
   WARMTH_META,
@@ -101,6 +104,7 @@ import {
   EvaluationProgressCard,
   type EvalProgressMode,
 } from "./EvaluationProgressCard";
+import { ImportedJobPanel } from "./ImportedJobPanel";
 import { InboxAgentModal } from "./InboxAgentModal";
 import { JobSearchModal } from "./JobSearchModal";
 import { LinkedInImportModal } from "./LinkedInImportModal";
@@ -115,6 +119,7 @@ import {
   TailorDiffTab,
   type LiveEditMasterSyncPayload,
 } from "./TailorDiffTab";
+import { TrackerImportModal } from "./TrackerImportModal";
 import { TrackerTab } from "./TrackerTab";
 import { WelcomeGate } from "./WelcomeGate";
 import { GlassStudioControl } from "./GlassStudioControl";
@@ -236,6 +241,7 @@ export function YouDoYouStudio() {
   const [jobSearchOpen, setJobSearchOpen] = useState(false);
   const [linkedInModalOpen, setLinkedInModalOpen] = useState(false);
   const [inboxModalOpen, setInboxModalOpen] = useState(false);
+  const [trackerImportOpen, setTrackerImportOpen] = useState(false);
   const [linkedInQueue, setLinkedInQueue] = useState<SavedLinkedInJob[]>([]);
   const [capturedInbox, setCapturedInbox] = useState<CapturedInboxMessage[]>([]);
   const [extensionConnected, setExtensionConnected] = useState(false);
@@ -993,9 +999,9 @@ export function YouDoYouStudio() {
                 ? ` (${w.relationship.contacts.map((c) => c.name).join(", ")})`
                 : "";
               const logCount = w.activityLog?.length || 0;
-              return `- ${w.job.company} | ${w.job.title} | ${w.evaluation.overallScore.toFixed(
-                1
-              )}/5 | ${warmth}${contacts} | ${w.trackerStatus}${
+              return `- ${w.job.company} | ${w.job.title} | ${
+                hasFitScore(w) ? `${formatFitScore(w)}/5` : "not scored"
+              } | ${warmth}${contacts} | ${w.trackerStatus}${
                 logCount > 0 ? ` | ${logCount} comms logged` : ""
               }`;
             })
@@ -1019,6 +1025,25 @@ export function YouDoYouStudio() {
       ].join("\n");
 
       const relationshipBlock = formatRelationshipAndJournalForLiz(activeWorkspace);
+
+      if (activeWorkspace.imported) {
+        return {
+          activeScreenLabel: `${activeWorkspace.job.company} · Imported job`,
+          activeScreenContext: [
+            `Role: ${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
+            `Status: ${activeWorkspace.trackerStatus}`,
+            "Imported from the candidate's old tracker. YouDoYou has not seen the posting, so there is no scorecard or tailored resume yet.",
+            hasFitScore(activeWorkspace)
+              ? `Score in the old tracker: ${formatFitScore(activeWorkspace)}/5`
+              : "",
+            activeWorkspace.notes ? `Notes: ${activeWorkspace.notes}` : "",
+            relationshipBlock,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          activeJobDescription: "",
+        };
+      }
 
       const gapsSummary = activeWorkspace.evaluation.blockC_gaps.length
         ? activeWorkspace.evaluation.blockC_gaps
@@ -1271,7 +1296,8 @@ export function YouDoYouStudio() {
 
   const handleEvaluateJob = async (
     job: JobPosting,
-    initialRelationship?: JobRelationship
+    initialRelationship?: JobRelationship,
+    importedWs?: ApplicationWorkspace
   ): Promise<string | null> => {
     if (master.experience.length === 0 && boardCards.length === 0) {
       showToast(
@@ -1383,7 +1409,7 @@ export function YouDoYouStudio() {
         });
       }
 
-      const newWs: ApplicationWorkspace = {
+      const scoredWs: ApplicationWorkspace = {
         id: `ws-${Date.now()}`,
         isDemo: false,
         job: mergedJob,
@@ -1411,7 +1437,17 @@ export function YouDoYouStudio() {
         },
       };
 
-      setWorkspaces((prev) => [newWs, ...prev]);
+      const newWs = importedWs
+        ? keepTrackerRecord(scoredWs, importedWs)
+        : scoredWs;
+
+      setWorkspaces((prev) =>
+        importedWs
+          ? prev.map((w) =>
+              w.id === importedWs.id ? keepTrackerRecord(scoredWs, w) : w
+            )
+          : [newWs, ...prev]
+      );
       setActiveId(newWs.id);
       setRoom("jobs");
       setJobStage("scorecard");
@@ -2537,6 +2573,24 @@ export function YouDoYouStudio() {
         onNotify={showToast}
       />
 
+      {trackerImportOpen && (
+        <TrackerImportModal
+          workspaces={workspaces}
+          onClose={() => setTrackerImportOpen(false)}
+          onImport={(imported) => {
+            setWorkspaces((prev) => [...prev, ...imported]);
+            if (!activeWorkspace) setActiveId(imported[0].id);
+            setTrackerImportOpen(false);
+            showToast(
+              "ok",
+              `Added ${imported.length} job${
+                imported.length === 1 ? "" : "s"
+              } from applications.md to your Pipeline.`
+            );
+          }}
+        />
+      )}
+
       <AddJobHubModal
         open={newJobOpen}
         master={master}
@@ -2954,7 +3008,9 @@ export function YouDoYouStudio() {
                       const score = ws.evaluation.overallScore;
                       const isSkipVerdict =
                         ws.evaluation.verdict === "skip" || score < 2.6;
-                      const badge = isSkipVerdict
+                      const badge = !hasFitScore(ws)
+                        ? "border-hairline bg-surface-well text-ink-3"
+                        : isSkipVerdict
                         ? "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink"
                         : score >= 4.0
                         ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
@@ -2979,7 +3035,7 @@ export function YouDoYouStudio() {
                             <span
                               className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums ${badge}`}
                             >
-                              {score.toFixed(1)}
+                              {formatFitScore(ws)}
                             </span>
                           </div>
                           <div className="mt-0.5 line-clamp-1 text-[11px] text-ink-2">
@@ -2993,7 +3049,7 @@ export function YouDoYouStudio() {
                                   : "text-ink-3"
                               }`}
                             >
-                              {ws.evaluation.verdict === "skip"
+                              {ws.evaluation.verdict === "skip" && !ws.imported
                                 ? "Skip recommended"
                                 : TRACKER_STATUS_LABELS[ws.trackerStatus]}
                             </span>
@@ -3011,8 +3067,23 @@ export function YouDoYouStudio() {
               </aside>
 
               <main className="min-w-0 flex-1 space-y-5">
+                {activeWorkspace.imported && (
+                  <ImportedJobPanel
+                    key={activeWorkspace.id}
+                    workspace={activeWorkspace}
+                    isEvaluating={isEvaluating}
+                    onScorePosting={(rawText) =>
+                      void handleEvaluateJob(
+                        { ...activeWorkspace.job, rawText },
+                        undefined,
+                        activeWorkspace
+                      )
+                    }
+                  />
+                )}
+
                 {/* Guided 3-Step Job Progress Rail with Live Status Ticks */}
-                {(() => {
+                {!activeWorkspace.imported && (() => {
                   const score = activeWorkspace.evaluation.overallScore;
                   const isSkip =
                     activeWorkspace.evaluation.verdict === "skip" || score < 2.6;
@@ -3233,7 +3304,7 @@ export function YouDoYouStudio() {
                   );
                 })()}
 
-                {jobStage === "scorecard" && (
+                {!activeWorkspace.imported && jobStage === "scorecard" && (
                   <ScorecardTab
                     workspace={activeWorkspace}
                     isMasterStale={Boolean(
@@ -3273,7 +3344,7 @@ export function YouDoYouStudio() {
                   />
                 )}
 
-                {jobStage === "tailor" && (
+                {!activeWorkspace.imported && jobStage === "tailor" && (
                   <TailorDiffTab
                     key={activeWorkspace.id}
                     master={master}
@@ -3308,7 +3379,7 @@ export function YouDoYouStudio() {
                   />
                 )}
 
-                {jobStage === "apply" && (
+                {!activeWorkspace.imported && jobStage === "apply" && (
                   <ApplyPrepTab
                     key={activeWorkspace.id}
                     master={master}
@@ -3400,6 +3471,7 @@ export function YouDoYouStudio() {
               postToExtension("YOUDOYOU_WEB_PING");
               setInboxModalOpen(true);
             }}
+            onOpenImport={() => setTrackerImportOpen(true)}
           />
         )}
       </div>

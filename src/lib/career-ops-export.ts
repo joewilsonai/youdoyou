@@ -6,6 +6,7 @@ import {
   profileYamlFromMaster,
   renderAtsCvHtml,
 } from "./cv-renderer";
+import { formatFitScore, hasFitScore } from "./workspace-utils";
 
 function slugify(value: string): string {
   return value
@@ -113,6 +114,10 @@ ${evaluation.blockH_application.outreachMessage}
 `;
 }
 
+function tableCell(value: string): string {
+  return value.replace(/\s+/g, " ").replaceAll("|", "\\|").trim();
+}
+
 export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
   const date = (ws.appliedAt || ws.updatedAt).slice(0, 16).replace("T", " ");
   const slug = slugify(`${ws.job.company}-${ws.job.title}`);
@@ -122,9 +127,12 @@ export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
   const contacts = ws.relationship?.contacts?.length
     ? ws.relationship.contacts.map((c) => c.name).join(", ")
     : "—";
-  return `| ${date} | ${ws.job.company} | ${ws.job.title} | ${ws.evaluation.overallScore.toFixed(
-    1
-  )}/5 | ${warmth} (${contacts}) | ${ws.trackerStatus.replaceAll("_", " ")} | ${ws.job.salaryRange} | reports/${slug}-evaluation.md | ${
+  const score = hasFitScore(ws) ? `${formatFitScore(ws)}/5` : "N/A";
+  return `| ${date} | ${tableCell(ws.job.company)} | ${tableCell(
+    ws.job.title
+  )} | ${score} | ${warmth} (${tableCell(contacts)}) | ${ws.trackerStatus.replaceAll("_", " ")} | ${tableCell(
+    ws.job.salaryRange
+  )} | reports/${slug}-evaluation.md | ${
     ws.job.directApplyUrl || ws.job.url || "manual"
   } |`;
 }

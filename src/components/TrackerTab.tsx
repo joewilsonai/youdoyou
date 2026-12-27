@@ -16,14 +16,17 @@ import {
   PanelRightOpen,
   Search,
   Trash2,
+  Upload,
   Users,
   X,
 } from "lucide-react";
 import { buildTrackerMarkdownTable } from "@/lib/career-ops-export";
 import {
+  formatFitScore,
   formatTimestampFull,
   formatTimestampShort,
   getEffectiveStatusHistory,
+  hasFitScore,
   hasWarmRelationship,
   WARMTH_META,
 } from "@/lib/workspace-utils";
@@ -41,6 +44,7 @@ interface TrackerTabProps {
   onUpdateWorkspace: (next: ApplicationWorkspace) => void;
   onDeleteWorkspace: (id: string) => void;
   onOpenInboxAgent?: () => void;
+  onOpenImport?: () => void;
 }
 
 type SortKey = "fit" | "warmth" | "status" | "timeline";
@@ -86,7 +90,9 @@ const WARMTH_BADGE_CLASSES: Record<RelationshipWarmth, string> = {
     "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink",
 };
 
-function getScoreToneClass(score: number): string {
+function getScoreToneClass(ws: ApplicationWorkspace): string {
+  if (!hasFitScore(ws)) return "border-hairline bg-surface-well text-ink-3";
+  const score = ws.evaluation.overallScore;
   if (score >= 4.0) {
     return "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink";
   }
@@ -195,6 +201,7 @@ export function TrackerTab({
   onUpdateWorkspace,
   onDeleteWorkspace,
   onOpenInboxAgent,
+  onOpenImport,
 }: TrackerTabProps) {
   const [filterStatus, setFilterStatus] = useState<TrackerStatus | "all">("all");
   const [warmOnly, setWarmOnly] = useState(false);
@@ -346,9 +353,10 @@ export function TrackerTab({
   const avgApplied = (() => {
     const list = workspaces.filter(
       (w) =>
-        w.trackerStatus === "applied" ||
-        w.trackerStatus === "shortlisted" ||
-        w.trackerStatus === "interviewing"
+        hasFitScore(w) &&
+        (w.trackerStatus === "applied" ||
+          w.trackerStatus === "shortlisted" ||
+          w.trackerStatus === "interviewing")
     );
     if (!list.length) return "—";
     return (
@@ -405,8 +413,8 @@ export function TrackerTab({
         w.updatedAt,
         w.job.company,
         w.job.title,
-        w.evaluation.overallScore.toFixed(1),
-        w.evaluation.verdict,
+        formatFitScore(w, ""),
+        hasFitScore(w) ? w.evaluation.verdict : "",
         WARMTH_META[warmth].label,
         contacts,
         String(log.length),
@@ -593,6 +601,17 @@ export function TrackerTab({
                   ) : null}
                 </button>
               )}
+              {onOpenImport && (
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  title="Bring in jobs from an applications.md tracker"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-well px-3 text-xs font-semibold whitespace-nowrap text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                >
+                  <Upload className="h-3.5 w-3.5 text-ink-2" />
+                  Import
+                </button>
+              )}
               <button
                 type="button"
                 onClick={exportMarkdown}
@@ -747,7 +766,7 @@ export function TrackerTab({
           </div>
         ) : (
           filteredAndSorted.map((ws) => {
-            const scoreColor = getScoreToneClass(ws.evaluation.overallScore);
+            const scoreColor = getScoreToneClass(ws);
             const warmthKey = ws.relationship?.warmth || "cold";
             const warmthMeta = WARMTH_META[warmthKey];
             const warmthBadgeClass = WARMTH_BADGE_CLASSES[warmthKey];
@@ -784,7 +803,7 @@ export function TrackerTab({
                   <span
                     className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${scoreColor}`}
                   >
-                    {ws.evaluation.overallScore.toFixed(1)}
+                    {formatFitScore(ws)}
                   </span>
                 </div>
 
@@ -1064,9 +1083,7 @@ export function TrackerTab({
                 </tr>
               ) : (
                 filteredAndSorted.map((ws) => {
-                  const scoreColor = getScoreToneClass(
-                    ws.evaluation.overallScore
-                  );
+                  const scoreColor = getScoreToneClass(ws);
                   const warmthKey = ws.relationship?.warmth || "cold";
                   const warmthMeta = WARMTH_META[warmthKey];
                   const warmthBadgeClass = WARMTH_BADGE_CLASSES[warmthKey];
@@ -1091,7 +1108,7 @@ export function TrackerTab({
                         <span
                           className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${scoreColor}`}
                         >
-                          {ws.evaluation.overallScore.toFixed(1)}
+                          {formatFitScore(ws)}
                         </span>
                       </td>
 
@@ -1331,10 +1348,12 @@ export function TrackerTab({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
                   className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${getScoreToneClass(
-                    drawerWorkspace.evaluation.overallScore
+                    drawerWorkspace
                   )}`}
                 >
-                  Fit {drawerWorkspace.evaluation.overallScore.toFixed(1)} / 5.0
+                  {hasFitScore(drawerWorkspace)
+                    ? `Fit ${formatFitScore(drawerWorkspace)} / 5.0`
+                    : "Not scored"}
                 </span>
                 <span
                   className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${WARMTH_BADGE_CLASSES[drawerWarmthKey]}`}
