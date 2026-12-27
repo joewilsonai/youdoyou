@@ -1,4 +1,6 @@
 let savedJobs = [];
+let syncedJobs = [];
+let syncStatus = null;
 let inboxItems = [];
 let applyPacket = null;
 let activeJob = null;
@@ -95,6 +97,36 @@ function buildContactsBadgeHtml(job, mini = false) {
   return `<span class="badge teal${mini ? " mini" : ""}" title="${escapeHtml(
     namesTitle
   )}">${escapeHtml(label)}</span>`;
+}
+
+function isJobSynced(job) {
+  if (!job) return false;
+  const textKey = `txt:${job.company.trim().toLowerCase()}::${job.title
+    .trim()
+    .toLowerCase()}`;
+  return syncedJobs.some(
+    (m) =>
+      (job.linkedinJobId && m.key === `li:${job.linkedinJobId}`) ||
+      m.textKey === textKey
+  );
+}
+
+// What the list under the active job says when jobs wait here, or when none do.
+function queueNote() {
+  const waiting = savedJobs.length;
+  if (waiting > 0) {
+    if (syncStatus?.state === "signed_out") {
+      return "Sign in to YouDoYou in this browser and these move to your account.";
+    }
+    if (syncStatus?.state === "offline" || syncStatus?.state === "error") {
+      return "YouDoYou could not be reached. These stay here and go up on the next try.";
+    }
+    return "Moving to your YouDoYou account…";
+  }
+  if (syncedJobs.length > 0) {
+    return "All caught up. Your saved jobs are in YouDoYou.";
+  }
+  return "";
 }
 
 function isJobSaved(job) {
@@ -519,7 +551,8 @@ function renderActiveCard(info) {
   }
 
   const job = info.job;
-  const alreadySaved = isJobSaved(job);
+  const inYouDoYou = isJobSynced(job);
+  const alreadySaved = inYouDoYou || isJobSaved(job);
   const chars = (job.rawText || "").length;
   const hasSalary = job.salaryRange && job.salaryRange.toLowerCase() !== "not listed";
   const contactsBadge = buildContactsBadgeHtml(job, false);
@@ -537,7 +570,7 @@ function renderActiveCard(info) {
     </div>
     <div class="action-row">
       <button id="btn-save-active" class="${alreadySaved ? "btn-saved" : "btn-secondary"}">
-        ${alreadySaved ? "✓ Saved in Queue" : "+ Save Job"}
+        ${inYouDoYou ? "✓ In YouDoYou" : alreadySaved ? "✓ Saved in Queue" : "+ Save Job"}
       </button>
       <button id="btn-eval-active" class="btn-primary">
         Save &amp; Evaluate →
@@ -552,7 +585,7 @@ function renderActiveCard(info) {
       renderActiveCard(info);
       renderQueue();
       showBanner(
-        res.alreadyExisted ? "Updated saved job." : "Saved & synced to YouDoYou!"
+        res.alreadyExisted ? "Updated saved job." : "Saved."
       );
     } else {
       showBanner(res?.error || "Failed to save job.", true);
@@ -571,14 +604,19 @@ function renderActiveCard(info) {
 
 function renderQueue() {
   elQueueCount.textContent = String(savedJobs.length);
-  elImportAll.disabled = savedJobs.length === 0;
+  elImportAll.disabled = savedJobs.length === 0 && syncedJobs.length === 0;
   elImportAll.textContent =
     savedJobs.length > 0
       ? `Import ${savedJobs.length} Saved Job${savedJobs.length === 1 ? "" : "s"} to YouDoYou`
+      : syncedJobs.length > 0
+      ? "Open my saved jobs in YouDoYou"
       : "Import Saved Jobs to YouDoYou";
 
   if (savedJobs.length === 0) {
-    elQueueList.innerHTML = `
+    const note = queueNote();
+    elQueueList.innerHTML = note
+      ? `<div class="empty-state">${escapeHtml(note)}</div>`
+      : `
       <div class="empty-state">
         No LinkedIn jobs saved yet. Browse <strong>linkedin.com/jobs</strong> and click <strong>+ Save Job</strong> (or LinkedIn's native <strong>Save</strong> button) to queue roles.
       </div>
@@ -586,7 +624,7 @@ function renderQueue() {
     return;
   }
 
-  elQueueList.innerHTML = savedJobs
+  const listHtml = savedJobs
     .map((job) => {
       const evaluated = Boolean(job.evaluatedWorkspaceId);
       const contactsBadge = buildContactsBadgeHtml(job, true);
@@ -612,6 +650,9 @@ function renderQueue() {
       `;
     })
     .join("");
+  elQueueList.innerHTML = `<div class="empty-state">${escapeHtml(
+    queueNote()
+  )}</div>${listHtml}`;
 
   elQueueList.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -703,6 +744,8 @@ async function init() {
   const state = await chrome.runtime.sendMessage({ type: "GET_SAVED_JOBS" });
   if (state?.ok) {
     savedJobs = state.jobs || [];
+    syncedJobs = state.syncedJobs || [];
+    syncStatus = state.syncStatus || null;
     inboxItems = state.inboxItems || [];
     applyPacket = state.applyPacket || null;
     currentAppUrl = state.appUrl || currentAppUrl;
@@ -717,6 +760,18 @@ async function init() {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (changes.ydy_synced_jobs || changes.ydy_sync_status) {
+    if (changes.ydy_synced_jobs) {
+      syncedJobs = changes.ydy_synced_jobs.newValue || [];
+    }
+    if (changes.ydy_sync_status) {
+      syncStatus = changes.ydy_sync_status.newValue || null;
+    }
+    renderQueue();
+    if (activeJob) {
+      renderActiveCard({ isLinkedIn: true, mode: "single_job", job: activeJob });
+    }
+  }
   if (changes.ydy_saved_jobs) {
     savedJobs = Array.isArray(changes.ydy_saved_jobs.newValue)
       ? changes.ydy_saved_jobs.newValue
@@ -810,7 +865,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   }
   const bundle = {
     app: "YouDoYou LinkedIn Clipper & ATS Apply Sidekick",
-    version: "2.0.1",
+    version: "2.1.0",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };

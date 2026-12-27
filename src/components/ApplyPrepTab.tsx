@@ -592,7 +592,7 @@ export function ApplyPrepTab({
                   >
                     <span className="inline-flex items-center gap-1.5 font-semibold text-tone-info-ink group-hover:underline">
                       <Sparkles className="h-3 w-3 shrink-0" />
-                      Install Chrome Sidekick v2.0
+                      Install Chrome Sidekick v2.1
                     </span>
                     <span className="text-[10.5px] text-ink-3">
                       1-click verified field fill on ATS forms — never

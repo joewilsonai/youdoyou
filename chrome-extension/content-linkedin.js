@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.0.1";
+  const VERSION = "2.1.0";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -8,6 +8,9 @@
   document.getElementById(HOST_ID)?.remove();
 
   let savedJobsCache = [];
+  // Jobs that already moved to the YouDoYou account and left the extension
+  let syncedJobsCache = [];
+  const ENRICH_AFTER_SYNC_MS = 10 * 60 * 1000;
   let inboxCache = [];
   let minimized = false;
   let lastUrl = location.href;
@@ -1637,6 +1640,20 @@
     );
   }
 
+  function findSyncedMark(job) {
+    if (!job) return null;
+    const textKey = `txt:${job.company.trim().toLowerCase()}::${job.title
+      .trim()
+      .toLowerCase()}`;
+    return (
+      syncedJobsCache.find(
+        (m) =>
+          (job.linkedinJobId && m.key === `li:${job.linkedinJobId}`) ||
+          m.textKey === textKey
+      ) || null
+    );
+  }
+
   async function safeSendMessage(payload) {
     try {
       return await chrome.runtime.sendMessage(payload);
@@ -1653,6 +1670,7 @@
     const res = await safeSendMessage({ type: "GET_SAVED_JOBS" });
     if (res?.ok) {
       if (Array.isArray(res.jobs)) savedJobsCache = res.jobs;
+      if (Array.isArray(res.syncedJobs)) syncedJobsCache = res.syncedJobs;
       if (Array.isArray(res.inboxItems)) inboxCache = res.inboxItems;
       renderWidget();
     }
@@ -1793,7 +1811,8 @@
     const onInboxSurface = onMessaging || onNotifications;
 
     const job = currentJob;
-    const alreadySaved = isJobSaved(job);
+    const inYouDoYou = Boolean(findSyncedMark(job));
+    const alreadySaved = inYouDoYou || isJobSaved(job);
     const pendingJobsCount = savedJobsCache.filter(
       (j) => !j.evaluatedWorkspaceId
     ).length;
@@ -2122,7 +2141,7 @@
         ${networkPillHtml}
         <div class="actions">
           <button class="btn ${alreadySaved ? "btn-saved" : "btn-save"}" id="ydy-save">
-            ${alreadySaved ? "✓ Saved" : "+ Save Job"}
+            ${inYouDoYou ? "✓ In YouDoYou" : alreadySaved ? "✓ Saved" : "+ Save Job"}
           </button>
           <button class="btn btn-eval" id="ydy-eval">
             Evaluate →
@@ -2469,7 +2488,13 @@
 
       // If this job is already saved and we just captured richer contacts (e.g. user clicked LinkedIn's "Show all"),
       // automatically merge them into the saved job and push live to YouDoYou!
-      if (extracted && isJobSaved(extracted)) {
+      // A job that already moved to YouDoYou only gets this right after the save, so
+      // looking at it again days later never puts it back in the queue.
+      const syncedMark = findSyncedMark(extracted);
+      const justSynced =
+        Boolean(syncedMark) &&
+        Date.now() - (syncedMark.at || 0) < ENRICH_AFTER_SYNC_MS;
+      if (extracted && (isJobSaved(extracted) || justSynced)) {
         const savedMatch = savedJobsCache.find(
           (j) =>
             (extracted.linkedinJobId &&
@@ -2479,8 +2504,10 @@
         );
         const savedRichCount = Array.isArray(savedMatch?.contacts)
           ? savedMatch.contacts.filter((c) => Boolean(c.linkedinUrl)).length
-          : 0;
-        const savedSummary = String(savedMatch?.connectionsSummary || "");
+          : syncedMark?.contacts || 0;
+        const savedSummary = String(
+          savedMatch?.connectionsSummary || (syncedMark?.hasSummary ? "synced" : "")
+        );
         const hasNewNetworkData =
           richCount > savedRichCount ||
           (!savedSummary && Boolean(extracted.connectionsSummary));
@@ -2622,6 +2649,12 @@
     if (changes.ydy_saved_jobs) {
       savedJobsCache = Array.isArray(changes.ydy_saved_jobs.newValue)
         ? changes.ydy_saved_jobs.newValue
+        : [];
+      shouldRender = true;
+    }
+    if (changes.ydy_synced_jobs) {
+      syncedJobsCache = Array.isArray(changes.ydy_synced_jobs.newValue)
+        ? changes.ydy_synced_jobs.newValue
         : [];
       shouldRender = true;
     }

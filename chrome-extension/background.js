@@ -4,9 +4,13 @@ const STORAGE_PENDING_EVAL_KEY = "ydy_pending_evaluate_id";
 const STORAGE_APPLY_PACKET_KEY = "ydy_apply_packet";
 const STORAGE_INBOX_CAPTURES_KEY = "ydy_inbox_captures";
 const STORAGE_PENDING_OPEN_INBOX_KEY = "ydy_pending_open_inbox";
+const STORAGE_SYNCED_KEY = "ydy_synced_jobs";
+const STORAGE_SYNC_STATUS_KEY = "ydy_sync_status";
 
 const DEFAULT_APP_URL = "https://youdoyou.joewilson.ai";
 const MAX_SAVED_JOBS = 100;
+const MAX_SYNCED_MARKS = 500;
+const SYNC_TIMEOUT_MS = 20000;
 const MAX_INBOX_CAPTURES = 50;
 const MAX_JOB_CONTACTS = 25;
 
@@ -419,66 +423,171 @@ function mergeDuplicateJob(prev, clean, now) {
   return merged;
 }
 
+// Every change to the saved list goes through here, one at a time, so a sync that is
+// removing jobs can never overwrite a job that was saved at the same moment.
+let jobsWriteChain = Promise.resolve();
+
+async function changeJobs(change) {
+  const write = jobsWriteChain.then(async () => {
+    const { jobs, inboxItems } = await getState();
+    const nextJobs = change(jobs);
+    await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
+    return { nextJobs, inboxItems };
+  });
+  jobsWriteChain = write.catch(() => {});
+  const { nextJobs, inboxItems } = await write;
+  await updateBadge(nextJobs, inboxItems);
+  await broadcastToYouDoYouTabs({ type: "YDY_JOBS_UPDATED", jobs: nextJobs });
+  return nextJobs;
+}
+
 async function saveJob(incoming) {
-  const { jobs, inboxItems } = await getState();
   const now = new Date().toISOString();
   const cleanJob = sanitizeIncomingJob(incoming, now);
-
   const incomingKey = makeDedupeKey(cleanJob);
-  const existingIdx = jobs.findIndex((j) => makeDedupeKey(j) === incomingKey);
 
-  let nextJobs;
   let savedJob = cleanJob;
-  if (existingIdx >= 0) {
+  let alreadyExisted = false;
+  const nextJobs = await changeJobs((jobs) => {
+    const existingIdx = jobs.findIndex((j) => makeDedupeKey(j) === incomingKey);
+    alreadyExisted = existingIdx >= 0;
+    if (!alreadyExisted) return [cleanJob, ...jobs].slice(0, MAX_SAVED_JOBS);
     savedJob = mergeDuplicateJob(jobs[existingIdx], cleanJob, now);
-    nextJobs = [savedJob, ...jobs.filter((_, idx) => idx !== existingIdx)];
-  } else {
-    nextJobs = [cleanJob, ...jobs].slice(0, MAX_SAVED_JOBS);
-  }
-
-  await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
-  await updateBadge(nextJobs, inboxItems);
-  await broadcastToYouDoYouTabs({
-    type: "YDY_JOBS_UPDATED",
-    jobs: nextJobs,
+    return [savedJob, ...jobs.filter((_, idx) => idx !== existingIdx)];
   });
 
-  return { job: savedJob, jobs: nextJobs, alreadyExisted: existingIdx >= 0 };
+  void syncJobsToAccount();
+  return { job: savedJob, jobs: nextJobs, alreadyExisted };
+}
+
+let syncRunning = false;
+let syncAgain = false;
+
+/**
+ * Sends the saved jobs to the YouDoYou account this browser is signed in to, then
+ * drops exactly what the account confirmed. Not signed in, offline or an error:
+ * the jobs stay here and go up on the next try.
+ */
+async function syncJobsToAccount() {
+  if (syncRunning) {
+    syncAgain = true;
+    return;
+  }
+  syncRunning = true;
+  try {
+    do {
+      syncAgain = false;
+      await syncOnce();
+    } while (syncAgain);
+  } finally {
+    syncRunning = false;
+  }
+}
+
+async function setSyncStatus(state) {
+  await chrome.storage.local.set({
+    [STORAGE_SYNC_STATUS_KEY]: { state, at: new Date().toISOString() },
+  });
+}
+
+async function syncOnce() {
+  const { jobs, appUrl } = await getState();
+  if (jobs.length === 0) return;
+
+  let res;
+  try {
+    res = await fetch(`${appUrl}/api/linkedin-queue`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobs }),
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+  } catch {
+    await setSyncStatus("offline");
+    return;
+  }
+  if (res.status === 401) {
+    await setSyncStatus("signed_out");
+    return;
+  }
+  const data = res.ok ? await res.json().catch(() => null) : null;
+  if (!data?.ok || !Array.isArray(data.saved)) {
+    await setSyncStatus("error");
+    return;
+  }
+
+  const confirmed = new Set(data.saved);
+  const sent = new Map();
+  for (const job of jobs) {
+    const key = makeDedupeKey(job);
+    if (confirmed.has(key)) sent.set(key, JSON.stringify(job));
+  }
+  if (sent.size === 0) return;
+
+  // Marks first, so LinkedIn never shows a job as unsaved in between.
+  const stored = await chrome.storage.local.get([STORAGE_SYNCED_KEY]);
+  const marks = Array.isArray(stored[STORAGE_SYNCED_KEY])
+    ? stored[STORAGE_SYNCED_KEY]
+    : [];
+  const at = Date.now();
+  const newMarks = jobs
+    .filter((j) => sent.has(makeDedupeKey(j)))
+    .map((j) => ({
+      key: makeDedupeKey(j),
+      textKey: makeDedupeKey({ ...j, linkedinJobId: "" }),
+      at,
+      contacts: (j.contacts || []).filter((c) => c.linkedinUrl).length,
+      hasSummary: Boolean(j.connectionsSummary),
+    }));
+  await chrome.storage.local.set({
+    [STORAGE_SYNCED_KEY]: [
+      ...newMarks,
+      ...marks.filter((m) => !sent.has(m.key)),
+    ].slice(0, MAX_SYNCED_MARKS),
+  });
+
+  // A job that changed while it was on its way stays and goes up again.
+  let changedMeanwhile = false;
+  await changeJobs((current) =>
+    current.filter((job) => {
+      const sentCopy = sent.get(makeDedupeKey(job));
+      if (sentCopy === undefined) return true;
+      if (sentCopy === JSON.stringify(job)) return false;
+      changedMeanwhile = true;
+      return true;
+    })
+  );
+  if (changedMeanwhile) syncAgain = true;
+  await setSyncStatus("ok");
 }
 
 async function saveJobsBatch(incomingList) {
-  const { jobs, inboxItems } = await getState();
   const now = new Date().toISOString();
-  const byKey = new Map();
-  for (const existing of jobs) {
-    byKey.set(makeDedupeKey(existing), existing);
-  }
-
   let addedCount = 0;
-  for (const raw of Array.isArray(incomingList) ? incomingList : []) {
-    if (!raw || (!raw.title && !raw.url)) continue;
-    const clean = sanitizeIncomingJob(raw, now);
-    const key = makeDedupeKey(clean);
-    const prev = byKey.get(key);
-    if (prev) {
-      byKey.set(key, mergeDuplicateJob(prev, clean, prev.savedAt || now));
-    } else {
-      byKey.set(key, clean);
-      addedCount += 1;
+  const nextJobs = await changeJobs((jobs) => {
+    const byKey = new Map();
+    for (const existing of jobs) {
+      byKey.set(makeDedupeKey(existing), existing);
     }
-  }
-
-  const nextJobs = Array.from(byKey.values())
-    .sort((a, b) => (b.savedAt || "").localeCompare(a.savedAt || ""))
-    .slice(0, MAX_SAVED_JOBS);
-
-  await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
-  await updateBadge(nextJobs, inboxItems);
-  await broadcastToYouDoYouTabs({
-    type: "YDY_JOBS_UPDATED",
-    jobs: nextJobs,
+    for (const raw of Array.isArray(incomingList) ? incomingList : []) {
+      if (!raw || (!raw.title && !raw.url)) continue;
+      const clean = sanitizeIncomingJob(raw, now);
+      const key = makeDedupeKey(clean);
+      const prev = byKey.get(key);
+      if (prev) {
+        byKey.set(key, mergeDuplicateJob(prev, clean, prev.savedAt || now));
+      } else {
+        byKey.set(key, clean);
+        addedCount += 1;
+      }
+    }
+    return Array.from(byKey.values())
+      .sort((a, b) => (b.savedAt || "").localeCompare(a.savedAt || ""))
+      .slice(0, MAX_SAVED_JOBS);
   });
 
+  void syncJobsToAccount();
   return { addedCount, totalCount: nextJobs.length, jobs: nextJobs };
 }
 
@@ -726,12 +835,14 @@ chrome.runtime.onInstalled.addListener(async () => {
   const { jobs, inboxItems } = await getState();
   await updateBadge(jobs, inboxItems);
   await injectIntoExistingTabs();
+  await syncJobsToAccount();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   const { jobs, inboxItems } = await getState();
   await updateBadge(jobs, inboxItems);
   await injectIntoExistingTabs();
+  await syncJobsToAccount();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -756,44 +867,44 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "GET_SAVED_JOBS": {
           const state = await getState();
-          sendResponse({ ok: true, ...state });
+          const extra = await chrome.storage.local.get([
+            STORAGE_SYNCED_KEY,
+            STORAGE_SYNC_STATUS_KEY,
+          ]);
+          sendResponse({
+            ok: true,
+            ...state,
+            syncedJobs: extra[STORAGE_SYNCED_KEY] || [],
+            syncStatus: extra[STORAGE_SYNC_STATUS_KEY] || null,
+          });
+          void syncJobsToAccount();
           return;
         }
         case "REMOVE_JOB": {
-          const { jobs, inboxItems } = await getState();
           const targetId = String(message.id || "");
-          const nextJobs = jobs.filter(
-            (j) => j.id !== targetId && j.linkedinJobId !== targetId
+          const nextJobs = await changeJobs((jobs) =>
+            jobs.filter(
+              (j) => j.id !== targetId && j.linkedinJobId !== targetId
+            )
           );
-          await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
-          await updateBadge(nextJobs, inboxItems);
-          await broadcastToYouDoYouTabs({
-            type: "YDY_JOBS_UPDATED",
-            jobs: nextJobs,
-          });
           sendResponse({ ok: true, jobs: nextJobs });
           return;
         }
         case "MARK_IMPORTED": {
-          const { jobs, inboxItems } = await getState();
           const idSet = new Set(Array.isArray(message.ids) ? message.ids : []);
           const workspaceMap = message.workspaceMap || {};
           const now = new Date().toISOString();
-          const nextJobs = jobs.map((j) => {
-            if (!idSet.has(j.id) && !idSet.has(j.linkedinJobId)) return j;
-            return {
-              ...j,
-              importedAt: j.importedAt || now,
-              evaluatedWorkspaceId:
-                workspaceMap[j.id] || j.evaluatedWorkspaceId || undefined,
-            };
-          });
-          await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
-          await updateBadge(nextJobs, inboxItems);
-          await broadcastToYouDoYouTabs({
-            type: "YDY_JOBS_UPDATED",
-            jobs: nextJobs,
-          });
+          const nextJobs = await changeJobs((jobs) =>
+            jobs.map((j) => {
+              if (!idSet.has(j.id) && !idSet.has(j.linkedinJobId)) return j;
+              return {
+                ...j,
+                importedAt: j.importedAt || now,
+                evaluatedWorkspaceId:
+                  workspaceMap[j.id] || j.evaluatedWorkspaceId || undefined,
+              };
+            })
+          );
           sendResponse({ ok: true, jobs: nextJobs });
           return;
         }
@@ -803,25 +914,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return;
         }
         case "CLEAR_IMPORTED": {
-          const { jobs, inboxItems } = await getState();
-          const nextJobs = jobs.filter((j) => !j.evaluatedWorkspaceId);
-          await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
-          await updateBadge(nextJobs, inboxItems);
-          await broadcastToYouDoYouTabs({
-            type: "YDY_JOBS_UPDATED",
-            jobs: nextJobs,
-          });
+          const nextJobs = await changeJobs((jobs) =>
+            jobs.filter((j) => !j.evaluatedWorkspaceId)
+          );
           sendResponse({ ok: true, jobs: nextJobs });
           return;
         }
         case "CLEAR_ALL_JOBS": {
-          const { inboxItems } = await getState();
-          await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: [] });
-          await updateBadge([], inboxItems);
-          await broadcastToYouDoYouTabs({
-            type: "YDY_JOBS_UPDATED",
-            jobs: [],
-          });
+          await changeJobs(() => []);
           sendResponse({ ok: true, jobs: [] });
           return;
         }
