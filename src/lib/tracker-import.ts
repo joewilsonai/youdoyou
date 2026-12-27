@@ -250,7 +250,7 @@ export function parseApplicationsMarkdown(markdown: string): TrackerImportResult
       ...warmthFrom(valueOf(cellFor("warmth"))),
       notes: [via && `Via ${via}`, valueOf(spellOutLinks(cellFor("notes")))]
         .filter(Boolean)
-        .join("\n"),
+        .join(" · "),
     });
   });
 

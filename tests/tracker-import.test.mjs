@@ -32,7 +32,7 @@ test("reads a career-ops table by its header", () => {
     ]
   );
   assert.equal(rows[0].notes, "Call Ana | Bo");
-  assert.equal(rows[1].notes, "Via Staffly\nRound 2 | Friday");
+  assert.equal(rows[1].notes, "Via Staffly · Round 2 | Friday");
   assert.equal(rows[1].url, "https://jobs.example.com/9");
   assert.deepEqual(skipped.map((s) => [s.line, s.reason]), [[8, "No company"]]);
 });

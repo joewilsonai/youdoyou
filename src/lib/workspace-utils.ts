@@ -416,6 +416,15 @@ export function getEffectiveStatusHistory(
   return fallback.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
+/** An imported job whose file had no score: overallScore holds 0, not a verdict. */
+export function hasFitScore(ws: ApplicationWorkspace): boolean {
+  return !ws.imported || ws.imported.score !== null;
+}
+
+export function formatFitScore(ws: ApplicationWorkspace, missing = "—"): string {
+  return hasFitScore(ws) ? ws.evaluation.overallScore.toFixed(1) : missing;
+}
+
 export function formatTimestampShort(iso?: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
