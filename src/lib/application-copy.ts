@@ -25,12 +25,17 @@ const present = new Map([
   ["assists", "assist"], ["builds", "build"], ["coordinates", "coordinate"],
   ["maintains", "maintain"], ["manages", "manage"], ["prepares", "prepare"],
   ["supports", "support"], ["tracks", "track"], ["works", "work"],
-  ["fabricate", "fabricate"],
+  ["fabricate", "fabricate"], ["prepare", "prepare"], ["coordinate", "coordinate"],
+  ["organize", "organize"], ["supervise", "supervise"], ["maintain", "maintain"],
 ]);
 
 function sentence(value: string) {
   const line = /[.!?]$/.test(value) ? value : value + ".";
   if (/^Responsible for [a-z]+\.$/i.test(line)) return line.replace(/^Responsible for /i, "I was responsible for ");
+  // Limit ambiguous openings to recognisable actions. "Review board" or
+  // "Filled positions report" may simply name a committee or a document.
+  if (/^(?:Review (?:unfilled|open|incoming|pending|new) (?:appointments|requests|orders|cases)|Filled \d+ (?:canceled |cancelled |open )?(?:visits|appointments|shifts|vacancies))\b/i.test(line))
+    return "I " + line[0].toLowerCase() + line.slice(1);
   const word = line.match(/^[A-Za-z]+(?=\s)/)?.[0]?.toLowerCase() ?? "";
   const verb = actions.has(word) ? word : present.get(word);
   return verb ? "I " + verb + line.slice(word.length) : line;
@@ -64,6 +69,10 @@ function distinctFacts(bullets: string[]) {
 // A next step can draw on the applicant's topic. It cannot invent what
 // they did, what caused a change, or which problems the employer has.
 function discussion(facts: string) {
+  if (/\bwaitlists?\b/i.test(facts) && /\b(?:appointments?|visits?)\b/i.test(facts))
+    return "I’d be glad to talk about how your front desk could fill appointment openings on short notice.";
+  if (/\bsales forecasts?\b/i.test(facts) && /\bcoached\b/i.test(facts))
+    return "I’d welcome a conversation about how you review deals with new reps and where they need the most support.";
   if (/\bdashboards?\b/i.test(facts))
     return "What decision should someone be able to make from your dashboard without opening another report?";
   if (/\b(?:no[- ]shows|missed appointments)\b/i.test(facts))
@@ -76,8 +85,8 @@ function discussion(facts: string) {
     return "I’d like to discuss how you decide when a pilot is ready for production.";
   if (/\binventory\b/i.test(facts) && /\b(?:excel|trackers?|spreadsheets?)\b/i.test(facts))
     return "When a count and a spreadsheet disagree, what does your team check first?";
-  if (/\b(?:evaluation|evals?|regression|model|inference|LLM)\b/i.test(facts))
-    return "Which failures should stop a release, even when the average score improves?";
+  if (/\b(?:machine learning|AI|evals?|regression incidents|model inference|LLM)\b/i.test(facts))
+    return "I’d be glad to talk through a release decision with your team, including which test results would make me hold a model back.";
   if (/\b(?:cloud|migration|infrastructure|reliability)\b/i.test(facts))
     return "I’d like to talk through which parts of your system are worth changing first and which are best left alone.";
   if (/\brenewals?\b/i.test(facts))

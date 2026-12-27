@@ -67,3 +67,15 @@ test("ranking can react to the opening while the public profile and original fac
   assert.deepEqual(master, before);
   assert.match(two.coverLetter, /dashboard/i);
 });
+
+test("common current work uses prose and a concrete close without assigning the employer a problem", async () => {
+  const {PREVIEW_DEMOS} = await import("../src/lib/preview-demos.ts");
+  for (const [id,action,close] of [["clinic", "I filled 38 canceled visits", "on short notice"],
+    ["sales","I prepare a weekly sales forecast", "review deals with new reps"]]) {
+    const demo=PREVIEW_DEMOS[id];
+    const {coverLetter}=applicationCopy(demo.master,demo.workspaces[0]);
+    assert.ok(coverLetter.includes(action));
+    assert.ok(coverLetter.includes(close));
+    assert.doesNotMatch(coverLetter,/•|work and your team’s priorities/);
+  }
+});
