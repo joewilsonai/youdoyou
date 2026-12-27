@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const size = { width: 1200, height: 630 };
-export const alt = "YouDoYou. Show what you’ve done. Tailor your résumé to the job.";
+export const alt = "YouDoYou. Save the job. Skip the retyping. Try the Chrome extension walkthrough.";
 export const contentType = "image/png";
 
 export default function PreviewImage() {
@@ -16,10 +16,10 @@ export default function PreviewImage() {
           <div style={{display:"flex",alignItems:"center",justifyContent:"center",marginRight:15,width:60,height:60,borderRadius:17,background:"linear-gradient(145deg,#e96a18,#ff9646)",fontSize:23}}>YDY</div>
           YouDoYou
         </div>
-        <div style={{display:"flex",flexDirection:"column",marginTop:70,fontSize:85,letterSpacing:-4,lineHeight:1.05,fontWeight:700}}>
-          <span>Show what</span><span style={{color:"#ffab59"}}>you’ve done.</span>
+        <div style={{display:"flex",flexDirection:"column",marginTop:70,fontSize:72,letterSpacing:-3,lineHeight:1.05,fontWeight:700}}>
+          <span>Save the job.</span><span style={{color:"#ffab59"}}>Skip the retyping.</span>
         </div>
-        <span style={{fontSize:32,marginTop:34,color:"#e0ecff"}}>Tailor your résumé to the job.</span>
+        <span style={{fontSize:28,marginTop:34,color:"#e0ecff"}}>Try the Chrome extension walkthrough.</span>
       </div>
       <div style={{display:"flex",flexDirection:"column",width:347,height:422,padding:"40px 34px",background:"#f9fbff",borderRadius:17,transform:"rotate(6deg)",boxShadow:"0 22px 46px #081632"}}>
         <div style={{display:"flex",width:145,height:19,borderRadius:4,background:"#1b345c"}}/>

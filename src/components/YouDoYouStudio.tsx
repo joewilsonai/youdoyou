@@ -17,6 +17,7 @@ import {
   Layers,
   Loader2,
   Plus,
+  Puzzle,
   FileJson,
   Search,
   ShieldCheck,
@@ -126,6 +127,7 @@ import {
 } from "./TailorDiffTab";
 import { TrackerImportModal } from "./TrackerImportModal";
 import { TrackerTab } from "./TrackerTab";
+import { ExtensionTour } from "./ExtensionTour";
 import { WelcomeGate } from "./WelcomeGate";
 import { GlassStudioControl } from "./GlassStudioControl";
 
@@ -2258,6 +2260,8 @@ export function YouDoYouStudio() {
         open={newJobOpen}
         master={master}
         linkedInQueueCount={pendingLinkedInCount}
+        extensionAllowed={extensionAllowed}
+        extensionVersion={EXTENSION_VERSION}
         extensionConnected={extensionAllowed && extensionConnected}
         isEvaluating={isEvaluating}
         onClose={() => setNewJobOpen(false)}
@@ -2379,6 +2383,30 @@ export function YouDoYouStudio() {
       </header>
 
       <div className="flow-width flex-1 py-5 sm:py-8">
+        <details className="group mb-4 border-b border-hairline-strong pb-2">
+          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span className="inline-flex items-center gap-2 font-semibold text-ink-1">
+              <Puzzle className="size-5 text-tone-pass-ink" aria-hidden="true" />
+              Chrome extension
+            </span>
+            <span className="text-ink-2">
+              {extensionAllowed
+                ? extensionConnected ? "Last paired in this tab" : "Set up in Add posting"
+                : "Private preview"}
+            </span>
+            <span className="inline-flex items-center gap-2 font-semibold text-tone-pass-ink sm:ml-auto">
+              <span className="group-open:hidden">Try the walkthrough</span>
+              <span className="hidden group-open:inline">Close walkthrough</span>
+              <ArrowRight aria-hidden="true" className="size-4 group-open:-rotate-90" />
+            </span>
+          </summary>
+          <div className="mx-auto max-w-2xl py-4">
+            <ExtensionTour />
+            <a href="/extension" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm text-tone-pass-ink underline underline-offset-4">
+              Extension guide and permissions <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          </div>
+        </details>
         {extensionAllowed && user && !demoBypass && !vaultProblem?.conflict && (
           <ApplicationBridge key={user.id} owner={user.id} version={EXTENSION_VERSION}
             active={activeWorkspace} master={master} workspaces={workspaces}

@@ -21,8 +21,8 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600"],
 });
 
-const title="YouDoYou | A résumé built from your real work";
-const description="Compare a job with your experience. Find the strongest examples, review every change and save your résumé as Word or PDF.";
+const title="YouDoYou | From job posting to application";
+const description="Tailor a résumé from your real work. Try the Chrome extension walkthrough to see how to save LinkedIn jobs and review application fields before you submit.";
 export const metadata: Metadata = {
   metadataBase:new URL(siteOrigin()),
   title,description,

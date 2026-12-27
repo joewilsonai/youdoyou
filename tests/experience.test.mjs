@@ -48,9 +48,33 @@ test("guests can browse examples and see how access and daily AI limits work", (
   assert.match(text, /clinic office manager/i);
   assert.match(text, /architect/i);
   assert.match(text, /sales/i);
-  assert.doesNotMatch(text, /interactive demo|extension|voice|zero.fabrication|verified|never sold|1-click|Postgres|RAG |ATS/i);
+  assert.doesNotMatch(text, /interactive demo|install (the )?extension|voice|zero.fabrication|verified|never sold|1-click|Postgres|RAG |ATS/i);
   assert.match(html, /<footer\b.*href="\/privacy"/s);
   assert.match(html, /<footer\b.*href="\/terms"/s);
+});
+
+test("the first screen demonstrates Chrome without offering installation", () => {
+  const { text, html } = render(WelcomeGate);
+  assert.match(text, /Chrome extension · Private preview.*Save the job.*You press Submit/i);
+  assert.match(text, /01 Save job 02 Check fit 03 Fill form/i);
+  assert.match(text, /LinkedIn · Sample posting.*Save sample job.*Fictional walkthrough/i);
+  assert.match(html, /href="\/extension"/);
+  assert.doesNotMatch(html, /\.zip|chromewebstore|chrome:\/\/extensions/i);
+});
+
+test("job entry shows the guide to everyone and reserves pairing for private access", () => {
+  const options = { open: true, extensionVersion: "99.8.7", extensionConnected: true };
+  for (const extensionAllowed of [false, undefined]) {
+    const { text, html } = render(AddJobHubModal, { ...options, extensionAllowed });
+    assert.match(html, /href="\/extension"/);
+    assert.match(text, /Preview only/i);
+    assert.doesNotMatch(text, /99\.8\.7|paired|Load unpacked|chrome:\/\/extensions/i);
+  }
+  const { text } = render(AddJobHubModal, { ...options, extensionAllowed: true });
+  assert.match(text, /Last paired in this tab · v99\.8\.7/);
+  assert.match(text, /Load unpacked.*unsynced jobs/);
+  assert.match(render(AddJobHubModal, { ...options, extensionAllowed: true, extensionConnected: false }).text,
+    /Not yet detected · Requires v99\.8\.7/);
 });
 
 test("sign-in progress and a failed sign-in stay visible on the welcome screen", () => {
@@ -118,7 +142,7 @@ test("job entry and search use plain labels and explain when an AI run is used",
   const props = { open: true, onOpenLinkedInImport() {}, onOpenLinkedInModal() {}, linkedInQueueCount: 0 };
   for (const Component of [AddJobHubModal, JobSearchModal]) {
     const { text, html } = render(Component, props);
-    assert.doesNotMatch(text, /clipper|extension|A–H|ATS |\bJD\b|vault/i);
+    assert.doesNotMatch(text, /clipper|install (the )?extension|A–H|ATS |\bJD\b|vault/i);
     assert.match(text, /AI run/i);
     assert.match(html, /role="dialog"/);
   }

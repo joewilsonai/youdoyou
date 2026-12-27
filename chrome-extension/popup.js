@@ -91,15 +91,15 @@ function queueNote() {
   const waiting = savedJobs.length;
   if (waiting > 0) {
     if (syncStatus?.state === "signed_out") {
-      return "Sign in to YouDoYou in this browser and these move to your account.";
+      return "Waiting for sync. Check your Studio sign-in in this browser.";
     }
     if (syncStatus?.state === "offline" || syncStatus?.state === "error") {
-      return "YouDoYou could not be reached. These stay here and go up on the next try.";
+      return "Sync failed. Jobs are still in Chrome. Reopen this popup to retry.";
     }
-    return "Moving to your YouDoYou account…";
+    return "Saved in Chrome. Waiting for account confirmation.";
   }
   if (syncedJobs.length > 0) {
-    return "All caught up. Your saved jobs are in YouDoYou.";
+    return "No jobs waiting to sync.";
   }
   return "";
 }
@@ -342,7 +342,7 @@ function renderActiveCard(info) {
         if (res?.ok) {
           savedJobs = res.jobs || [];
           renderQueue();
-          showBanner(`Added ${info.savedList.length} LinkedIn jobs to YouDoYou!`);
+          showBanner("Updated the queue in Chrome. Check Studio after sync.");
           await sendToWorker({ type: "OPEN_YOUDOYOU" });
           window.close();
         } else {
@@ -387,8 +387,9 @@ function renderActiveCard(info) {
   }
 
   const job = info.job;
-  const inYouDoYou = isJobSynced(job);
-  const alreadySaved = inYouDoYou || isJobSaved(job);
+  const queued = isJobSaved(job);
+  const inYouDoYou = !queued && isJobSynced(job);
+  const alreadySaved = queued || inYouDoYou;
   const chars = (job.rawText || "").length;
   const hasSalary = job.salaryRange && job.salaryRange.toLowerCase() !== "not listed";
   const contactsBadge = buildContactsBadgeHtml(job, false);
@@ -420,9 +421,7 @@ function renderActiveCard(info) {
       savedJobs = res.jobs || [];
       renderActiveCard(info);
       renderQueue();
-      showBanner(
-        res.alreadyExisted ? "Updated saved job." : "Saved."
-      );
+      showBanner("Saved in Chrome for sync.");
     } else {
       showBanner(res?.error || "Failed to save job.", true);
     }
@@ -605,23 +604,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
     return;
   }
   if (!ownerId) return;
-  if (changes.ydy_synced_jobs || changes.ydy_sync_status) {
-    if (changes.ydy_synced_jobs) {
-      syncedJobs = changes.ydy_synced_jobs.newValue || [];
-    }
-    if (changes.ydy_sync_status) {
-      syncStatus = changes.ydy_sync_status.newValue || null;
+  if (changes.ydy_synced_jobs || changes.ydy_sync_status || changes.ydy_saved_jobs) {
+    if (changes.ydy_synced_jobs) syncedJobs = changes.ydy_synced_jobs.newValue || [];
+    if (changes.ydy_sync_status) syncStatus = changes.ydy_sync_status.newValue || null;
+    if (changes.ydy_saved_jobs) {
+      savedJobs = Array.isArray(changes.ydy_saved_jobs.newValue)
+        ? changes.ydy_saved_jobs.newValue
+        : [];
     }
     renderQueue();
     if (activeJob) {
       renderActiveCard({ isLinkedIn: true, mode: "single_job", job: activeJob });
     }
-  }
-  if (changes.ydy_saved_jobs) {
-    savedJobs = Array.isArray(changes.ydy_saved_jobs.newValue)
-      ? changes.ydy_saved_jobs.newValue
-      : [];
-    renderQueue();
   }
   if (changes.ydy_inbox_captures) {
     inboxItems = Array.isArray(changes.ydy_inbox_captures.newValue)
@@ -689,7 +683,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   }
   const bundle = {
     app: "YouDoYou LinkedIn Clipper & ATS Apply Sidekick",
-    version: "2.3.1",
+    version: "2.3.2",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };

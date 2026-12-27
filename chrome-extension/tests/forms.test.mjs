@@ -18,6 +18,56 @@ test("only the Chrome side panel can approve a fill", () => {
 });
 
 import { offlineDOM } from "./dom.mjs";
+
+test("a saved LinkedIn edit stays queued until the account confirms it", { timeout: 20000 }, async t => {
+  const page = await offlineDOM(t);
+  if (!page) return;
+  await page.load(read("popup.html").replace(/<script[^>]*><\/script>|<link[^>]+>/g, ""));
+  // Both surfaces share a fake Chrome API on the same offline blank document.
+  await page.run(`
+    document.title = "Team Lead | Example | LinkedIn";
+    const url = "https://www.linkedin.com/jobs/view/12345/";
+    const job = { linkedinJobId: "12345", title: "Team Lead", company: "Example", url };
+    const events = [];
+    const notify = changes => events.forEach(fn => fn(changes, "local"));
+    globalThis.chrome = {
+      tabs: { query: async () => [{ id: 7, url }], sendMessage: async () => ({ ok: true, job }) },
+      runtime: {
+        onMessage: { addListener() {} },
+        sendMessage: async m => ({ ok: true, ownerId: "owner", jobs: m.job ? [job] : [] })
+      },
+      storage: { onChanged: { addListener(fn) { events.push(fn); } } }
+    };
+    true`);
+  await page.run(read("popup.js"));
+  await page.run("((location) => {" + read("content-linkedin.js") + "})(new URL(url))");
+  const labels = () => page.run(`[
+    document.getElementById("btn-save-active").textContent.trim(),
+    document.getElementById("youdoyou-linkedin-clipper-host").shadowRoot.getElementById("ydy-save").textContent.trim()
+  ]`);
+  assert.deepEqual(await labels(), ["+ Save Job", "+ Save Job"]);
+  await page.press("#btn-save-active");
+  assert.match(await page.run('document.getElementById("status-banner").textContent'), /Saved in Chrome/);
+  await page.run('notify({ydy_saved_jobs:{newValue:[job]},ydy_sync_status:{newValue:{state:"offline"}}})');
+  assert.match(await page.run('document.getElementById("queue-list").textContent'), /Sync failed/);
+  await page.run('notify({ydy_synced_jobs:{newValue:[{key:"li:12345"}]}})');
+  assert.deepEqual(await labels(), ["✓ Saved in Queue", "✓ Saved"]);
+  await page.run('notify({ydy_saved_jobs:{newValue:[]}})');
+  assert.deepEqual(await labels(), ["✓ In YouDoYou", "✓ In YouDoYou"]);
+  const message = await page.run(`new Promise(resolve => {
+    const widget = document.getElementById("youdoyou-linkedin-clipper-host").shadowRoot;
+    const observer = new MutationObserver(() => {
+      const flash = widget.querySelector(".flash");
+      if (flash) { observer.disconnect(); resolve(flash.textContent); }
+    });
+    observer.observe(widget, { childList: true });
+    widget.getElementById("ydy-save").click();
+  })`);
+  assert.match(message, /Saved in Chrome/);
+  await page.run('notify({ydy_saved_jobs:{newValue:[job]}})');
+  assert.deepEqual(await labels(), ["✓ Saved in Queue", "✓ Saved"]);
+});
+
 const fixture = name => read("tests/fixtures/" + name.toLowerCase() + ".html");
 const loadPolicy = () => {
   const context = vm.createContext({ URL });

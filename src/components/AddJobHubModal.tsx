@@ -6,8 +6,10 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  ExternalLink,
   Globe,
   Loader2,
+  Puzzle,
   Search,
   Sparkles,
   X,
@@ -21,7 +23,9 @@ export interface AddJobHubModalProps {
   open: boolean;
   master: MasterResume | null;
   linkedInQueueCount?: number;
+  extensionAllowed?: boolean;
   extensionConnected?: boolean;
+  extensionVersion?: string;
   isEvaluating: boolean;
   onClose: () => void;
   onEvaluateJob: (job: JobPosting) => Promise<boolean>;
@@ -44,6 +48,9 @@ export function AddJobHubModal({ open, ...props }: AddJobHubModalProps) {
 function AddJobHubModalContent({
   master,
   linkedInQueueCount = 0,
+  extensionAllowed,
+  extensionConnected,
+  extensionVersion,
   isEvaluating,
   onClose,
   onEvaluateJob,
@@ -197,6 +204,52 @@ function AddJobHubModalContent({
               </button>
             )}
           </div>
+
+          <section aria-label="Chrome extension" className="rounded-xl border border-tone-info-border bg-tone-info-bg px-3 pb-2.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <a
+                href="/extension"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 font-semibold text-tone-info-ink hover:underline"
+              >
+                <Puzzle aria-hidden="true" className="size-4" />
+                Chrome extension
+                <ExternalLink aria-hidden="true" className="size-3.5" />
+                <span className="sr-only"> permissions and usage guide (opens in a new tab)</span>
+              </a>
+              <span role="status" className="text-ink-2">
+                {extensionAllowed === true ? (
+                  <>
+                    {extensionConnected ? "Last paired in this tab" : "Not yet detected"}
+                    {extensionVersion && ` · ${extensionConnected ? "v" : "Requires v"}${extensionVersion}`}
+                  </>
+                ) : "Preview only"}
+              </span>
+            </div>
+            {extensionAllowed === true ? (
+              <>
+                <p className="text-ink-2">Save LinkedIn jobs to your queue and review application fields before filling them.</p>
+                <details className="group mt-1">
+                  <summary tabIndex={0} className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-tone-info-ink">
+                    Private setup and troubleshooting
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+                  </summary>
+                  <ol className="list-decimal space-y-2 pl-5 leading-relaxed text-ink-2">
+                    <li>Use desktop Chrome 116 or newer. Unzip only a trusted private build for your own use.</li>
+                    <li>Open <code className="wrap-anywhere">chrome://extensions</code>, turn on <strong>Developer mode</strong> and choose <strong>Load unpacked</strong>. Select the folder containing <code>manifest.json</code>.</li>
+                    <li>In the extension settings, check the Studio address. Choose <strong>Open Studio</strong> and sign in to pair. Refresh any open LinkedIn tabs.</li>
+                    <li>After an update, click <strong>Reload</strong> on the extension card, then refresh Studio, LinkedIn and any open application tabs.</li>
+                  </ol>
+                  <p className="mt-3 leading-relaxed text-ink-2">
+                    Check that jobs have synced first. Signing out, changing accounts or Studio sites, or opening a Studio without extension access clears the local queue, including unsynced jobs. Restarting Chrome or reloading the extension clears the side panel’s session. Choose <strong>Share with side panel</strong> in Studio again.
+                  </p>
+                </details>
+              </>
+            ) : (
+              <p className="text-ink-2">LinkedIn saving and application assistance are private. Paste a job below or search the job boards above.</p>
+            )}
+          </section>
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-x-3">

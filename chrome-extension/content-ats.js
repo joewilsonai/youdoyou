@@ -2,7 +2,7 @@
 // This isolated world holds DOM references, never an application packet.
 // There is deliberately no page widget, event command channel, or network I/O.
 (() => {
-  const VERSION = "2.3.1";
+  const VERSION = "2.3.2";
   const { clean, key, words, restricted } = globalThis.YDYForms;
   const controls = 'input, textarea, select, button[aria-haspopup="listbox"], button[type="button"]';
   const attr = (node, name) => node?.getAttribute(name) || "";

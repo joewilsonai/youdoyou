@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouDoYou \u2014 LinkedIn Clipper & ATS Apply Sidekick",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Private LinkedIn clipper and application review panel. Check approved answers before filling a single application page.",
   "permissions": [
     "storage",

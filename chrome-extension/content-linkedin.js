@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.3.1";
+  const VERSION = "2.3.2";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -1845,8 +1845,10 @@
     const onInboxSurface = onMessaging || onNotifications;
 
     const job = currentJob;
-    const inYouDoYou = Boolean(findSyncedMark(job));
-    const alreadySaved = inYouDoYou || isJobSaved(job);
+    // A newer local edit can still be waiting after a previous sync.
+    const queued = isJobSaved(job);
+    const inYouDoYou = !queued && Boolean(findSyncedMark(job));
+    const alreadySaved = queued || inYouDoYou;
     const pendingJobsCount = savedJobsCache.filter(
       (j) => !j.evaluatedWorkspaceId
     ).length;
@@ -2156,7 +2158,7 @@
     } else if (onSavedList) {
       bodyHtml = `
         <div class="title">LinkedIn Saved Jobs (${savedPageJobs.length} visible)</div>
-        <div class="hint">Import your saved LinkedIn jobs into YouDoYou in one click.</div>
+        <div class="hint">Queue the jobs visible on this page. Check Studio after they sync.</div>
         <div class="actions single">
           <button class="btn btn-eval" id="ydy-import-saved-list">
             ${
@@ -2184,7 +2186,7 @@
       `;
     } else {
       bodyHtml = `
-        <div class="hint">Click any LinkedIn job listing (or press LinkedIn's Save button) to send it to YouDoYou.</div>
+        <div class="hint">Open a LinkedIn job and choose + Save Job to queue it in Chrome.</div>
         <div class="actions single">
           <button class="btn btn-save" id="ydy-force-clip">Clip Current Page</button>
         </div>
@@ -2330,9 +2332,7 @@
         const res = await safeSendMessage({ type: "SAVE_JOBS_BATCH", jobs: list });
         if (res?.ok) {
           savedJobsCache = res.jobs || savedJobsCache;
-          flashMessage(
-            `Synced ${list.length} LinkedIn job${list.length === 1 ? "" : "s"} to YouDoYou!`
-          );
+          flashMessage("Updated the queue in Chrome. Check Studio after sync.");
           await safeSendMessage({ type: "OPEN_YOUDOYOU" });
         } else {
           flashMessage(res?.error || "Could not import saved list.", "err");
@@ -2351,7 +2351,7 @@
       const res = await safeSendMessage({ type: "SAVE_JOB", job: finalJob });
       if (res?.ok) {
         savedJobsCache = res.jobs || savedJobsCache;
-        flashMessage(`Saved "${finalJob.title}" to YouDoYou!`);
+        flashMessage("Saved in Chrome for sync.");
       } else {
         flashMessage(res?.error || "Could not save job.", "err");
       }
@@ -2414,11 +2414,7 @@
       const res = await safeSendMessage({ type: "SAVE_JOB", job: finalJob });
       if (res?.ok) {
         savedJobsCache = res.jobs || savedJobsCache;
-        flashMessage(
-          res.alreadyExisted
-            ? "Updated saved job in YouDoYou!"
-            : "Saved! Synced live to YouDoYou."
-        );
+        flashMessage("Saved in Chrome for sync.");
       } else {
         flashMessage(res?.error || "Could not save job.", "err");
       }
@@ -2436,7 +2432,7 @@
       const res = await safeSendMessage({ type: "SAVE_AND_OPEN", job: finalJob });
       if (res?.ok) {
         savedJobsCache = res.jobs || savedJobsCache;
-        flashMessage("Sent to YouDoYou Studio!");
+        flashMessage("Saved in Chrome. Opening Studio…");
       } else {
         flashMessage(res?.error || "Could not open YouDoYou.", "err");
       }
@@ -2599,7 +2595,7 @@
         if (res?.ok) {
           savedJobsCache = res.jobs || savedJobsCache;
           currentJob = job;
-          flashMessage("Mirrored LinkedIn Save → YouDoYou!");
+          flashMessage("LinkedIn job saved in Chrome for sync.");
         }
       }, 260);
     },
