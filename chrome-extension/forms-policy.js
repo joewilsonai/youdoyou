@@ -11,6 +11,7 @@
   function restricted(text) {
     const raw = String(text).normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ");
     const s = key(raw) + " " + words(raw);
+    if (/\b(?:itar|typed? (?:your )?(?:full |legal )?name|sms opt in)\b/.test(s)) return true;
     return /\b(pass\w*|pwd|pin\d*|otp|mfa|2fa|login|log in|sign in|sign up|register|create (an )?account|username|user name|credentials?|secrets?|api key|bearer|security|account|security (answer|question|code)|verification|one time|auth\w* code|token|captcha|cvv|cvc|credit card|bank account|ssn|social security|national id|tax id|license number|driver'?s license|birth\w*|dob|signature\w*|e ?sign\w*|sign|initials|consent\w*|agree\w*|certify|attest\w*|acknowledg\w*|terms|privacy|accept\w*|opt in|subscribe|marketing|declaration|waiver|authorization to (contact|release)|submit\w*|disclos\w*|voluntary|self ident\w*|demograph\w*|equal (employment|opportunity)|eeo\w*|gender\w*|pronouns?|sex\w*|lgbt\w*|transgender|male|female|race|racial|ethnic\w*|hispanic|veteran\w*|military|disab\w*|health|medical|religio\w*|nationality|national origin|citizen\w*|marital|pregnan\w*|age|criminal|convict\w*|felon\w*|accommodation\w*|diversity|protected status)\b/i.test(s) ||
       /\b(?:pin|otp|pwd|passcode|password|verificationcode|securitycode|ssn|signature|disability|gender|ethnicity|veteran|consent|terms|disclosure)(?:number|field|input|code|confirm|status|answer|check|box|\d+)\b/.test(s) ||
       /\b(?:cc|one-time|new-password|current-password)-/.test(key(text));

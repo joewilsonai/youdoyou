@@ -45,12 +45,13 @@
   }
 
   function step() {
-    const headings = [...document.querySelectorAll('h1, h2, [aria-current="step"], [data-automation-id="pageHeaderTitle"]')]
+    const progress = [...document.querySelectorAll('[data-automation-id*="progressBarActiveStep"]')].filter(visible).map(text).join(" ");
+    const headings = [...document.querySelectorAll('h1, h2, [aria-current="step"], [data-automation-id="pageHeaderTitle"], [data-automation-id*="progressBarActiveStep"]')]
       .filter(visible).map(text).join(" ");
     if (/\b(sign in|log in|create (an )?account|forgot (your )?password|verify your identity)\b/i.test(headings) ||
         [...document.querySelectorAll('input[type=password]')].some(visible)) return "Sign in";
     if (/\b(voluntary disclosures?|self.identification|equal employment opportunity|voluntary demographic)\b/i.test(headings)) return "Voluntary Disclosures";
-    if (/\breview (?:and|&) submit\b|^review(?: application)?$/i.test(headings.trim())) return "Review";
+    if (/\breview\b/i.test(progress) || /\breview (?:and|&) submit\b|^review(?: application)?$/i.test(headings.trim())) return "Review";
     if (/my experience|work experience/i.test(headings)) return "My Experience";
     if (/my information/i.test(headings)) return "My Information";
     if (/application questions/i.test(headings)) return "Application Questions";
@@ -114,7 +115,7 @@
     if (kind === "add") {
       name = text(el);
       if (board !== "Workday" || !group || !/^add(?: another)?(?: (?:job|work experience|education|school|website))?$/i.test(name) ||
-          !/^add(?:Button|AnotherButton|Another|WorkExperience|Education|Website)?$/i.test(automation(el))) return null;
+          !/^add(?:-?Button|AnotherButton|Another|WorkExperience|Education|Website)?$/i.test(automation(el))) return null;
     }
     if (!name || (kind === "radio" && !option)) return null;
     let selected = "";
@@ -154,6 +155,10 @@
       placeholder: attr(el, "placeholder"), required: el.required || attr(el, "aria-required") === "true",
       maxLength: el.maxLength, accept: attr(el, "accept"),
     };
+    if (board === "Workday" && group === "experience" && ["text", "number"].includes(kind)) {
+      const unit = /dateSection(Month|Year)-input$/i.exec(el.id) || /^dateSection(Month|Year)-input$/i.exec(automation(el));
+      if (unit) field.dateUnit = unit[1].toLowerCase();
+    }
     // An identical-looking replacement node, changed option value, reparented
     // input or a changed form target all invalidate the approval.
     const signature = JSON.stringify([field, evidence, el.type, el.form?.action, el.form?.method,
@@ -196,7 +201,7 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function write(entry, action) {
+  function write(entry, action, board) {
     const { el, field, options } = entry;
     const { kind } = field;
     const { value } = action;
@@ -236,6 +241,7 @@
     // Use the native setter so React observes the input/change pair.
     Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
     inputEvents(el);
+    if (board === "Workday") el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     return el.value === value && el.validity.valid;
   }
 
@@ -262,7 +268,7 @@
           !same(other, describe(other.el, board, other.field.index)))) return { stale: true, results };
       let status;
       try {
-        const result = write(entry, action);
+        const result = write(entry, action, board);
         status = result === "requested" ? result : result && entry.el.isConnected ? "filled" : "check";
       } catch { status = "check"; }
       results.push({ index: action.index, status });

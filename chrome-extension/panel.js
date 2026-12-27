@@ -24,10 +24,16 @@
   }
 
   function selection() {
-    return review?.plan.proposed.filter(item => item.box.checked) || [];
+    return review?.plan.proposed.filter(item => item.box.checked && !item.box.disabled) || [];
   }
 
   function refresh() {
+    for (const item of review?.plan.proposed || []) {
+      if (item.requiresYear !== undefined) {
+        item.box.disabled = !review.plan.proposed.find(year => year.index === item.requiresYear)?.box.checked;
+        if (item.box.disabled) item.box.checked = false;
+      }
+    }
     preview.disabled = busy;
     fill.disabled = busy || !selection().length;
     fill.textContent = "Fill selected fields (" + selection().length + ")";
@@ -152,12 +158,17 @@
       const row = node(details, "label", undefined, "item");
       const box = node(row, "input");
       box.type = "checkbox";
-      box.checked = !item.previous && !item.file;
+      box.checked = !item.previous && !item.file && !item.original;
       box.addEventListener("change", refresh);
       item.box = box;
       const section = node(row, "span");
       node(section, "strong", item.label);
       if (item.previous) node(section, "small", "Replace " + item.previous);
+      if (item.original) {
+        node(section, "small", "Original · " + item.original);
+        node(section, "small", "Select to use curved quotes for Workday. Your résumé stays unchanged.");
+      }
+      if (item.requiresYear !== undefined) node(section, "small", "Select the year first.");
       node(section, "p", item.display, "value");
       if (item.saved) node(section, "small", "Your saved answer");
       if (item.file) {
@@ -199,6 +210,10 @@
     await ask("PANEL_PROGRESS", current, { step: view.step });
     ensure(start);
     job.textContent = packet.title + " at " + packet.company + "\n" + posting.url + "\n" + posting.board + " · " + view.step;
+    if (posting.board === "Workday" && !stepInstructions[view.step]) {
+      job.textContent += "\nCheck the signed-in Workday account before filling." +
+        (packet.email ? "\nRésumé email · " + packet.email : "");
+    }
     showPreview({ ...current, plan, token: view.token, step: view.step });
   });
 

@@ -28,6 +28,8 @@ Public preview builds leave the extension disconnected. For a private build, set
 4. Check the results. On Workday, use the panel to request one missing row at a time where supported. Preview again after any change. Conflicting jobs or schools, uncertain dates, hidden controls, embedded forms and unsupported menus need manual review.
 5. Handle sign-in, account creation, voluntary disclosures, consent, signatures, navigation and submission yourself. Preview each new page separately.
 
+On Workday, compare the account shown on the site with the résumé email in the panel. For split work dates, select the year before the month. When a role description contains paired quotation marks, the panel shows both the original and the proposed curved quotes. This change starts unchecked. Enter descriptions with ambiguous punctuation manually so that metrics and technical details keep their meaning.
+
 The panel matches saved work answers to the same question. Save an answer in the panel to send it to your paired Studio for future use. Check Studio for confirmation. The extension keeps only the current approved resume and its answers in browser session memory. Studio can show one unfinished application the next day using the last reviewed page. A site may require sign-in again.
 
 ### 3. Opt-In LinkedIn Messaging & Notifications → Inbox Agent

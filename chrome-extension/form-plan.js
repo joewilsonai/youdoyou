@@ -34,6 +34,8 @@
   function dateValue(field, date, hints) {
     const { year, month, day } = date;
     if (!year) return;
+    if (field.dateUnit === "year") return year;
+    if (field.dateUnit === "month") return month && String(Number(month));
     if (field.kind === "date") return day && [year, month, day].join("-");
     if (field.kind === "month") return month && year + "-" + month;
     if (/\b(year|yyyy)\b/.test(hints) && !/\bmonth\b/.test(hints)) return year;
@@ -54,6 +56,8 @@
     const hints = words(field.label + " " + field.hints + " " + field.placeholder);
     if (field.group === "links") return "url";
     if (field.group === "education") {
+      if (/\bfirst year attended\b/.test(hints)) return "";
+      if (/\blast year attended\b/.test(hints)) return "graduation";
       if (/^(?:year|graduation year|year completed|year of graduation|year graduated|to(?: \(actual or expected\))?)$/.test(words(field.label))) return "graduation";
       if (/\bdegree\b/.test(hints)) return "degree";
       if (/\b(school|university|institution|college)\b/.test(hints)) return "school";
@@ -100,7 +104,7 @@
         const expected = rowValue(field, record);
         if (expected == null || expected === "") return false;
         if (typeof expected === "boolean") return field.current === expected;
-        if (key(expected) === key(field.current)) return true;
+        if (matchesValue(field, expected)) return true;
         if (!["start", "end"].includes(rowKey(field))) return false;
         const a = dateParts(expected), b = dateParts(field.current);
         return !!a.year && a.year === b.year && a.month === b.month && a.day === b.day;
@@ -122,6 +126,11 @@
       if (record) for (const field of row) map.set(field, record);
     }
     return { map, missing: !section.length || conflict ? 0 : unclaimed.length, conflict };
+  }
+
+  function matchesValue(field, expected) {
+    return key(expected) === key(field.current) ||
+      (field.dateUnit === "month" && /^\d\d$/.test(field.current) && String(Number(field.current)) === expected);
   }
 
   function rowValue(field, source) {
@@ -212,6 +221,15 @@
       asked.add(label);
       manual.push({ label, reason, required: field.required, question: canSave ? field.label : undefined });
     };
+    // Split Workday dates display the month first but validate it against
+    // the year. Only pair controls in the same role and date direction.
+    const years = new Map();
+    const dateKey = field => [field.row, rowKey(field)].join("/");
+    for (const field of view.fields) {
+      if (field.dateUnit !== "year") continue;
+      const id = dateKey(field);
+      years.set(id, years.has(id) ? null : field);
+    }
     for (const field of view.fields) {
       if (field.kind === "add") continue;
       const record = rows[field.group]?.get(field);
@@ -222,7 +240,7 @@
       const label = prefix + direction + field.label;
       const data = field.group ? { value: rowValue(field, record) } : personal(field, packet);
       let { value, file, canSave, saved } = data;
-      let choice;
+      let choice, original, requiresYear;
       if (record && part === "end" && range(record.dates).current && !field.current) continue;
       if (value === undefined || value === "" || value === null || (field.kind === "file" && (!file || field.current || attachments.length !== 1))) {
         addManual(field, label, field.kind === "file" ? "Check the attachment yourself." : "Your answer needed.", canSave);
@@ -243,7 +261,27 @@
         choice = matches[0];
         value = field.choices[choice];
       }
-      if (field.current === value) {
+      if (field.dateUnit === "month") {
+        const year = years.get(dateKey(field));
+        if (!year || !["start", "end"].includes(part) || !rowValue(year, record)) {
+          addManual(field, label, "Check the year and month on the application.");
+          continue;
+        }
+        if (!year.current) requiresYear = year.index;
+      }
+      if (board === "Workday" && part === "bullets" && typeof value === "string") {
+        const adjusted = value.replace(/(^|\s)"([^"\n]+)"(?=$|[\s,.!?;:])/g, "$1“$2”");
+        // Dropping punctuation can change a metric, a path or a code sample.
+        if (/[<>{}[\]"\\]/.test(adjusted)) {
+          addManual(field, label, "Workday may reject this punctuation. Enter the description yourself and preserve the meaning.");
+          continue;
+        }
+        if (adjusted !== value) {
+          original = value;
+          value = adjusted;
+        }
+      }
+      if (field.current === value || (field.dateUnit === "month" && matchesValue(field, value))) {
         unchanged.push(label);
         continue;
       }
@@ -254,12 +292,27 @@
         continue;
       }
       proposed.push({
-        index: field.index, label, value, choice, file, saved,
+        index: field.index, label, value, choice, file, saved, original, requiresYear,
         display: field.kind === "radio" ? field.option : typeof value === "boolean" ? value ? "Checked" : "Unchecked" : value,
         previous: field.kind === "radio" ? field.selected : typeof field.current === "boolean" ? field.current ? "Checked" : "" : field.current,
       });
     }
-    return { proposed, add, manual, unchanged };
+    // Keep preview and write order identical even when the page puts a
+    // month before its year. Never supply an unselected year implicitly.
+    const ordered = new Set();
+    const byIndex = new Map(proposed.map(item => [item.index, item]));
+    for (const item of proposed) {
+      if (item.requiresYear !== undefined) {
+        const year = byIndex.get(item.requiresYear);
+        if (!year) {
+          addManual(view.fields[item.index], item.label, "Enter the year and month yourself.");
+          continue;
+        }
+        ordered.add(year);
+      }
+      ordered.add(item);
+    }
+    return { proposed: [...ordered], add, manual, unchanged };
   }
   globalThis.YDYPlan = plan;
 })();

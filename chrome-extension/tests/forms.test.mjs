@@ -118,7 +118,7 @@ test("offline Chrome exercises the four synthetic applications and stale-page de
         assert.equal(view.step, "My Experience");
         assert.deepEqual(result.add.map(a => a.label), ["Add one website row"]);
         assert.deepEqual(result.unchanged, ["Job 1 · Company *", "Job 1 · I currently work here"]);
-        for (const value of ["Designer", "Omaha, NE", "02", "2017", "2022-02", "• Designed reports.",
+        for (const value of ["Designer", "Omaha, NE", "2", "2017", "2022-02", "• Designed reports.",
           "Team Lead", "Northwind Lab", "Lincoln, NE", true, "2022-03", "• Led training.\n• Wrote guides.",
           "Example College", "BA", "2016", "Training, Research", sample.linkedin, "Alex.docx"]) {
           assert.ok(values.includes(value), JSON.stringify({ value, values, left: result.manual }));
@@ -163,6 +163,46 @@ test("offline Chrome exercises the four synthetic applications and stale-page de
       }
     });
   }
+  await t.test("Workday split dates use the year first, leave missing years alone and keep school attendance distinct", async () => {
+    await setup(page, '<div data-automation-id="progressBarActiveStep-3">My Experience</div>' +
+      '<section data-automation-id="workExperienceSection"><button type="button" data-automation-id="add-button">Add</button>' +
+      '<input id="92-workExperience-1--startDate-dateSectionMonth-input" aria-label="Month">' +
+      '<input id="92-workExperience-1--startDate-dateSectionYear-input" aria-label="Year">' +
+      '<input id="92-workExperience-1--endDate-dateSectionMonth-input" aria-label="Month"></section>' +
+      '<input id="32-education-1--firstYearAttended-dateSectionYear-input" aria-label="Year">' +
+      '<input id="32-education-1--lastYearAttended-dateSectionYear-input" aria-label="Year">');
+    await page.run('globalThis.order=[];document.addEventListener("focusout",e=>order.push(e.target.value))');
+    const view = await inspect(page, "Workday");
+    assert.equal(view.step, "My Experience");
+    const result = toPlain(plan(view, { ...packet, experience: [...packet.experience].reverse() }, "Workday"));
+    assert.equal(result.add[0].label, "Add one job row");
+    assert.deepEqual(result.proposed.map(item => [item.index, item.value]), [[2, "2017"], [1, "2"], [5, "2016"]]);
+    assert.equal(result.proposed[1].requiresYear, 2);
+    const done = await apply(page, view, sendActions(result.proposed));
+    assert.equal(done.stale, false);
+    assert.deepEqual(await page.run("order"), ["2017", "2", "2016"]);
+    assert.deepEqual(await page.run('[...document.querySelectorAll("input")].map(el=>el.value)'), ["2", "2017", "", "", "2016"]);
+  });
+  await t.test("Workday shows punctuation edits for opt-in and leaves ambiguous descriptions for the applicant", async () => {
+    await setup(page, '<textarea id="workExperience-1--roleDescription" aria-label="Role Description"></textarea>');
+    const view = await inspect(page, "Workday");
+    const draft = line => plan(view, { ...packet, experience: [{ ...packet.experience[0], bullets: [line] }] }, "Workday");
+    for (const line of ['Reduced delays to <5%.', 'Mapped [a] to {b}.', 'Read A\\B.', 'Built a 3" by 4" frame.']) {
+      assert.equal(draft(line).proposed.length, 0);
+      assert.match(draft(line).manual[0].reason, /punctuation/);
+    }
+    const candidate = draft('Led the "Launch" team.').proposed[0];
+    assert.equal(candidate.value, '• Led the “Launch” team.');
+    assert.equal(candidate.original, '• Led the "Launch" team.');
+    assert.equal(await page.run('document.querySelector("textarea").value'), "");
+  });
+  await t.test("Workday review, sign-offs, consent, and controlled disclosures remain manual", async () => {
+    await setup(page, '<h1>Example employer</h1><span data-automation-id="progressBarActiveStep">Review</span><label>Email<input></label>');
+    assert.equal((await inspect(page, "Workday")).fields.length, 0);
+    await setup(page, '<h1>Application Questions</h1><label>Full name<input id="ITAR"></label>' +
+      '<label>Full name<input name="typedName"></label><label>Phone<input id="phone-sms-opt-in"></label>');
+    assert.equal((await inspect(page, "Workday")).fields.length, 0);
+  });
   await t.test("a checked radio sibling is a replacement, never a default write", async () => {
     const html = fixture("lever").replace('value="yes"', 'value="yes" checked');
     await setup(page, html);
@@ -397,6 +437,23 @@ test("Chrome panel requires separate trusted clicks, scopes the document and sen
   await page.run('storageChanged({ydy_form_session:{}}, "session")');
   assert.equal(await page.run('document.querySelector("#details").textContent'), "");
   assert.equal(await page.run('document.querySelector("#fill").hidden'), true);
+  await page.run("data.url=data.packet.directApplyUrl=" + JSON.stringify(links.Workday) +
+    ';data.packet.experience[0].bullets=[\'Led "Launch".\'];data.fields=' + JSON.stringify([
+      { index: 0, kind: "textarea", group: "experience", label: "Role description", current: "" },
+    ]));
+  await page.press("#preview");
+  assert.match(await page.run('document.getElementById("job").textContent'), /Workday account/);
+  assert.equal(await page.run('document.querySelector("input[type=checkbox]").checked'), false);
+  assert.equal(await page.run('document.getElementById("fill").disabled'), true);
+  assert.match(await page.run('document.getElementById("details").textContent'), /Led "Launch"/);
+  await page.run('data.fields=' + JSON.stringify(["month", "year"].map((dateUnit, index) => ({
+    index, dateUnit, group: "experience", row: "1", label: "Start " + dateUnit, kind: "text", current: "",
+  }))));
+  await page.press("#preview");
+  await page.press('input[type=checkbox]');
+  const boxes = await page.run('[...document.querySelectorAll("input[type=checkbox]")].map(e=>[e.checked,e.disabled])');
+  assert.deepEqual(boxes, [[false, false], [false, true]]);
+  assert.equal(await page.run('document.getElementById("fill").disabled'), true);
 });
 
 test("prefilled experience and school rows require a unique match on every populated identity field", () => {
