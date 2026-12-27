@@ -22,13 +22,12 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import { EXTENSION_VERSION } from "@/lib/extension-version";
 import type { LinkedInCapturedContact, SavedLinkedInJob } from "@/lib/types";
-
-const LATEST_EXTENSION_VERSION = "2.1.0";
 
 function isExtensionOutdated(
   version: string | null,
-  targetVersion = LATEST_EXTENSION_VERSION
+  targetVersion = EXTENSION_VERSION
 ): boolean {
   if (!version) return false;
   const parse = (raw: string) =>
@@ -253,7 +252,7 @@ export function LinkedInImportModal({
                   id="linkedin-import-title"
                   className="font-display text-lg font-bold text-ink-1"
                 >
-                  Chrome Sidekick v2.1 &amp; LinkedIn Queue
+                  Chrome Sidekick v{EXTENSION_VERSION} &amp; LinkedIn Queue
                 </h2>
                 {extensionConnected ? (
                   <>
@@ -266,10 +265,10 @@ export function LinkedInImportModal({
                         type="button"
                         onClick={() => setShowInstallGuide(true)}
                         className="inline-flex items-center gap-1 rounded-full border border-tone-warn-border bg-tone-warn-bg px-2.5 py-0.5 text-[11px] font-semibold text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover"
-                        title="Download Chrome Sidekick v2.1 and reload in chrome://extensions"
+                        title={`Download Chrome Sidekick v${EXTENSION_VERSION} and reload in chrome://extensions`}
                       >
                         <ArrowUpCircle className="h-3 w-3" />
-                        Update to v2.1 available
+                        Update to v{EXTENSION_VERSION} available
                       </button>
                     )}
                   </>
@@ -299,12 +298,12 @@ export function LinkedInImportModal({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-well px-5 py-3 text-xs sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href="/youdoyou-linkedin-clipper.zip?v=2.1.0"
-              download="youdoyou-chrome-sidekick-v2.1.zip"
+              href={`/youdoyou-linkedin-clipper.zip?v=${EXTENSION_VERSION}`}
+              download={`youdoyou-chrome-sidekick-v${EXTENSION_VERSION}.zip`}
               className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
-              Download Chrome Sidekick v2.1 (.zip)
+              Download Chrome Sidekick v{EXTENSION_VERSION} (.zip)
             </a>
 
             <button
@@ -378,7 +377,7 @@ export function LinkedInImportModal({
             <div className="studio-card rounded-[18px] p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-bold text-ink-1">
-                  Install YouDoYou Chrome Sidekick v2.1 (30 seconds)
+                  Install YouDoYou Chrome Sidekick v{EXTENSION_VERSION} (30 seconds)
                 </h3>
                 {extensionConnected && (
                   <button
@@ -397,7 +396,7 @@ export function LinkedInImportModal({
                   <code className="rounded-md border border-tone-warn-border bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                     v{extensionVersion}
                   </code>
-                  . Download v2.1 above, replace your unzipped extension folder, and click{" "}
+                  . Download v{EXTENSION_VERSION} above, replace your unzipped extension folder, and click{" "}
                   <strong>&#8635; Reload</strong> in{" "}
                   <code className="rounded-md border border-tone-warn-border bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">
                     chrome://extensions
@@ -443,7 +442,7 @@ export function LinkedInImportModal({
                 <li className="min-w-0 rounded-xl border border-hairline bg-surface-well p-3">
                   <strong className="text-tone-info-ink">1. Download &amp; Unzip</strong>
                   <p className="mt-0.5 text-ink-2">
-                    Click <strong className="text-ink-1">Download Chrome Sidekick v2.1 (.zip)</strong> above and unzip the folder.
+                    Click <strong className="text-ink-1">Download Chrome Sidekick v{EXTENSION_VERSION} (.zip)</strong> above and unzip the folder.
                   </p>
                 </li>
                 <li className="min-w-0 rounded-xl border border-hairline bg-surface-well p-3">
@@ -506,7 +505,7 @@ export function LinkedInImportModal({
               <p className="mx-auto mt-1 max-w-md text-xs text-ink-2">
                 {extensionConnected
                   ? "Your Chrome Sidekick is live! Head to linkedin.com/jobs and click + Save Job on any posting—the JD and visible inside connections will appear here automatically."
-                  : "Install Chrome Sidekick v2.1 above (or click Import JSON) to pull saved LinkedIn roles & warm connections straight into YouDoYou."}
+                  : `Install Chrome Sidekick v${EXTENSION_VERSION} above (or click Import JSON) to pull saved LinkedIn roles & warm connections straight into YouDoYou.`}
               </p>
             </div>
           ) : (
