@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import type { LiveJobSearchHit } from "@/app/api/search-jobs/route";
+import { COMPANY_COUNT } from "@/lib/job-sources";
 import type { JobPosting, MasterResume } from "@/lib/types";
 
 interface JobSearchModalProps {
@@ -26,6 +27,14 @@ interface JobSearchModalProps {
   linkedInQueueCount?: number;
   isEvaluating: boolean;
 }
+
+// These feeds ask for a visible credit that links back to them.
+const REMOTE_FEEDS = [
+  ["Himalayas", "https://himalayas.app"],
+  ["Jobicy", "https://jobicy.com"],
+  ["Remote OK", "https://remoteok.com"],
+  ["Remotive", "https://remotive.com"],
+];
 
 const LOCATION_PRESETS = ["US", "New York", "San Francisco", "Austin", "Europe"];
 
@@ -131,7 +140,7 @@ export function JobSearchModal({
               Search Live Open Jobs
             </h2>
             <p className="mt-0.5 text-xs text-ink-2">
-              Queries direct employer Greenhouse &amp; Ashby ATS boards plus live remote tech feeds—ranked against your Master Resume &amp; YouDoYouCanvas.
+              Searches {COMPANY_COUNT} companies&rsquo; own job boards plus four remote job feeds, ranked against your Master Resume &amp; YouDoYouCanvas.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -256,10 +265,21 @@ export function JobSearchModal({
             <div className="py-12 text-center">
               <Search className="mx-auto h-8 w-8 text-ink-3" />
               <p className="mt-3 text-sm font-semibold text-ink-1">
-                Ready to scan live Greenhouse, Ashby &amp; remote job feeds
+                Ready to scan {COMPANY_COUNT} companies and four remote job feeds
               </p>
               <p className="mx-auto mt-1 max-w-md text-xs text-ink-2">
                 Pick any result to run a full 1–5 honest A–H Fit Scorecard against your Master Resume before spending a single minute applying.
+              </p>
+              <p className="mx-auto mt-2 max-w-md text-xs text-ink-3">
+                Remote feeds:{" "}
+                {REMOTE_FEEDS.map(([name, href], i) => (
+                  <React.Fragment key={href}>
+                    {i > 0 && ", "}
+                    <a href={href} target="_blank" rel="noopener" className="underline">
+                      {name}
+                    </a>
+                  </React.Fragment>
+                ))}
               </p>
               {onOpenLinkedInImport && (
                 <p className="mt-4 text-xs text-ink-2">
