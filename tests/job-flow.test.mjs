@@ -318,3 +318,27 @@ test("adding a posting is distinct from work history and success messages stay i
   assert.match(source, /toast\?\.kind === "error" && !signOutStep/);
   assert.match(source, /className="flow-selection"[^]*?activeWorkspace\.job\.title/);
 });
+
+test("a required letter has separate file and text options, and the no-letter choice removes them", async () => {
+  const form = await render("ApplyPrepTab",{...sample,letterField:"upload"});
+  for (const text of ["Upload required", "Download cover letter as Word", "Download cover letter as PDF","Copy cover letter", "characters"]) assert.ok(form.includes(text),text);
+  const skip = await render("ApplyPrepTab",{...sample,letterField:"none"});
+  assert.doesNotMatch(skip,/Download cover letter|Copy cover letter|Read letter/);
+  assert.match(skip,/Download Word/);
+});
+
+test("company sources are attributed and separate from applicant material through the three steps", async () => {
+  const excerpt="We provide safety training to everyone in the clinic.";
+  const job = {...workspace,companyPage:{company:workspace.job.company,url:"https://sample.example.com/about",
+    checkedAt:"2026-12-26T02:30:00Z",excerpts:[excerpt]}};
+  const entry = await render("ScorecardTab",job,{onCompanyPage(){}});
+  assert.match(entry,/Read company page/);
+  assert.match(entry,/sample\.example\.com/);
+  assert.ok(entry.includes(excerpt));
+  const review = await render("TailorDiffTab",job);
+  assert.match(review,/Compare your experience/);
+  const ready = await render("ApplyPrepTab",job);
+  assert.ok(ready.includes(excerpt));
+  assert.match(ready,/Ask the team/);
+  assert.doesNotMatch(await render("ScorecardTab",sample),/Read company page/);
+});

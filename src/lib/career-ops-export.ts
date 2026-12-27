@@ -179,7 +179,7 @@ export async function exportCareerOpsKitZip(
       company: ws.job.company,
     })
   );
-  zip.file("output/" + slug + "-cover-letter.md", copy.coverLetter);
+  if (copy.coverLetter) zip.file("output/" + slug + "-cover-letter.md", copy.coverLetter);
   zip.file("output/" + slug + "-linkedin.txt", [copy.headline,copy.about].join("\n\n"));
   zip.file(
     `output/${slug}-interview-prep.md`,
@@ -254,8 +254,7 @@ Files included:
 - config/profile.yml                      -> Target profile and zero-fabrication guardrails
 - ${evaluationReportPath(slug)}       -> Full A-H evaluation report
 - output/${resumeFilename}.html           -> Single-column ATS-safe resume (open in browser -> Print -> Save as PDF)
-- output/${slug}-cover-letter.md          -> Cover letter
-- output/${slug}-linkedin.txt             -> LinkedIn headline and About section
+${copy.coverLetter ? `- output/${slug}-cover-letter.md          -> Cover letter\n` : ""}- output/${slug}-linkedin.txt             -> LinkedIn headline and About section
 - output/${slug}-interview-prep.md        -> STAR stories and red-flag questions
 - output/${slug}-contacts-and-journal.md  -> Warm contacts, referral status, and pasted communication log
 - data/applications-row.md                -> Ready-to-append row for career-ops data/applications.md

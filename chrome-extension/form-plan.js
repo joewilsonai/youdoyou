@@ -162,7 +162,6 @@
     currentCompany: /^(?:current (?:company|employer)|company name)$/,
     currentRole: /^current (?:job title|position|role|title)$/,
     summary: /^(?:(?:professional|personal|resume) )?summary$/,
-    coverNote: /^cover (?:note|letter)(?: text)?$/,
     coreCompetencies: /^(?:skills|key skills|core competencies|list your skills|skills and competencies)$/,
   };
 
@@ -214,7 +213,7 @@
       else if (view.step === "My Experience") manual.push({ label: "Add " + result.missing + " more " + noun + (result.missing === 1 ? " row" : " rows") + " and preview again." });
     }
 
-    const attachments = view.fields.filter(f => f.kind === "file" && personal(f, packet).file);
+    const attachments = view.fields.filter(f => f.kind === "file" && !f.letter && personal(f, packet).file);
     const asked = new Set();
     const addManual = (field, label, reason, canSave) => {
       if (asked.has(label)) return;
@@ -232,6 +231,18 @@
     }
     for (const field of view.fields) {
       if (field.kind === "add") continue;
+      if (field.letter) {
+        const { mixed, note, status } = field.letter;
+        const document = mixed ? "Résumé or cover letter" : note ? "Cover note" : "Cover letter";
+        const file = field.kind === "file";
+        manual.push({
+          label: [document, file ? "File upload" : "Text", mixed ? "Check instructions" : status].join(" · "),
+          reason: mixed ? "Check which document belongs here and handle it on the site." :
+            field.current ? "Check the existing entry on the site." :
+            file ? "Attach the letter yourself if needed." : "Paste your own text on the site if needed.",
+        });
+        continue;
+      }
       const record = rows[field.group]?.get(field);
       const prefix = field.group ? ({ experience: "Job", education: "School", links: "Link" }[field.group] + " " + (field.row || 1) + " · ") : "";
       const part = field.group === "experience" && rowKey(field);

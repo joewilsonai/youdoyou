@@ -19,6 +19,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { companyCoaching, type CompanyPage } from "@/lib/company-brief";
 import { coachingBrief, type CoachingTopic } from "@/lib/recruiter-guidance";
 import type { StoredAiSettings } from "@/lib/storage";
 import {
@@ -34,6 +35,7 @@ export interface LizAvailableJob {
   company: string;
   title: string;
   jdText: string;
+  companyPage?: CompanyPage;
 }
 
 interface NebulaVoiceInterviewProps {
@@ -44,6 +46,7 @@ interface NebulaVoiceInterviewProps {
   activeScreenContext: string;
   activeJobDescription?: string;
   activeJobLabel?: string;
+  activeCompanyPage?: CompanyPage;
   availableJobs?: LizAvailableJob[];
   activeRoom?: "board" | "jobs" | "pipeline";
   activeJobStage?: "scorecard" | "tailor" | "apply";
@@ -170,6 +173,7 @@ function InterviewPanel({
   activeScreenContext,
   activeJobDescription = "",
   activeJobLabel = "",
+  activeCompanyPage,
   availableJobs = [],
   activeRoom,
   activeJobStage,
@@ -225,7 +229,9 @@ function InterviewPanel({
 
   const topic = topicForScreen(activeRoom, activeJobStage, activeScreenLabel);
   const starterPrompts = STARTER_PROMPTS[topic];
-  const coaching = coachingBrief(topic);
+  const page = selectedJobOverrideId ? selectedOverrideJob?.companyPage : activeCompanyPage;
+  const coaching = [coachingBrief(topic), topic === "board" ? "" : companyCoaching(effectiveJobDescription, page)]
+    .filter(Boolean).join("\n");
 
   const contextSignature = useMemo(
     () =>

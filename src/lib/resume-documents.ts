@@ -4,7 +4,8 @@ import { assessResumeEvidence } from "./resume-evidence";
 import type { MasterResume, TailoredResumeResult } from "./types";
 
 // Points on US Letter. Both formats use the same reading order and hierarchy.
-const margin = 48;
+const resumePage = { margin: 48, title: "Résumé" };
+const letterPage = { margin: 64, title: "Cover letter" };
 const indent = 12;
 const rule = "B7CFD1";
 const styles = {
@@ -17,6 +18,8 @@ const styles = {
   body:     { size: 10.5, before: 6,  color: "203449", bold: false },
   lead:     { size: 10.5, before: 3,  color: "203449", bold: true },
   bullet:   { size: 10.5, before: 3,  color: "203449", bold: false },
+  letter:   { size: 11.5, before: 11, color: "203449", bold: false },
+  line:     { size: 11.5, before: 0,  color: "203449", bold: false },
 };
 
 type Row = { kind: keyof typeof styles; text: string };
@@ -83,7 +86,14 @@ function paragraphs(master: MasterResume, tailored: TailoredResumeResult): Group
   return groups;
 }
 
-async function wordDocument(groups: Group[]) {
+// Keep a short address or signature together. Longer blocks of pasted text
+// should flow across pages instead of pushing the entire block to a new page.
+function keepTogether(group: Group) {
+  if (group[0]?.kind !== "letter" && group[0]?.kind !== "line") return true;
+  return group.length <= 8 && group.reduce((sum, item) => sum + item.text.length, 0) <= 1200;
+}
+
+async function wordDocument(groups: Group[], { title, margin } = resumePage) {
   const { BorderStyle, Document, HeadingLevel, LineRuleType, Packer, Paragraph, TextRun } = await import("docx");
   const children = groups.flatMap(group => group.map(({ kind, text }, index) => {
     const { size, before, bold, color } = styles[kind];
@@ -93,8 +103,8 @@ async function wordDocument(groups: Group[]) {
       border: section ? { bottom: { style: BorderStyle.SINGLE, size: 5, space: 2, color: rule } } : undefined,
       spacing: { before: before * 20, after: 0, line: Math.round(size * 27), lineRule: LineRuleType.AT_LEAST },
       indent: kind === "bullet" || kind === "lead" ? { left: indent * 20, hanging: indent * 20 } : undefined,
-      keepNext: index < group.length - 1,
-      keepLines: true,
+      keepNext: index < group.length - 1 && keepTogether(group),
+      keepLines: keepTogether(group),
       widowControl: true,
       children: [new TextRun({ text, font: "Arial", size: size * 2, bold, color })],
     });
@@ -102,7 +112,7 @@ async function wordDocument(groups: Group[]) {
   const edge = margin * 20;
   return Packer.toBlob(new Document({
     creator: "",
-    title: "Résumé",
+    title,
     sections: [{
       properties: {
         page: {
@@ -125,11 +135,11 @@ function pdfParagraph({ kind, text }: Row): Content {
   if (kind !== "section") return paragraph;
   return [
     paragraph,
-    { canvas: [{ type: "line", x1: 0, y1: 2, x2: 612 - margin * 2, y2: 2, lineWidth: 0.6, lineColor: "#" + rule }] },
+    { canvas: [{ type: "line", x1: 0, y1: 2, x2: 612 - resumePage.margin * 2, y2: 2, lineWidth: 0.6, lineColor: "#" + rule }] },
   ];
 }
 
-async function pdfDocument(groups: Group[]) {
+async function pdfDocument(groups: Group[], { title, margin } = resumePage) {
   const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
     import("pdfmake/build/pdfmake.js"),
     import("pdfmake/build/vfs_fonts.js"),
@@ -137,7 +147,7 @@ async function pdfDocument(groups: Group[]) {
   pdfMake.addVirtualFileSystem(fonts);
   pdfMake.setUrlAccessPolicy(() => false);
   const pdf = pdfMake.createPdf({
-    info: { title: "Résumé" },
+    info: { title },
     pageSize: "LETTER",
     pageMargins: margin,
     defaultStyle: {
@@ -146,7 +156,7 @@ async function pdfDocument(groups: Group[]) {
       // @ts-expect-error pdfmake's declaration only lists the array form.
       fontFeatures: { liga: false, clig: false },
     },
-    content: groups.map(group => ({ stack: group.map(pdfParagraph), unbreakable: true })),
+    content: groups.map(group => ({ stack: group.map(pdfParagraph), unbreakable: keepTogether(group) })),
   });
 
   // The browser build embeds Roboto. Check its actual glyph map before
@@ -179,4 +189,23 @@ export async function resumeDocument(
   const groups = paragraphs(master, tailored);
   if (!groups.length) throw new Error("Add résumé details before downloading.");
   return format === "pdf" ? pdfDocument(groups) : wordDocument(groups);
+}
+
+export async function letterDocument(text: string, format: "pdf" | "docx"): Promise<Blob> {
+  // A blank line separates paragraphs. A single newline preserves a line
+  // break within the same block, including any sign-off the author supplied.
+  const groups: Group[] = [];
+  let block: Group = [];
+  for (const raw of text.replace(/\u2029/g, "\n\n").split(/\r\n?|[\n\u2028]/)) {
+    const line = clean(raw);
+    if (!line) {
+      block = [];
+      continue;
+    }
+    const newParagraph = groups.length > 0 && !block.length;
+    if (!block.length) groups.push(block);
+    block.push(row(newParagraph ? "letter" : "line", line));
+  }
+  if (!groups.length) throw new Error("Add a cover letter before downloading.");
+  return format === "pdf" ? pdfDocument(groups, letterPage) : wordDocument(groups, letterPage);
 }

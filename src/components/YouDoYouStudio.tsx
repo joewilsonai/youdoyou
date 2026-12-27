@@ -2493,6 +2493,9 @@ export function YouDoYouStudio() {
                   <ScorecardTab
                     key={activeWorkspace.id}
                     workspace={activeWorkspace}
+                    onCompanyPage={companyPage => setWorkspaces(previous => previous.map(ws =>
+                      ws.id === activeWorkspace.id && ws.job.company === activeWorkspace.job.company
+                        ? { ...ws, companyPage, updatedAt: new Date().toISOString() } : ws))}
                     isMasterStale={stale}
                     isRefreshing={isRefreshingWorkspace}
                     isFindingDirectAuto={autoDirectLookupId === activeWorkspace.id}

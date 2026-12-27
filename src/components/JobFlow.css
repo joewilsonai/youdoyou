@@ -490,7 +490,10 @@
 .ydy-workflow .flow-delivery h2 svg { color: var(--flow-accent); }
 .ydy-workflow .flow-delivery .flow-inline { gap: .5rem; }
 .ydy-workflow .flow-delivery [role="status"]:empty { display: none; }
-.ydy-workflow .flow-letter { padding: 0 0 .95rem 2.4rem; margin-top: -.85rem; }
+.ydy-workflow .flow-letter-panel { border-top: 1px solid var(--flow-line); padding: 1.2rem 0; display: grid; gap: .65rem; }
+.ydy-workflow .flow-letter-panel .flow-select { max-width: 100%; min-width: 0; width: auto; }
+.ydy-workflow .flow-letter-panel > .flow-inline { flex-wrap: wrap; }
+.ydy-workflow .flow-letter { overflow-wrap: anywhere; }
 .ydy-workflow .flow-letter summary { width: fit-content; min-height: 2.75rem; padding-block: .55rem; color: var(--flow-accent); }
 .ydy-workflow .flow-letter p { max-width: 75ch; font-size: 1.075rem; line-height: 1.65; padding-block: .75rem; }
 .ydy-workflow .flow-extra > .studio-card { background: transparent; box-shadow: none; padding: .35rem .25rem; border: 0; border-top: 1px solid var(--flow-line); border-radius: 0; }
@@ -507,9 +510,17 @@
   .ydy-workflow .flow-delivery > .flow-between { gap: .65rem; }
   .ydy-workflow .flow-delivery h2 { font-size: 1.1rem; gap: .5rem; }
   .ydy-workflow .flow-delivery .flow-button { padding-inline: .7rem; gap: .35rem; }
-  .ydy-workflow .flow-letter { padding-left: 0; margin-top: -.65rem; }
+  .ydy-workflow .flow-letter-panel .flow-select { width: 100%; }
 }
 @media (max-width: 23rem) {
   .ydy-workflow .flow-toolbar { gap: .25rem; }
   .ydy-workflow .flow-tools .flow-button > svg { display: none; }
 }
+
+.ydy-workflow .company-brief { overflow-wrap: anywhere; margin-block: 1rem; }
+.ydy-workflow .company-brief :is(article,section,label) { display: block; margin-block: 1rem .45rem; }
+.ydy-workflow .company-brief :is(p,blockquote) { margin: .35rem 0; max-width: 70ch; line-height: 1.55; }
+.ydy-workflow .company-brief h3 { color: var(--flow-accent); font-weight: 600; }
+.ydy-workflow .company-brief blockquote { padding-inline-start: 1rem; border-left: 2px solid var(--flow-edge); }
+.ydy-workflow .company-brief input { background: var(--flow-panel); color: var(--flow-text); border: 1px solid var(--flow-edge); padding: .65rem; border-radius: .6rem; min-width: 0; flex: 1 1 16rem; }
+.ydy-workflow .flow-letter input { display: block; margin-block: .6rem; padding: .7rem; border-radius: .5rem; border: 1px solid var(--flow-edge); background: var(--flow-panel); color: var(--flow-text); width: 100%; min-width: 0; }

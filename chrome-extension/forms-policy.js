@@ -91,7 +91,6 @@
       } catch { /* An absent or ambiguous link stays manual. */ }
     }
     packet.summary = clean(raw.summary, 6000);
-    packet.coverNote = clean(raw.coverNote, 12000);
     const list = (items, max) => Array.isArray(items) ? items.slice(0, max) : [];
     packet.experience = list(raw.experience, 60).map(job => ({
       role: clean(job?.role), company: clean(job?.company), location: clean(job?.location),

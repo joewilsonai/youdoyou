@@ -2,7 +2,7 @@
 // This isolated world holds DOM references, never an application packet.
 // There is deliberately no page widget, event command channel, or network I/O.
 (() => {
-  const VERSION = "2.3.0";
+  const VERSION = "2.3.1";
   const { clean, key, words, restricted } = globalThis.YDYForms;
   const controls = 'input, textarea, select, button[aria-haspopup="listbox"], button[type="button"]';
   const attr = (node, name) => node?.getAttribute(name) || "";
@@ -75,12 +75,33 @@
   }
 
   const namedGroup = el => el?.querySelector(":scope > legend, :scope > .label, :scope > label, :scope > [data-automation-id=label]");
+  // Classify only a specific field, never a requirement mentioned elsewhere on the page.
+  function letterField(el, captions, raw) {
+    if (!["file", "textarea", "text"].includes(el.type)) return;
+    const identity = words([...captions, raw].join(" "));
+    const match = /\bcover ?(letter|note)\b/.exec(identity);
+    if (!match) return;
+    // A combined slot or conflicting accessible name cannot establish which document is needed.
+    if (/\b(resume|cv|curriculum vitae)\b/.test(identity.normalize("NFD").replace(/\p{M}/gu, ""))) return { mixed: true };
+    const aria = key(attr(el, "aria-required"));
+    let required = el.required || aria === "true", optional = aria === "false";
+    for (const caption of captions) {
+      if (!/\bcover ?(?:letter|note)\b/.test(words(caption))) continue;
+      const label = words(caption).replace(/[()]/g, "").trim();
+      if (/\b(?:letter|note|file|text) (?:is )?(?:not required|optional)$|^optional cover (?:letter|note)$/.test(label)) optional = true;
+      if (/\b(?:letter|note|file|text) (?:is )?(?:required|not optional)$|^required cover (?:letter|note)$/.test(label) ||
+               /^\s*\*|\*\s*$/.test(caption)) required = true;
+    }
+    return { note: match[1] === "note", status: required === optional ? "Requirement unclear" : required ? "Required" : "Optional" };
+  }
+
   function labels(el) {
     const wrapper = el.closest('[data-automation-id^="formField-"], .application-question, .application-label, .ashby-application-form-field-entry, .form-field, .field, [data-qa="additional-question"]');
     const outer = el.closest('fieldset, [role="radiogroup"], [role="group"]');
     const groupLabel = accessible(outer) || text(namedGroup(outer));
     const wrapperLabel = text(wrapper?.querySelector(".application-label, .application-question-label, label, legend, [data-automation-id=label]"));
-    const directLabel = [...(el.labels || [])].map(text).filter(Boolean).join(" ");
+    const directLabels = [...(el.labels || [])];
+    const directLabel = directLabels.map(text).filter(Boolean).join(" ");
     const name = accessible(el) || directLabel || wrapperLabel || groupLabel || attr(el, "placeholder") ||
       attr(el, "name") || el.id || automation(el);
     const question = el.type === "radio" ? groupLabel || wrapperLabel : "";
@@ -94,8 +115,13 @@
         evidence.push(text(n.querySelector(":scope > legend, :scope > h2, :scope > h3, :scope > h4")), accessible(n));
       }
     }
+    // A visual asterisk may be hidden from screen readers but still visible to applicants.
+    const star = directLabels.some(label => [...label.querySelectorAll('[aria-hidden="true"]')]
+      .some(marker => marker.textContent.trim() === "*" && marker.getClientRects().length));
     return { label: clean(question || name, 300), option: question ? clean(name, 200) : "",
-      hints: words(raw), evidence: evidence.join(" ") };
+      hints: words(raw), evidence: evidence.join(" "),
+      letter: letterField(el, [name, star ? directLabel + " *" : directLabel, attr(el, "aria-label"), attr(el, "title"),
+        attr(el, "placeholder"), wrapperLabel, groupLabel, byIds(el, "aria-describedby").map(text).join(" ")], raw) };
   }
 
   function safeButton(el) {
@@ -109,7 +135,7 @@
     const kind = combo ? "combo" : el.tagName === "SELECT" ? "select" : el.tagName === "BUTTON" ? "add" : el.type;
     if (!["text", "textarea", "email", "url", "tel", "number", "month", "date", "checkbox", "radio", "select", "combo", "file", "add"].includes(kind)) return null;
     const { group, row } = groupFor(el);
-    const { label, option, hints, evidence } = labels(el);
+    const { label, option, hints, evidence, letter } = labels(el);
     if (restricted(evidence) || !safeButton(el)) return null;
     let name = label;
     if (kind === "add") {
@@ -153,7 +179,7 @@
     const field = {
       index, label: name, hints, group, row, kind, option, choices, current, selected,
       placeholder: attr(el, "placeholder"), required: el.required || attr(el, "aria-required") === "true",
-      maxLength: el.maxLength, accept: attr(el, "accept"),
+      maxLength: el.maxLength, accept: attr(el, "accept"), letter,
     };
     if (board === "Workday" && group === "experience" && ["text", "number"].includes(kind)) {
       const unit = /dateSection(Month|Year)-input$/i.exec(el.id) || /^dateSection(Month|Year)-input$/i.exec(automation(el));
@@ -205,6 +231,7 @@
     const { el, field, options } = entry;
     const { kind } = field;
     const { value } = action;
+    if (field.letter) return false;
     if (kind === "add") {
       el.click();
       return "requested";

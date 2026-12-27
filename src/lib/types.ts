@@ -301,6 +301,9 @@ export interface StatusHistoryEntry {
 }
 
 export interface ApplicationWorkspace {
+  letterReason?: { jobId: string; company: string; title: string; text: string };
+  letterField?: import("./letter-requirements").LetterField;
+  companyPage?: { company: string; url: string; checkedAt: string; excerpts: string[] };
   fromAlert?: boolean;
   resumePending?:boolean;
   id: string;

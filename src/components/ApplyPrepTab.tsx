@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { ArrowLeft, Check, Copy, Download, ExternalLink, FileText, Mail, Plus, Search } from "lucide-react";
-import { applicationCopy } from "@/lib/application-copy";
+import { companyBrief } from "@/lib/company-brief";
+import { letterFields, letterRequirements, type LetterField } from "@/lib/letter-requirements";
+import { applicationCopy, personalReason } from "@/lib/application-copy";
 import { exportCareerOpsKitZip } from "@/lib/career-ops-export";
 import { buildResumeFilename, renderAtsCvHtml } from "@/lib/cv-renderer";
 import { navigationUrl, needsDirectApplyLookup, type DirectApplySearchResult } from "@/lib/direct-apply-utils";
@@ -29,7 +31,7 @@ const CHECKLIST_ITEMS: Array<{ key: keyof SubmitChecklist; label: string }> = [
   { key: "reviewedScorecard", label: "I checked the score, gaps and warning signs." },
   { key: "verifiedZeroFabrications", label: "I checked the skills, numbers and claims in my resume." },
   { key: "checkedAtsLint", label: "I checked the layout and my downloaded file." },
-  { key: "reviewedCoverNote", label: "I reviewed the letter and answers in my own words." },
+  { key: "reviewedCoverNote", label: "I checked the form’s requirements and reviewed any letter or answers." },
   { key: "readyToPressSubmitMyself", label: "I’ll submit the application myself." },
 ];
 
@@ -56,12 +58,22 @@ function CopyButton({ label, value }: { label: string; value: string }) {
 }
 
 function Interview({ workspace }: { workspace: ApplicationWorkspace }) {
+  const company = companyBrief(workspace);
   const { starStories, redFlagQuestionsToAsk, likelyPushback } = workspace.evaluation.blockF_interview;
   const [expanded, setExpanded] = useState<number[]>([0]);
   const all = expanded.length === starStories.length;
   return (
     <details className="flow-fold">
       <summary>Interview prep and questions to ask</summary>
+      {company.topics.length > 0 && <section className="company-brief">
+        <h3>Questions for this team</h3>
+        {company.topics.map(item => <article key={item.topic}>
+          <strong>{item.topic}</strong>
+          <p className="flow-note">{company.page?.topics.includes(item) ? company.page.url.hostname : "Job posting"} · {item.excerpt}</p>
+          <p>Practice · {item.question}</p>
+          <p>Ask the team · {item.interview}</p>
+        </article>)}
+      </section>}
       {starStories.length > 1 && (
         <button type="button" className="flow-link" onClick={() => setExpanded(all ? [] : starStories.map((_, i) => i))}>
           {all ? "Collapse all" : "Expand all"}
@@ -90,6 +102,60 @@ function Interview({ workspace }: { workspace: ApplicationWorkspace }) {
       </div>
     </details>
   );
+}
+
+function LetterPanel({ workspace, value, setField, saveReason, download, busy }: {
+  workspace: ApplicationWorkspace; value: string; setField: (field: LetterField) => void;
+  saveReason: (text: string) => void;
+  download: (format: "docx" | "pdf") => void; busy: boolean;
+}) {
+  const saved = personalReason(workspace);
+  const [reason, setReason] = useState(saved);
+  const field = workspace.letterField ?? "unknown";
+  const topic = companyBrief(workspace).page?.topics[0];
+  const advice = letterRequirements(workspace.job.rawText, field);
+  const { id: jobId, company, title } = workspace.job;
+  const clean = personalReason({job:workspace.job,letterReason:{jobId,company,title,text:reason}});
+  const invalid = !!reason.trim() && !clean;
+  return <section className="flow-letter-panel" aria-label="Cover letter">
+    <div className="flow-between">
+      <h2><Mail size={23} aria-hidden="true" /> Cover letter</h2>
+      <select className="flow-select" aria-label="What does the application form ask for?" value={field}
+        onChange={e => setField(e.target.value as LetterField)}>
+        {Object.entries(letterFields).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </div>
+    <p role="status" className={advice.conflict ? "flow-warn" : "flow-note"}>{advice.message}</p>
+    {advice.allowDraft && (value ? <>
+      <details className="flow-letter">
+        <summary>{saved ? "Edit your reason for applying" : "Add why you want this job"}</summary>
+        <label htmlFor="letter-reason">What made you stop scrolling? Write one sentence in your own words.</label>
+        {topic && <p className="flow-note">From your company research · {topic.excerpt}</p>}
+        <input id="letter-reason" type="text" maxLength={360} autoComplete="off" aria-invalid={invalid}
+          value={reason} onChange={e => setReason(e.target.value)} />
+        {invalid && <p role="alert">Check the text. Use a plain sentence about why you want this job.</p>}
+        <div className="flow-inline">
+          <button type="button" className="flow-button" disabled={invalid || saved === clean}
+            onClick={() => {saveReason(clean);setReason(clean);}}>{!clean && saved ? "Remove my sentence" : saved ? "Update letter" : "Add to letter"}</button>
+          {reason !== saved && <button type="button" className="flow-link" onClick={() => setReason(saved)}>Cancel</button>}
+        </div>
+      </details>
+      {reason !== saved && <span className="flow-note">Unsaved changes stay out of copies and downloads.</span>}
+      <details className="flow-letter">
+        <summary>Read letter · {value.length.toLocaleString("en-US")} characters</summary>
+        <p className="whitespace-pre-wrap select-text">{value}</p>
+        <p className="flow-note">Check every detail, follow the employer’s instructions on AI and answer every prompt.</p>
+      </details>
+      <div className="flow-inline">
+        <CopyButton key={value} label="cover letter" value={value} />
+        {(["docx","pdf"] as const).map(format => <button key={format} type="button" className="flow-button"
+          aria-label={"Download cover letter as " + (format === "pdf" ? "PDF" : "Word")}
+          disabled={busy} onClick={() => download(format)}>
+          <Download size={17} aria-hidden="true" /> {format === "pdf" ? "PDF" : "Word"}
+        </button>)}
+      </div>
+    </> : <p className="flow-note">Add a role, employer and a work example to your master resume to draft a letter.</p>)}
+  </section>;
 }
 
 export function ApplyPrepTab(props: ApplyPrepTabProps) {
@@ -135,17 +201,20 @@ function SendMaterials({
     try { setResult(await onFindDirectLink(workspace)); } finally { setFinding(false); }
   }
 
-  async function download(format: Format) {
+  async function download(format: Format, letter = false) {
+    if (letter && !coverLetter) return;
     if (busy || workspace.resumePending || assessResumeEvidence(master, tailored).length > 0) return;
     setBusy(format);
     setNotice("");
     try {
-      const blob = format === "zip" ? await exportCareerOpsKitZip(master, workspace, template)
+      const blob = letter && (format === "docx" || format === "pdf")
+        ? await (await import("@/lib/resume-documents")).letterDocument(coverLetter, format)
+        : format === "zip" ? await exportCareerOpsKitZip(master, workspace, template)
         : format === "html" ? new Blob([renderAtsCvHtml(master, tailored, template, job)], { type: "text/html" })
         : await (await import("@/lib/resume-documents")).resumeDocument(master, tailored, format);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = filename + "." + format;
+      a.download = (letter ? filename.replace(/_Resume$/i, "") + "_Cover_Letter" : filename) + "." + format;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -177,17 +246,12 @@ function SendMaterials({
           <h2><FileText size={23} aria-hidden="true" /> Resume</h2>
           <div className="flow-inline">{file("docx", "Word")}{file("pdf", "PDF")}</div>
         </div>
-        <div className="flow-between">
-          <h2><Mail size={23} aria-hidden="true" /> Cover letter</h2>
-          {coverLetter ? <CopyButton label="cover letter" value={coverLetter} /> :
-            <p className="flow-note">Add a role, employer and a work example to your master resume to draft a letter.</p>}
-        </div>
-        {coverLetter && (
-          <details className="flow-letter">
-            <summary>Read letter</summary>
-            <p className="whitespace-pre-wrap select-text">{coverLetter}</p>
-          </details>
-        )}
+        <LetterPanel workspace={workspace} value={coverLetter} busy={!!busy} download={format => void download(format, true)}
+          saveReason={text => onUpdateWorkspace({ ...workspace, updatedAt: new Date().toISOString(),
+            letterReason: text ? { jobId: job.id, company: job.company, title: job.title, text } : undefined,
+            checklist: { ...checklist, reviewedCoverNote: false } })}
+          setField={letterField => onUpdateWorkspace({ ...workspace, letterField, updatedAt: new Date().toISOString(),
+            checklist: { ...checklist, reviewedCoverNote: false } })} />
       </div>
       <p role="status" className="flow-note">{notice}</p>
       {evaluation.blockG_legitimacy.trustLevel === "high_risk" && (
@@ -303,7 +367,7 @@ function SendMaterials({
           <details className="flow-fold">
             <summary>Other file formats and the full application folder</summary>
             <div className="flow-between"><span>{filename}.pdf</span><CopyButton label="PDF filename" value={filename + ".pdf"} /></div>
-            <p className="flow-note my-3">The zip includes personal files for your records. It contains your master resume, profile, score report, web resume, letter, notes and interview prep.</p>
+            <p className="flow-note my-3">The zip includes personal files for your records. It contains your master resume, profile, score report, web resume, {coverLetter ? "letter, " : ""}notes and interview prep.</p>
             <div className="flow-inline">{file("html", "Download HTML")}{file("zip", "Download .zip")}</div>
           </details>
           <ApplicationCopy workspace={workspace} master={master} />

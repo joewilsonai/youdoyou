@@ -57,6 +57,7 @@ const packet = policy.approvedPacket(sample);
 test("only approved, bounded artifacts and work answers saved by the user cross the bridge", () => {
   assert.equal(packet.savedAnswers.length, 3);
   assert.equal(packet.applicationQuestions, undefined);
+  assert.equal(packet.coverNote, undefined);
   for (const bad of [null, {}, { ...sample, approved: 1 }, { ...sample, approved: false },
     { ...sample, workspaceId: "" }, { ...sample, directApplyUrl: "https://example.test" },
     { ...sample, resumeFile: { ...sample.resumeFile, name: "../../bad.docx" } },
@@ -125,7 +126,9 @@ test("offline Chrome exercises the four synthetic applications and stale-page de
         }
         assert.equal(result.proposed.find(item => item.value === "• Designed reports.").previous, "Parsed incorrectly");
       } else if (board === "Greenhouse") {
-        for (const value of ["Alex", "Morgan", sample.email, sample.phone, sample.linkedin, "Hello team.", "Yes", "Alex.docx"]) assert.ok(values.includes(value), JSON.stringify(result));
+        for (const value of ["Alex", "Morgan", sample.email, sample.phone, sample.linkedin, "Yes", "Alex.docx"]) assert.ok(values.includes(value), JSON.stringify(result));
+        assert.ok(!values.includes(sample.coverNote));
+        assert.ok(result.manual.some(item => item.label === "Cover letter · Text · Requirement unclear"));
         assert.ok(result.manual.some(item => item.question === "What is your desired salary?"));
         assert.ok(result.manual.some(item => item.label === "Why this team?" && !item.question));
       } else if (board === "Lever") {
@@ -144,6 +147,7 @@ test("offline Chrome exercises the four synthetic applications and stale-page de
       if (board === "Lever") assert.equal(await page.run('document.querySelector("input:checked").value'), "no");
       if (board === "Greenhouse") {
         assert.equal(await page.run('document.querySelector("#resume").files[0].size'), 6);
+        assert.equal(await page.run('document.querySelector("#cover_letter").value'), "");
         assert.equal(await page.run('document.querySelector("select").value'), "true");
         assert.equal(await page.run('document.querySelector("#eeo_name").value'), "");
       }
@@ -228,6 +232,47 @@ test("offline Chrome exercises the four synthetic applications and stale-page de
       const view = await inspect(page, "Workday");
       assert.equal(plan(view, packet, "Workday").proposed.length, 0, html);
     }
+  });
+  await t.test("cover letters distinguish text, attachments and explicit requirements without filling either", async () => {
+    await setup(page, `
+      <label>Resume<input type="file" id="resume"></label>
+      <label>Cover letter<input type="file" required></label>
+      <label>Cover letter<textarea aria-required="true"></textarea></label>
+      <label>Cover letter (optional)<input type="file"></label>
+      <label>Paste your cover letter<textarea></textarea></label>
+      <label>Cover letter required for interns<textarea></textarea></label>
+      <label>Cover letter (required)<textarea></textarea></label>
+      <label>Cover letter *<input type="file"></label>
+      <label>Cover letter (not required)<textarea></textarea></label>
+      <label>Resume<input type="file" name="coverLetterUpload"></label>
+      <label>Cover letter<input type="file" aria-label="Resume"></label>
+      <label>Résumé or cover letter<input type="file" required></label>
+      <label>Cover note<textarea aria-required="false"></textarea></label>
+      <label>Cover letter<span aria-hidden="true">*</span><textarea></textarea></label>
+      <label>Cover letter (optional)<input type="file" required></label>
+      <label>Cover letter<textarea hidden></textarea></label>`);
+    const view = await inspect(page, "Greenhouse");
+    const result = toPlain(plan(view, { ...packet, coverNote: "Old note" }, "Greenhouse"));
+    assert.deepEqual(result.proposed.map(f => f.index), [0]);
+    assert.deepEqual(result.manual.map(f => f.label), [
+      "Cover letter · File upload · Required", "Cover letter · Text · Required",
+      "Cover letter · File upload · Optional", "Cover letter · Text · Requirement unclear",
+      "Cover letter · Text · Requirement unclear", "Cover letter · Text · Required",
+      "Cover letter · File upload · Required", "Cover letter · Text · Optional",
+      "Résumé or cover letter · File upload · Check instructions",
+      "Résumé or cover letter · File upload · Check instructions",
+      "Résumé or cover letter · File upload · Check instructions",
+      "Cover note · Text · Optional",
+      "Cover letter · Text · Required", "Cover letter · File upload · Requirement unclear",
+    ]);
+    assert.ok(result.manual.every(item => !item.question));
+    const bad = { ...sendActions(result.proposed)[0], index: 1 };
+    const result2 = await apply(page, view, [bad]);
+    assert.notEqual(result2.results[0]?.status, "filled");
+    assert.equal(await page.run('[...document.querySelectorAll("input")].every(f => f.files.length === 0)'), true);
+    const fresh = await inspect(page, "Greenhouse");
+    await page.run('document.querySelector("textarea").setAttribute("aria-required", "false")');
+    assert.equal((await apply(page, fresh, sendActions(result.proposed))).stale, true);
   });
   await t.test("protected controls, hidden ancestors, clipped boxes and disabled fields never enter the plan", async () => {
     await setup(page, fixture("protected"));
@@ -403,6 +448,7 @@ test("Chrome panel requires separate trusted clicks, scopes the document and sen
       { index: 1, kind: "text", label: "Email", current: "other@example.test" },
       { index: 2, kind: "file", label: "Resume", accept: ".docx", current: "" },
       { index: 3, kind: "text", label: "Salary?", current: "" },
+      { index: 4, kind: "file", label: "Cover letter", letter: { status: "Required" }, current: "" },
     ],
   };
   await page.run('globalThis.data=' + JSON.stringify(data));
@@ -419,6 +465,7 @@ test("Chrome panel requires separate trusted clicks, scopes the document and sen
   assert.equal(await page.run("injections.length"), 2);
   assert.equal(await page.run('document.querySelectorAll("#details img").length'), 0);
   assert.match(await page.run('document.querySelector("#details").textContent'), /<img onerror/);
+  assert.match(await page.run('document.querySelector("#details").textContent'), /Cover letter · File upload · Required/);
   assert.deepEqual(await page.run('[...document.querySelectorAll("input[type=checkbox]")].map(e=>e.checked)'), [true, false, false]);
   await page.run('document.getElementById("fill").click();document.querySelector("#details button").click()');
   assert.equal(await page.run("injections.length"), 2);

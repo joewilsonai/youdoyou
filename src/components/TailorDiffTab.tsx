@@ -8,6 +8,7 @@ import { renderAtsCvHtml } from "@/lib/cv-renderer";
 import type { ApplicationWorkspace, CvTemplateId, MasterResume, TailoredResumeResult, WorkspaceRefreshScope } from "@/lib/types";
 import { JobFlowHeading } from "./JobFlowHeading";
 import { ResumeFeedback } from "./ResumeFeedback";
+import { CompanyExample } from "./CompanyBrief";
 import { ResumeReader } from "./ResumeReader";
 import { forgottenFact, inDraft, restoreMaster, sameRole } from "./resume-review";
 
@@ -143,6 +144,7 @@ export function TailorDiffTab({
       </div>
       {isMasterStale && <p className="flow-warning">Your original resume or notes changed. Use the update options below to refresh this draft.</p>}
 
+      <CompanyExample workspace={workspace} master={master} />
       <fieldset disabled={isRefreshing} className="min-w-0">
         <legend className="sr-only">Review your resume</legend>
         <div ref={reader}>

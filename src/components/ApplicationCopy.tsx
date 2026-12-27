@@ -6,7 +6,6 @@ import { applicationCopy } from "../lib/application-copy";
 import type { ApplicationWorkspace, MasterResume } from "../lib/types";
 
 const pieces = [
-  { id: "coverLetter", label: "Cover letter", filename: "cover-letter" },
   { id: "headline", label: "LinkedIn headline", filename: "linkedin-headline" },
   { id: "about", label: "LinkedIn About", filename: "linkedin-about" },
 ] as const;
@@ -46,7 +45,7 @@ export function ApplicationCopy({ master, workspace }: {
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-tone-info-ink [&::-webkit-details-marker]:hidden">
         <FileText aria-hidden="true" className="size-5 shrink-0 text-tone-info-ink" />
         <span className="flex-1 font-display text-sm font-bold text-ink-1">
-          Cover letter &amp; LinkedIn profile
+          LinkedIn profile
         </span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-2 group-open:rotate-180" />
       </summary>

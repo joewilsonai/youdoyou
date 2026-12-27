@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Script } from "node:vm";
 import ts from "typescript";
+import * as company from "../src/lib/company-brief.ts";
 import * as recruiter from "../src/lib/recruiter-guidance.ts";
 import * as interview from "../src/lib/liz-session.ts";
 
@@ -115,6 +116,7 @@ test("end and review keeps only answers from this call and releases audio immedi
       if (path === "react/jsx-runtime") return { jsx: capture, jsxs: capture };
       if (path === "lucide-react") return {};
       if (path === "@google/genai") return provider;
+      if (path === "@/lib/company-brief") return company;
       if (path === "@/lib/recruiter-guidance") return recruiter;
       if (path === "@/lib/liz-session") return interview;
       assert.fail(path);

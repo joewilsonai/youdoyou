@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.3.0";
+  const VERSION = "2.3.1";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 

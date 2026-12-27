@@ -9,11 +9,13 @@ import {
 } from "@/lib/direct-apply-utils";
 import { WARMTH_META } from "@/lib/workspace-utils";
 import type { ApplicationWorkspace, EvaluationReport, WorkspaceRefreshScope } from "@/lib/types";
+import { CompanyBrief } from "./CompanyBrief";
 import { JobFlowHeading } from "./JobFlowHeading";
 import "./JobFlow.css";
 
 interface ScorecardTabProps {
   workspace: ApplicationWorkspace;
+  onCompanyPage?: (page?: ApplicationWorkspace["companyPage"]) => void;
   isMasterStale?: boolean;
   isRefreshing?: boolean;
   isFindingDirectAuto?: boolean;
@@ -78,7 +80,7 @@ function Requirements({ matches }: { matches: EvaluationReport["blockB_matches"]
 }
 
 export function ScorecardTab({
-  workspace, isMasterStale, isRefreshing, isFindingDirectAuto, flaggedTermsCount = 0,
+  workspace, onCompanyPage, isMasterStale, isRefreshing, isFindingDirectAuto, flaggedTermsCount = 0,
   onGoTailor, onMarkSkipped, onFindDirectLink, onRefreshWorkspace, onAddProofAndRescore,
 }: ScorecardTabProps) {
   const { job, evaluation, relationship, previousOverallScore } = workspace;
@@ -133,6 +135,7 @@ export function ScorecardTab({
       </div>
       {isMasterStale && <p className="flow-note flow-warn">Your resume changed since this score. Open the details to score again.</p>}
 
+      <CompanyBrief workspace={workspace} save={onCompanyPage} />
       <div id="score-detail" hidden={!expanded}>
         <section className="flow-section">
           <h2>{evaluation.verdictHeadline}</h2>

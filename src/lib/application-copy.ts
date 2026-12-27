@@ -1,3 +1,5 @@
+import { checkedPage, relatedLine } from "./company-brief";
+import { letterRequirements } from "./letter-requirements";
 import { fact } from "./resume-evidence";
 import { editLine } from "./resume-writing";
 import type { ApplicationWorkspace, MasterResume } from "./types";
@@ -67,9 +69,9 @@ function discussion(facts: string) {
   if (/\b(?:no[- ]shows|missed appointments)\b/i.test(facts))
     return "I’d like to discuss which appointment reminders are worth testing and how you’d tell whether they worked.";
   if (/(?:^|[.!?] )(?:I )?trained (?:\d+ )?new receptionists?\b/i.test(facts))
-    return "I’d like to talk about training at your front desk. Which decisions should a new receptionist be ready to make independently?";
+    return "I’d welcome a conversation about preparing new receptionists to work independently.";
   if (/\b(?:patient|clinic|appointment)\b/i.test(facts) && /\bwait(?:ing|s)?\b/i.test(facts))
-    return "Where would an earlier appointment make the biggest difference for your patients?";
+    return "I’d be glad to discuss ways to offer patients an earlier appointment.";
   if (/\b(?:pilots?|prototypes?)\b/i.test(facts) && /\b(?:AI|production)\b/i.test(facts))
     return "I’d like to discuss how you decide when a pilot is ready for production.";
   if (/\binventory\b/i.test(facts) && /\b(?:excel|trackers?|spreadsheets?)\b/i.test(facts))
@@ -82,7 +84,7 @@ function discussion(facts: string) {
     return "What’s the first sign that an account needs attention before renewal?";
   if (/\b(?:reports?|reporting|analytics)\b/i.test(facts))
     return "Which decision would your team like to make sooner with better reporting?";
-  return "";
+  return "I’d welcome a conversation about the work and your team’s priorities.";
 }
 
 // Combine only simple actions from one clearly attributed role. A second
@@ -100,9 +102,17 @@ function letterEvidence(position: string, points: string[], describe: (lines: st
   return describe(points);
 }
 
+// An applicant can add their own motivation to this letter. Never fold it
+// into the master, the profile, ranking evidence, or a different opening.
+export function personalReason(workspace: Pick<ApplicationWorkspace,"job" | "letterReason">) {
+  const { job, letterReason: why } = workspace;
+  return why && job.id && why.jobId === job.id && why.company === job.company && why.title === job.title
+    ? text(why.text, 360) : "";
+}
+
 // A job title may rank existing examples. Only the target salutation and
 // application line use posting text. No generated or tailored fields are read.
-export function applicationCopy(master: MasterResume, workspace: Pick<ApplicationWorkspace,"job">) {
+export function applicationCopy(master: MasterResume, workspace: Pick<ApplicationWorkspace,"job" | "letterField" | "letterReason" | "companyPage">) {
   const title = label(workspace.job?.title, 100);
   const company = label(workspace.job?.company, 90);
   const name = label(master.fullName, 90);
@@ -111,6 +121,7 @@ export function applicationCopy(master: MasterResume, workspace: Pick<Applicatio
     [...terms].filter((term) => value.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(term)).length;
   const needs = new Set((workspace.job?.rawText || "").slice(0,16000).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
   for (const common of ["your","have","from","work","with","will","that","this","about","team","their","years","into","other","role","company"]) needs.delete(common);
+  const priorities = checkedPage(workspace.job.company, workspace.companyPage)?.topics ?? [];
   const roles = (Array.isArray(master.experience) ? master.experience : []).flatMap((entry) => {
     const role = label(entry?.role, 95);
     const employer = label(entry?.company, 95);
@@ -122,7 +133,7 @@ export function applicationCopy(master: MasterResume, workspace: Pick<Applicatio
       const relevant = [...words(line)].filter(word => needs.has(word));
       const fit = relevant.reduce((score, word) => score + (covered?.has(word) ? -1 : 2), 0);
       const outcome = /\bfrom\b.+\bto\b|%|\b(?:cut|reduced|increased|grew|saved)\b/i.test(line);
-      return match(line) * 4 + fit + Number(/\d/.test(line)) + Number(outcome) * 3;
+      return match(line) * 4 + fit + Number(priorities.some(p => relatedLine(line, p))) * 2 + Number(/\d/.test(line)) + Number(outcome) * 3;
     };
     // Prefer an additional requirement over repeating the strongest example.
     const [first, ...rest] = facts.map(editLine).sort((a, b) => rank(b) - rank(a));
@@ -146,16 +157,17 @@ export function applicationCopy(master: MasterResume, workspace: Pick<Applicatio
   if (!roles.length) return { coverLetter: "", headline: "", about: "" };
   const lead = [...roles].sort((a, b) => b.score - a.score)[0];
   const greeting = company ? "Dear " + company + " hiring team," : "Dear hiring team,";
-  const opening = title ? "I’m applying for the " + title + " position." : "";
+  const reason = personalReason(workspace);
+  const opening = [title ? "I’m applying for the " + title + " position." : "", reason].filter(Boolean).join(" ");
   const example = letterEvidence(lead.position, lead.best, lead.describe);
   const followUp = discussion(lead.best.join(" "));
-  const leadWithResult = /\bfrom\b.+\bto\b|%/i.test(lead.best[0]);
-  const coverLetter = [
+  const leadWithResult = !reason && /\bfrom\b.+\bto\b|%/i.test(lead.best[0]);
+  const coverLetter = !letterRequirements(workspace.job.rawText, workspace.letterField).allowDraft ? "" : [
     greeting,
     leadWithResult ? example : opening,
     leadWithResult ? [opening, followUp].filter(Boolean).join(" ") : example,
     leadWithResult ? "" : followUp,
-    name ? "Best,\n" + name : "",
+    name ? "Thank you for considering my application.\n" + name : "Thank you for considering my application.",
   ].filter(Boolean).join("\n\n");
 
   // A LinkedIn profile describes the person, independent of the target job.
