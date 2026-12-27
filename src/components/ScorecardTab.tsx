@@ -206,8 +206,8 @@ export function ScorecardTab({
                   await onAddProofAndRescore(gap.gap, proof);
                   setProofIndex(null);
                 }}>
-                  <label>Describe what you did. Your example will be added to your board.
-                    <textarea name="proof" rows={3} required />
+                  <label>Describe what you did and for how long. Include the field and dates you can verify. Your example will be saved on your notes board.
+                    <textarea name="proof" rows={3} required minLength={8} />
                   </label>
                   <button type="submit" className="flow-button" disabled={busy}>Save and score again</button>
                 </form>

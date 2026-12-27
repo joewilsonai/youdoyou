@@ -30,11 +30,11 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const { provider, apiKey, model, quota } = body.scope==="resume_only" ? await localRun(request) : await authorizeRun(request, body, "refresh-workspace");
+    const { provider, apiKey, model, quota, onUsage } = body.scope==="resume_only" ? await localRun(request) : await authorizeRun(request, body, "refresh-workspace");
     const result = await runIncrementalWorkspaceRefresh({
       scope: body.scope ?? "delta_rescore",
       scoreOnly:body.scoreOnly===true && body.scope!=="resume_only",
-      provider, apiKey, model,
+      provider, apiKey, model, onUsage,
       masterResume: body.masterResume,
       liveBoardNotes: body.liveBoardNotes,
       job: body.job,
@@ -44,6 +44,7 @@ export async function POST(request: Request) {
       reasoningEffort: body.reasoningEffort,
     });
 
+    await onUsage?.settle();
     return NextResponse.json({ ...result, quota });
   } catch (error) {
     return routeError(error);

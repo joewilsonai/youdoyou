@@ -329,3 +329,58 @@ test("configured budgets govern the quota endpoint and real hosted route, includ
   assert.equal(calls.at(-1).key, "Bearer " + personal);
   assert.equal(spent, 180_000);
 });
+
+const reservation = "fc7bbe75-66ae-450d-a32c-d3d305c2f0b7";
+function trackSettlement(t, charge, overrides = {}) {
+  db.preview = (...args) => {
+    const record = preview(...args);
+    record.data.reservationId = reservation;
+    return record;
+  };
+  const releases = [];
+  t.after(() => { db.feedback = undefined; });
+  db.feedback = (name, params) => {
+    releases.push([name, params]);
+    spent -= 180_000 - params.p_micros;
+    return { data: { spentMicros: spent, used: 1, enabled: true, budgetMicros }, error: null };
+  };
+  reply = () => Response.json({
+    id: "gen-1234567-response", object: "chat.completion",
+    usage: { is_byok: false, cost: charge, prompt_tokens: 21, completion_tokens: 6, total_tokens: 27 },
+    choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
+      evaluation: { overallScore: 4 }, items: [], index: 0, candidates: [], usage: { cost: 0.000001 },
+    }) } }],
+    ...overrides,
+  });
+  return releases;
+}
+
+for (const name of Object.keys(ai)) {
+  test(name + " uses the private reservation and final provider charge, excluding web search", async t => {
+    budgetMicros = 220_000;
+    const releases = trackSettlement(t, 0.0112203);
+    const response = await run(name, {}, {
+      reservationId: "client", owner: true, usage: { cost: 0.000001 }, onUsage: {},
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    const web = name === direct;
+    assert.deepEqual(releases, web ? [] : [["ydy_settle_hosted", {
+      p_user: member.id, p_reservation: reservation, p_micros: 11221,
+    }]]);
+    assert.equal(result.quota.allowed, !web);
+    assert.equal(result.quota.remaining, 2);
+    assert.ok(!JSON.stringify(result).includes(reservation));
+    assert.ok(!JSON.stringify(calls).includes(reservation));
+  });
+}
+
+test("neither a failed evaluation nor a personal key can release a hosted reservation", async t => {
+  const releases = trackSettlement(t, 0.01, {
+    choices: [{ finish_reason: "stop", message: { content: "{}" } }],
+  });
+  assert.ok((await run("evaluate")).status >= 400);
+  await run("evaluate", byok, { mode: "byok", provider: "openrouter" });
+  assert.deepEqual(releases, []);
+  assert.equal(spent, 180_000);
+});

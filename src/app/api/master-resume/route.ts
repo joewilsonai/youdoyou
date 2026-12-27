@@ -39,13 +39,14 @@ export async function POST(request: Request) {
       }
       interviewAnswers[key] = answer;
     }
-    const { provider, apiKey, model, quota } = !importLines(rawResumeText).length ? await localRun(request) : await authorizeRun(request, body, "master-resume");
+    const { provider, apiKey, model, quota, onUsage } = !importLines(rawResumeText).length ? await localRun(request) : await authorizeRun(request, body, "master-resume");
     const result = await buildMasterResumeWithAi({
-      provider, apiKey, model, rawResumeText, interviewAnswers,
+      provider, apiKey, model, onUsage, rawResumeText, interviewAnswers,
       existingMaster: body.existingMaster,
       brainDumpNotes: body.brainDumpNotes,
       reasoningEffort: body.reasoningEffort,
     });
+    await onUsage?.settle();
     return NextResponse.json({ ...result, quota });
   } catch (error) {
     return routeError(error);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sendHosted } from "../src/lib/hosted-request.ts";
+import { hostedUsage, sendHosted } from "../src/lib/hosted-request.ts";
 
 const fakeKey = "offline-test-credential";
 const model = "test/text-model";
@@ -103,4 +103,43 @@ test("transport errors fail without retries and smaller caller budgets stay smal
   await assert.rejects(sendHosted(fakeKey, { ...payload(), max_tokens: 512 }), /test timeout/);
   assert.equal(fetcher.mock.callCount(), 1);
   assert.equal(JSON.parse(fetcher.mock.calls[0].arguments[1].body).max_tokens, 512);
+});
+
+const chat = {
+  object: "chat.completion", id: "gen-1234567-response",
+  choices: [{ finish_reason: "stop" }],
+  usage: { is_byok: false, cost: 0.0041101, prompt_tokens: 20, completion_tokens: 3, total_tokens: 23 },
+};
+
+test("settlement requires an intact final chat envelope, never a cost claim from model text", async () => {
+  for (const incomplete of [
+    {}, { object: "chat.completion.chunk" }, { id: "" }, { error: "failed" },
+    { choices: [{ finish_reason: "length" }] }, { choices: [] }, { choices: [null] },
+    { choices: [{ finish_reason: "stop", error: "upstream" }] }, { usage: null },
+    { usage: { ...chat.usage, is_byok: true } }, { usage: { ...chat.usage, total_tokens: 42 } },
+    ...[null, 0, -1, 0.1800001, "0.01", NaN, Infinity].map(cost => ({ usage: { ...chat.usage, cost } })),
+  ]) {
+    const released = [];
+    const usage = hostedUsage(180_000, async micros => released.push(micros));
+    usage.begin();
+    usage.record(Object.keys(incomplete).length ? { ...chat, ...incomplete } : { choices: [{ message: { content: JSON.stringify(chat) } }] });
+    usage.record(chat); // A second receipt cannot replace an ambiguous first one.
+    await usage.settle();
+    assert.deepEqual(released, []);
+  }
+});
+
+test("the same authorization cannot fund a second call or repeat settlement after a lost reply", async () => {
+  const released = [];
+  const usage = hostedUsage(180_000, async micros => {
+    released.push(micros);
+    throw Error("settlement reply unavailable");
+  });
+  usage.begin();
+  assert.throws(() => usage.begin());
+  usage.record(chat);
+  assert.deepEqual(released, []);
+  await Promise.all([usage.settle(), usage.settle()]);
+  assert.deepEqual(released, [4111]);
+  assert.throws(() => usage.begin());
 });

@@ -136,9 +136,11 @@ export async function prepareJobAlerts(request: Request, options: JobAlertOption
     let report;
     try {
       report = await runCareerOpsEvaluationAndTailor({
-        provider: run.provider, apiKey: run.apiKey, model: run.model,
+        provider: run.provider, apiKey: run.apiKey, model: run.model, onUsage: run.onUsage,
         masterResume, liveBoardNotes, job, scoreOnly: true,
       });
+      await run.onUsage?.settle();
+      allowed = run.quota.allowed;
     } catch {
       // A timeout or unusable response may already have cost money.
       failedScore = true;

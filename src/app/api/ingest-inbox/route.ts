@@ -98,11 +98,12 @@ export async function POST(request: Request) {
         : undefined;
     const workspaces = sanitizeWorkspaces(body.workspaces);
 
-    const { provider, apiKey, model, quota } = await authorizeRun(request, body, "ingest-inbox");
+    const { provider, apiKey, model, quota, onUsage } = await authorizeRun(request, body, "ingest-inbox");
     try {
       const result = await parseInboxWithAi({
-        rawText, sourceHint, senderMeta, workspaces, provider, apiKey, model,
+        rawText, sourceHint, senderMeta, workspaces, provider, apiKey, model, onUsage,
       });
+      await onUsage?.settle();
       return NextResponse.json({
         ok: true,
         items: result.items,

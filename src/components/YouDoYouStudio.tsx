@@ -1522,7 +1522,6 @@ export function YouDoYouStudio() {
 
   const handleAddProofAndRescore = async (
     ws: ApplicationWorkspace,
-    gapLabel: string,
     proofText: string
   ): Promise<void> => {
     const cleanProof = proofText.trim();
@@ -1530,7 +1529,7 @@ export function YouDoYouStudio() {
 
     const draftCard: Partial<BrainDumpCard> = {
       tag: "win",
-      title: `Proof: ${gapLabel.slice(0, 60)}`,
+      title: "Applicant clarification",
       text: cleanProof,
     };
     const slot = findNonOverlappingSlot(boardCards, draftCard, 2);
@@ -1538,7 +1537,7 @@ export function YouDoYouStudio() {
     const newCard: BrainDumpCard = {
       id: `proof-${Date.now()}`,
       tag: "win",
-      title: `Proof: ${gapLabel.slice(0, 60)}`,
+      title: "Applicant clarification",
       text: cleanProof,
       x: slot.x,
       y: slot.y,
@@ -1556,7 +1555,7 @@ export function YouDoYouStudio() {
     await handleRefreshWorkspace(
       ws,
       "delta_rescore",
-      `Candidate just added verified proof for gap "${gapLabel}": ${cleanProof}`,
+      cleanProof,
       nextMaster,
       nextLiveBoardNotes
     );
@@ -2501,7 +2500,7 @@ export function YouDoYouStudio() {
                     onGoTailor={() => void makeResume(activeWorkspace)}
                     onFindDirectLink={handleFindDirectLink}
                     onRefreshWorkspace={(scope, userNote) => handleRefreshWorkspace(activeWorkspace, scope, userNote)}
-                    onAddProofAndRescore={(gapLabel, proofText) => handleAddProofAndRescore(activeWorkspace, gapLabel, proofText)}
+                    onAddProofAndRescore={(_, proofText) => handleAddProofAndRescore(activeWorkspace, proofText)}
                     onMarkSkipped={() => {
                       if (activeWorkspace.trackerStatus !== "skipped") {
                         handleUpdateWorkspace({

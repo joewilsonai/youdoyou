@@ -1,3 +1,4 @@
+import type { HostedUsage } from "./hosted-request";
 import { navigationUrl } from "./direct-apply-utils";
 import { evidenceQuote } from "./proof-link";
 import type {
@@ -1481,6 +1482,7 @@ export async function parseInboxWithAi(params: {
   workspaces: WorkspaceMatchCandidate[];
   provider: ByokProvider;
   apiKey: string;
+  onUsage?: HostedUsage;
   model?: string;
 }): Promise<{
   items: InboxParsedItem[];
@@ -1528,6 +1530,7 @@ Include jobLead only for real job alerts or recruiter outreach. Never recommend 
   }>({
     provider: params.provider,
     apiKey: params.apiKey,
+    onUsage: params.onUsage,
     model: params.model,
     systemPrompt,
     userPrompt,

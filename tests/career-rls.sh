@@ -85,6 +85,55 @@ do $$ begin
   assert (select budget_micros = 0 from ydy_preview.control), 'hosted budget must start at zero';
 end $$;
 update ydy_preview.control set enabled = true, budget_micros = 10000000;
+-- Keep the settlement fixtures independent of the account deletion cases.
+begin;
+set local role service_role;
+do $$
+declare
+  a uuid := '00000000-0000-4000-8000-000000000001';
+  b uuid := '00000000-0000-4000-8000-000000000002';
+  hold jsonb;
+  first_id uuid;
+  second_id uuid;
+  settled jsonb;
+begin
+  hold := public.ydy_access(a, false, 'hosted', 180000);
+  first_id := (hold->>'reservationId')::uuid;
+  assert first_id is not null and hold->>'limit' = '3';
+  second_id := (public.ydy_access(a, false, 'hosted', 180000)->>'reservationId')::uuid;
+  assert second_id <> first_id;
+  assert public.ydy_settle_hosted(b, first_id, 1) is null;
+  assert public.ydy_settle_hosted(a, first_id, 0) is null;
+  assert public.ydy_settle_hosted(a, first_id, -1) is null;
+  assert public.ydy_settle_hosted(a, first_id, 180001) is null;
+  settled := public.ydy_settle_hosted(a, second_id, 12345);
+  assert settled->>'spentMicros' = '192345' and settled->>'used' = '2';
+  assert public.ydy_settle_hosted(a, second_id, 1) is null, 'replayed settlement';
+  assert public.ydy_settle_hosted(a, first_id, 10000)->>'spentMicros' = '22345';
+  assert public.ydy_access(a, false, 'hosted', 180000)->>'status' = 'active';
+  assert public.ydy_access(a, false, 'hosted', 180000)->>'status' = 'limit';
+  for i in 1..30 loop
+    hold := public.ydy_access(b, true, 'hosted', 180000);
+    assert hold->>'status' = 'active' and hold->>'limit' = '30';
+  end loop;
+  assert public.ydy_access(b, true, 'hosted', 180000)->>'status' = 'limit';
+end $$;
+reset role;
+do $$
+declare
+  held ydy_preview.reservations%rowtype;
+begin
+  select * into strict held from ydy_preview.reservations where user_id = '00000000-0000-4000-8000-000000000001';
+  update ydy_preview.reservations set expires_at = clock_timestamp() where id = held.id;
+  assert public.ydy_settle_hosted(held.user_id, held.id, 1) is null, 'expired receipt';
+  update ydy_preview.reservations set day = day - 1, expires_at = clock_timestamp() + interval '1 minute' where id = held.id;
+  assert public.ydy_settle_hosted(held.user_id, held.id, 1) is null, 'receipt for previous day';
+  assert (select spent_micros = 202345 and hosted = 3 from ydy_preview.usage where user_id = held.user_id);
+  assert (select spent_micros = 5602345 and runs = 33 from ydy_preview.daily);
+end $$;
+rollback;
+\echo PASS one-time, account-bound settlement and independent owner allowance
+
 
 -- All fixture helpers are invoker functions, so the actual API role is tested.
 create function pg_temp.seed(u uuid) returns void language plpgsql as $$

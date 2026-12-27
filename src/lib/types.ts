@@ -172,6 +172,7 @@ export interface EvaluationReport {
     titleSignal: string;
   };
   blockE_tailorPlan: {
+    edits?: import("./resume-writing").EditChoice[];
     summaryAngle: string;
     keywordsToGround: string[];
     bulletsToLeadWith: string[];

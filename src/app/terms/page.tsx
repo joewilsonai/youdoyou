@@ -28,13 +28,16 @@ export default function TermsPage() {
       <section>
         <h2>Hosted AI</h2>
         <p>
-          Each account gets up to <strong>3 hosted AI runs</strong> a day at
-          no charge. Building a résumé from an upload, scoring a job, checking
+          Each member gets up to <strong>3 hosted AI runs</strong> a day at
+          no charge. The site owner can use up to 30. Building a résumé from an upload, scoring a job, checking
           messages, summarizing a project link or looking up an application
           link can each use a run. All free runs, including the owner’s, count toward a{" "}
           <strong>shared daily budget</strong>. We reserve one run and $0.18 of
-          that budget before each request. Both still count if the request
-          fails. Free runs stop when there’s too little left for the next one.
+          that budget before each request. Runs count even if a request
+          fails. A completed AI request can return unused funds to the daily
+          budget when we confirm its cost. We keep the full reservation for
+          application link lookups and unconfirmed charges. Free runs stop
+          when there’s too little left for the next one.
         </p>
       </section>
       <section>

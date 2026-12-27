@@ -38,6 +38,60 @@ function hasOnly(value: unknown, keys: string[]): value is Record<string, unknow
     && Object.keys(value).every((key) => keys.includes(key));
 }
 
+// Read only the terminal provider envelope, never model-generated content.
+// https://openrouter.ai/docs/cookbook/administration/usage-accounting
+// Free, partial and BYOK receipts remain booked at the full reservation.
+function reportedMicros(value: unknown): number | undefined {
+  if (!value || typeof value !== "object") return;
+  const response = value as {
+    id?: string; object?: string; error?: unknown;
+    choices?: { finish_reason?: string; error?: unknown }[];
+    usage?: { cost?: number; is_byok?: boolean; prompt_tokens?: number;
+      completion_tokens?: number; total_tokens?: number };
+  };
+  const usage = response.usage;
+  if (response.object !== "chat.completion" || response.error ||
+      typeof response.id !== "string" || !/^gen-[A-Za-z0-9_-]{6,120}$/.test(response.id) ||
+      !Array.isArray(response.choices) || response.choices.length !== 1 ||
+      response.choices[0]?.finish_reason !== "stop" || response.choices[0].error ||
+      !usage || usage.is_byok !== false || typeof usage.cost !== "number" ||
+      !Number.isFinite(usage.cost) || usage.cost <= 0) return;
+  const { prompt_tokens: input, completion_tokens: output, total_tokens: total } = usage;
+  if (!input || !output || !Number.isSafeInteger(input) || !Number.isSafeInteger(output) ||
+      input <= 0 || output <= 0 || input + output !== total) return;
+  return Math.ceil(usage.cost * 1_000_000);
+}
+
+// Only the server creates this object. One reservation funds one attempt.
+// Wait for the route to accept a usable result before releasing any money.
+export function hostedUsage(maxMicros: number, release: (micros: number) => Promise<void>) {
+  let phase: "fresh" | "started" | "reported" | "closed" = "fresh";
+  let charge: number | undefined;
+  return {
+    begin() {
+      requireValid(phase === "fresh");
+      phase = "started";
+    },
+    record(envelope: unknown) {
+      if (phase !== "started") return;
+      phase = "reported";
+      charge = reportedMicros(envelope);
+    },
+    async settle() {
+      if (phase !== "reported") return;
+      phase = "closed";
+      if (!charge || charge > maxMicros) return;
+      try {
+        await release(charge);
+      } catch {
+        // The full amount was already reserved. Never retry a lost response.
+      }
+    },
+  };
+}
+
+export type HostedUsage = ReturnType<typeof hostedUsage>;
+
 export async function sendHosted(
   apiKey: string,
   payload: Record<string, unknown>,

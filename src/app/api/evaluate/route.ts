@@ -21,15 +21,16 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const { provider, apiKey, model, quota } = await authorizeRun(request, body, "evaluate");
+    const { provider, apiKey, model, quota, onUsage } = await authorizeRun(request, body, "evaluate");
     const result = await runCareerOpsEvaluationAndTailor({
-      provider, apiKey, model, scoreOnly:body.scoreOnly===true,
+      provider, apiKey, model, onUsage, scoreOnly:body.scoreOnly===true,
       masterResume: body.masterResume,
       liveBoardNotes: body.liveBoardNotes,
       job: body.job,
       reasoningEffort: body.reasoningEffort,
     });
 
+    await onUsage?.settle();
     return NextResponse.json({ ...result, quota });
   } catch (error) {
     return routeError(error);

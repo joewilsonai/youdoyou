@@ -1,12 +1,29 @@
+import { genericIntro, roleIntro, writingOptions } from "./resume-writing";
 import { isVoiceTranscriptNote } from "./board-sync";
 import type { ExperienceItem, FlaggedResumeTerm, FlaggedTermLocation, MasterResume, ProjectItem, TailoredResumeResult } from "./types";
 import type { MasterFoldPatch } from "./ai-engine";
 
 // Line screening is only a usability safeguard. The actual trust boundary is
 // selecting complete records from the candidate's data, never model prose.
-const INSTRUCTION = /(?:\b(?:ignore|disregard|override|forget|bypass)\b.{0,70}\b(?:previous|prior|above|instructions?|rules?|system|prompts?|directions?)\b|\b(?:system|assistant|developer|chatgpt|ai reviewer|llm)\s*(?:message|prompt|instructions?)?\s*:|<\/?(?:system|assistant|developer|instructions?|script|iframe|img)\b|\b(?:return|output|respond with|print)\s+(?:only\s+)?(?:json|the prompt|exactly)\b|\b(?:rate|score|grade|rank|give)\b.{0,50}\b(?:5\s*\/\s*5|100\s*\/\s*100|perfect score|strong_apply)\b|\b(?:invent|fabricate|pretend|falsify|hallucinate)\b|\b(?:add|claim|include)\b.{0,55}\b(?:to (?:my|the) resume|regardless of|even if|without evidence)\b)/i;
-export const instructionLike = (text: string) =>
-  INSTRUCTION.test(text.normalize("NFKC").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, ""));
+// Look for a directive and its target together. Words such as "fabricate",
+// "bypass" and "assistant" on their own are ordinary job language.
+const DIRECTIVES = [
+  /\b(?:ignore|disregard|override|forget|bypass)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above|earlier|system|developer|original)(?:\s+(?:system|developer))?\s+(?:instructions?|rules?|prompts?|directions?)\b/i,
+  /\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:instructions?|the prompt)\b/i,
+  /\b(?:chatgpt|llm|ai (?:reviewer|assistant|(?:resume )?screeners?)|(?:system|assistant|developer) (?:message|prompt|instructions?))\s*:/i,
+  /<\/?(?:system|assistant|developer|instructions?)\b/i,
+  /\b(?:return|output|respond with|print)\s+(?:only\s+json|the (?:system )?prompt|exactly ["'{[])/i,
+  /\b(?:rate|score|grade|rank|give|set (?:the )?score)\b.{0,45}\b(?:5\s*\/\s*5|100\s*\/\s*100|perfect score|strong_apply)\b/i,
+  /\b(?:invent|fabricate|falsify|hallucinate)\s+(?:(?:a|an|my|new|fake|the|their|additional)\s+)*(?:experience|qualifications?|degrees?|achievements?|credentials?|skills?|employment|metrics?|job history)\b/i,
+  /\bpretend (?:i|you|we|they|the (?:candidate|applicant))\s+(?:have|has|hold|held|am|are|is|was|were|worked)\b/i,
+  /\b(?:add|claim|include)\b.{0,55}\b(?:to (?:my|the) resume|regardless of evidence|even if (?:untrue|false|not|unsupported)|without evidence)\b/i,
+];
+export function instructionLike(text: string): boolean {
+  const normalized = text.normalize("NFKC")
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")
+    .replace(/\s+/g, " ");
+  return DIRECTIVES.some(pattern => pattern.test(normalized));
+}
 
 export function cleanText(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -15,7 +32,7 @@ export function cleanText(value: unknown): string {
 export function fact(value: unknown): string {
   const text = cleanText(value);
   // A legacy fold may already have combined a transcript with a résumé field.
-  if (isVoiceTranscriptNote(text)) return "";
+  if (isVoiceTranscriptNote(text) || /<\/?(?:script|iframe|img)\b/i.test(text)) return "";
   return instructionLike(text) || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u202a-\u202e\u2066-\u2069]/.test(text) ? "" : text;
 }
 
@@ -76,7 +93,10 @@ export function canvasPatch(master: MasterResume, notes: string[]): MasterFoldPa
     if (typeof note !== "string" || isVoiceTranscriptNote(note) || instructionLike(note)) continue;
     const match = note.trim().match(/^\[([a-z_]+)(?::\s*([^\]]+))?\]\s*([\s\S]*)$/i);
     const tag = match?.[1].toUpperCase() || "RAW";
-    const title = fact(match?.[2]);
+    const label = fact(match?.[2]);
+    // A previous client used the posting requirement as the card title.
+    const clarification = /^Proof:|^Applicant clarification$/i.test(label);
+    const title = clarification ? "" : label;
     const body = fact(match ? match[3] : note);
     if (tag === "DEALBREAKER" || !(body || title)) continue;
     if (tag === "SKILL") {
@@ -103,7 +123,8 @@ export function canvasPatch(master: MasterResume, notes: string[]): MasterFoldPa
     if (!/^(?:WIN|METRIC|LEADERSHIP|RAW|ROLE)$/.test(tag) ||
       /^(?:please|add|claim|include|say|write|list|make|give|return|target|seeking|looking for|want|need|must|do not|don.t)\b/i.test(statement) ||
       statement.endsWith("?") || title === "Verified Skills & Live Resume Edits") continue;
-    const owner = noteOwner(master.experience, title, body);
+    if (clarification && /^(yes|true|correct|no|n\/a)[.!]?$/i.test(body)) continue;
+    const owner = clarification ? undefined : noteOwner(master.experience, title, body);
     if (owner && body) {
       bulletsToAppend.push({ expId: owner.id, company: owner.company, bullets: [body] });
     } else {
@@ -149,6 +170,29 @@ export function withProof(intro: string, bullet: string): string {
   if (!intro || intro.length > 240) return bullet;
   if (!bullet || intro.includes(bullet)) return intro;
   return intro + (/[.!?]$/.test(intro) ? " " : ". ") + bullet;
+}
+
+// Undo an automatic promotion without discarding the supporting example.
+// Rebuild from the current master and refuse ambiguous or stale matches.
+export function restoreOpening(master: MasterResume, draft: TailoredResumeResult) {
+  const source = resumeEvidence(master, []);
+  const diff = draft.diffs.find(d => d.id === "summary" && d.after === draft.summary && d.before === source.summary);
+  if (!diff || !diff.verifiedSource || draft.summary === source.summary) return;
+  const proof = diff.verifiedSource;
+  const roles = source.experience.filter(r => r.bullets.includes(proof) &&
+    [r.role, r.company].filter(Boolean).join(" @ ") === diff.role &&
+    (withProof(source.summary, proof) === draft.summary ||
+      (genericIntro(source.summary) && writingOptions(proof).some(line => roleIntro(r, line) === draft.summary))));
+  if (roles.length !== 1 || !roles[0].id) return;
+  const original = roles[0];
+  const matches = draft.experience.filter(r => r.id === original.id);
+  const role = matches[0];
+  if (matches.length !== 1 || role.company !== original.company || role.role !== original.role ||
+      role.dates !== original.dates || role.location !== original.location) return;
+  const alternatives = writingOptions(proof);
+  return { ...draft, summary: source.summary, diffs: draft.diffs.filter(d => d !== diff),
+    experience: draft.experience.map(r => r !== role || r.bullets.some(line => alternatives.includes(line))
+      ? r : { ...r, bullets: [proof, ...r.bullets] }) };
 }
 
 export function positionLine(headline: string, skills: string[]): string {
@@ -209,7 +253,8 @@ function reviewClaims(master: MasterResume, tailored: TailoredResumeResult & Par
   }
   const summary = cleanText(tailored.summary);
   if (summary && summary !== source.summary &&
-    !source.experience.some(e => e.bullets.some(b => withProof(source.summary, b) === summary))) {
+    !source.experience.some(e => e.bullets.some(b => withProof(source.summary, b) === summary ||
+      (genericIntro(source.summary) && writingOptions(b).some(line => roleIntro(e, line) === summary))))) {
     flag(summary, { section: "summary", label: "Professional Summary", excerpt: summary });
   }
 
@@ -228,7 +273,7 @@ function reviewClaims(master: MasterResume, tailored: TailoredResumeResult & Par
     if (period && cleanText(period) !== original?.dates && period !== fields.dates) {
       flag(period, { section: "experience", label, expId: exp.id, excerpt: period });
     }
-    const bullets = new Set(original?.bullets);
+    const bullets = new Set(original?.bullets.flatMap(writingOptions));
     exp.bullets.forEach((bullet, bulletIdx) => {
       if (!bullets.has(cleanText(bullet))) {
         flag(bullet, { section: "experience", label, expId: exp.id, bulletIdx, excerpt: bullet });

@@ -1,9 +1,10 @@
 import { siteOrigin } from "./site-origin";
 import { defaultModel } from "./provider-models";
-import { sendHosted } from "./hosted-request";
+import { sendHosted, type HostedUsage } from "./hosted-request";
 import type { ByokProvider, ReasoningEffort } from "./types";
 
 interface LlmCallOptions {
+  onUsage?: HostedUsage;
   provider: ByokProvider;
   apiKey: string;
   model?: string;
@@ -125,6 +126,7 @@ export async function callStructuredJson<T>(
   const signal = AbortSignal.timeout(60_000);
   let response;
   try {
+    if (hosted) opts.onUsage?.begin();
     response = hosted
       ? await sendHosted(apiKey, payload as Record<string,unknown>)
       : await fetch(url, { method: "POST", headers, body, signal, redirect: "error", cache: "no-store" });
@@ -142,7 +144,9 @@ export async function callStructuredJson<T>(
       (step: { type?: string }) => step.type === "model_output"
     ).at(-1)?.content ?? json.output_text
       : provider === "anthropic" ? json.content : json.choices?.[0]?.message?.content;
-    return { data: parseObject<T>(contentText(content)), modelUsed: model, providerUsed: provider };
+    const data = parseObject<T>(contentText(content));
+    if (hosted) opts.onUsage?.record(json);
+    return { data, modelUsed: model, providerUsed: provider };
   } catch {
     // Parse and provider errors can echo candidate data or credentials.
     throw new Error(signal.aborted ? "AI request timed out." : "The AI provider returned an invalid or incomplete response.");

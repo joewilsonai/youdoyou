@@ -1,3 +1,5 @@
+import { fact } from "./resume-evidence";
+import { editLine } from "./resume-writing";
 import type { ApplicationWorkspace, MasterResume } from "./types";
 
 function label(value: unknown, max: number) {
@@ -9,23 +11,24 @@ function text(value: unknown, max: number) {
   if (typeof value !== "string" || value.length > max || /[\p{Cc}\p{Cf}<>]/u.test(value)) return "";
   const clean = value.trim().replace(/\s+/g, " ");
   if (/^(?:unknown|none|n\/?a|not (?:given|specified|listed)|untitled|tbd|your name)(?:\b|$)/i.test(clean)) return "";
-  if (/\b(?:ignore|override|disregard|instructions?|prompt|fabricate|pretend|invent|system message|must have|requirements?)\b/i.test(clean)) return "";
-  return clean;
+  return fact(clean);
 }
 
 // Preserve the whole sentence. Change person only for conventional résumé
 // action verbs. Joint work, fragments and quoted language keep their subject.
 const actions = new Set((
-  "achieved advised analyzed architected arranged assisted audited automated built coached collaborated collected completed coordinated created cut delivered designed developed documented drove established evaluated expanded facilitated founded grew handled helped implemented improved increased introduced launched led maintained managed mentored migrated monitored negotiated onboarded operated optimized organized oversaw owned partnered performed planned prepared processed produced provided raised ran reconciled reduced reported researched resolved reviewed saved served shipped sold spearheaded supported taught took trained tested tracked trained updated verified won worked wrote"
+  "achieved advised analyzed architected arranged assisted audited automated built coached collaborated collected completed coordinated created cut delivered designed developed documented drove established evaluated expanded facilitated founded grew handled helped implemented improved increased introduced launched led maintained managed mentored migrated monitored negotiated onboarded operated optimized organized oversaw owned partnered performed planned prepared processed produced provided raised ran reconciled reduced reported researched resolved reviewed saved scheduled served shipped sold spearheaded supervised supported taught took trained tested tracked updated verified won worked wrote"
 ).split(" "));
 const present = new Map([
   ["assists", "assist"], ["builds", "build"], ["coordinates", "coordinate"],
   ["maintains", "maintain"], ["manages", "manage"], ["prepares", "prepare"],
   ["supports", "support"], ["tracks", "track"], ["works", "work"],
+  ["fabricate", "fabricate"],
 ]);
 
 function sentence(value: string) {
   const line = /[.!?]$/.test(value) ? value : value + ".";
+  if (/^Responsible for [a-z]+\.$/i.test(line)) return line.replace(/^Responsible for /i, "I was responsible for ");
   const word = line.match(/^[A-Za-z]+(?=\s)/)?.[0]?.toLowerCase() ?? "";
   const verb = actions.has(word) ? word : present.get(word);
   return verb ? "I " + verb + line.slice(word.length) : line;
@@ -56,26 +59,45 @@ function distinctFacts(bullets: string[]) {
   return selected.map((fact) => fact.line);
 }
 
-function question(facts: string) {
+// A next step can draw on the applicant's topic. It cannot invent what
+// they did, what caused a change, or which problems the employer has.
+function discussion(facts: string) {
   if (/\bdashboards?\b/i.test(facts))
-    return "What decision should your team be able to make at a glance from a dashboard?";
+    return "What decision should someone be able to make from your dashboard without opening another report?";
+  if (/\b(?:no[- ]shows|missed appointments)\b/i.test(facts))
+    return "I’d like to discuss which appointment reminders are worth testing and how you’d tell whether they worked.";
+  if (/(?:^|[.!?] )(?:I )?trained (?:\d+ )?new receptionists?\b/i.test(facts))
+    return "I’d like to talk about training at your front desk. Which decisions should a new receptionist be ready to make independently?";
+  if (/\b(?:patient|clinic|appointment)\b/i.test(facts) && /\bwait(?:ing|s)?\b/i.test(facts))
+    return "Where would an earlier appointment make the biggest difference for your patients?";
   if (/\b(?:pilots?|prototypes?)\b/i.test(facts) && /\b(?:AI|production)\b/i.test(facts))
-    return "What does a customer need to see in a pilot before they trust it in production?";
-  if (/\b(?:clinic|patients?|appointments?|scheduling)\b/i.test(facts))
-    return "Where do patients lose the most time between making an appointment and seeing someone?";
-  if (/\b(?:sales reps?|renewals?)\b/i.test(facts))
-    return "Which early signs tell your team that a customer may need extra attention before renewal?";
+    return "I’d like to discuss how you decide when a pilot is ready for production.";
   if (/\binventory\b/i.test(facts) && /\b(?:excel|trackers?|spreadsheets?)\b/i.test(facts))
-    return "When a count and a spreadsheet disagree, how do you tell a missing entry from a timing difference?";
+    return "When a count and a spreadsheet disagree, what does your team check first?";
   if (/\b(?:evaluation|evals?|regression|model|inference|LLM)\b/i.test(facts))
     return "Which failures should stop a release, even when the average score improves?";
-  if (/\b(?:cloud|migration|infrastructure|platform|reliability)\b/i.test(facts))
-    return "How do you decide which parts of a system to change first and which to leave alone?";
-  if (/\b(?:sales|customers?|accounts?|clients?|support)\b/i.test(facts))
-    return "Where do customers most often need a second conversation to resolve something?";
-  if (/\b(?:reports?|analytics|data|tracking)\b/i.test(facts))
-    return "Which decision would you most like to make easier with better information?";
-  return "What would you want the person in this role to have changed after the first three months?";
+  if (/\b(?:cloud|migration|infrastructure|reliability)\b/i.test(facts))
+    return "I’d like to talk through which parts of your system are worth changing first and which are best left alone.";
+  if (/\brenewals?\b/i.test(facts))
+    return "What’s the first sign that an account needs attention before renewal?";
+  if (/\b(?:reports?|reporting|analytics)\b/i.test(facts))
+    return "Which decision would your team like to make sooner with better reporting?";
+  return "";
+}
+
+// Combine only simple actions from one clearly attributed role. A second
+// sentence carrying a qualifier or a different subject stays intact.
+function letterEvidence(position: string, points: string[], describe: (lines: string[]) => string) {
+  const [first, second] = points.map(sentence);
+  const simple = (line: string) => /^I [a-z]+ [^.,;:!?]+\.$/.test(line) && actions.has(line.split(" ")[1]);
+  if (second && simple(first) && simple(second) && first.length + second.length <= 115 &&
+      !/\b(?:and|after|before|with|while|under|during|if|not|never|without|only|but|in|on|since|until|from)\b/i.test(first + " " + second)) {
+    return "In my role as " + position + ", " + first.slice(0, -1) + " and " + second.slice(2);
+  }
+  if (second && /^I (?:handled|was responsible for) /.test(second) && /^I /.test(first)) {
+    return describe([points[0], second.replace(/^I (was )?/, (_, was: string) => was ? "I was also " : "I also ")]);
+  }
+  return describe(points);
 }
 
 // A job title may rank existing examples. Only the target salutation and
@@ -95,13 +117,17 @@ export function applicationCopy(master: MasterResume, workspace: Pick<Applicatio
     if (!role || !employer || !Array.isArray(entry?.bullets)) return [];
     const facts = distinctFacts(entry.bullets);
     if (!facts.length) return [];
-    const rank = (line: string) => {
-      const words=new Set(line.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
-      const relevant=[...words].filter(word=>needs.has(word)).length;
-      const outcome=/\bfrom\b.+\bto\b|%|\b(?:cut|reduced|increased|grew|saved)\b/i.test(line);
-      return match(line)*4 + relevant*2 + Number(/\d/.test(line)) + Number(outcome)*3;
+    const words = (line: string) => new Set(line.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
+    const rank = (line: string, covered?: Set<string>) => {
+      const relevant = [...words(line)].filter(word => needs.has(word));
+      const fit = relevant.reduce((score, word) => score + (covered?.has(word) ? -1 : 2), 0);
+      const outcome = /\bfrom\b.+\bto\b|%|\b(?:cut|reduced|increased|grew|saved)\b/i.test(line);
+      return match(line) * 4 + fit + Number(/\d/.test(line)) + Number(outcome) * 3;
     };
-    const best = [...facts].sort((a, b) => rank(b) - rank(a)).slice(0, 2);
+    // Prefer an additional requirement over repeating the strongest example.
+    const [first, ...rest] = facts.map(editLine).sort((a, b) => rank(b) - rank(a));
+    const covered = words(first);
+    const best = [first, ...rest.sort((a, b) => rank(b, covered) - rank(a, covered)).slice(0, 1)];
     const position = role + " at " + employer;
     const describe = (points: string[]) => {
       const lines = points.map(sentence);
@@ -121,14 +147,16 @@ export function applicationCopy(master: MasterResume, workspace: Pick<Applicatio
   const lead = [...roles].sort((a, b) => b.score - a.score)[0];
   const greeting = company ? "Dear " + company + " hiring team," : "Dear hiring team,";
   const opening = title ? "I’m applying for the " + title + " position." : "";
-  const invitation = "I’d welcome a conversation about how you approach that question and what I could contribute.";
+  const example = letterEvidence(lead.position, lead.best, lead.describe);
+  const followUp = discussion(lead.best.join(" "));
+  const leadWithResult = /\bfrom\b.+\bto\b|%/i.test(lead.best[0]);
   const coverLetter = [
     greeting,
-    ...(opening ? [opening] : []),
-    lead.describe(lead.best),
-    question(lead.best.join(" ")) + " " + invitation,
-    name ? "Thank you for your time,\n" + name : "Thank you for your time.",
-  ].join("\n\n");
+    leadWithResult ? example : opening,
+    leadWithResult ? [opening, followUp].filter(Boolean).join(" ") : example,
+    leadWithResult ? "" : followUp,
+    name ? "Best,\n" + name : "",
+  ].filter(Boolean).join("\n\n");
 
   // A LinkedIn profile describes the person, independent of the target job.
   const profile = roles[0];

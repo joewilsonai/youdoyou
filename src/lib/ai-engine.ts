@@ -1,3 +1,4 @@
+import type { HostedUsage } from "./hosted-request";
 import type {
   ByokProvider,
   EducationItem,
@@ -11,6 +12,7 @@ import type {
   WorkspaceRefreshScope,
 } from "./types";
 
+import { acceptedEdits } from "./resume-writing";
 import {applicationCopy} from "./application-copy";
 import { callStructuredJson } from "./ai-provider";
 import { canvasPatch, fact, roleIndex } from "./resume-evidence";
@@ -25,6 +27,7 @@ interface EvaluationInput {
   scoreOnly?:boolean;
   provider: ByokProvider;
   apiKey: string;
+  onUsage?: HostedUsage;
   model?: string;
   masterResume: MasterResume;
   liveBoardNotes?: string[];
@@ -49,6 +52,7 @@ async function evaluate(params: EvaluationInput, focus = "") {
   const { data, modelUsed, providerUsed } = await callStructuredJson<Assessment>({
     provider: params.provider,
     apiKey: params.apiKey,
+    onUsage: params.onUsage,
     model: params.model,
     systemPrompt: ASSESSMENT_PROMPT,
     userPrompt: JSON.stringify({ posting, evidence, preferences, focus }),
@@ -79,11 +83,13 @@ export async function runIncrementalWorkspaceRefresh(params: EvaluationInput & {
   if (scope === "resume_only") {
     // Keep the previous estimate. Rebuild its references and drafts against
     // today's evidence so removed claims cannot leak through old prose.
-    const { evaluation, tailored } = assess(jobContext(params), { evaluation: existingEvaluation, priority: [] }, focus);
+    const context = jobContext(params);
+    const edits = acceptedEdits(context.source.experience, existingEvaluation.blockE_tailorPlan?.edits, true);
+    const { evaluation, tailored } = assess(context, { evaluation: existingEvaluation, priority: [], edits }, focus);
     Object.assign(evaluation.blockH_application,applicationCopy(params.masterResume,{job:params.job}));
     return {
       scope, evaluation, tailored, providerUsed: params.provider, modelUsed: "local-evidence",
-      changeSummary: "Reordered your résumé using the current evidence. No new AI score was requested.",
+      changeSummary: "Updated the draft from your current evidence. No new AI score was requested.",
     };
   }
   const { evaluation, tailored, modelUsed, providerUsed } = await evaluate(params, focus);
@@ -784,6 +790,7 @@ function formatFoldChangeSummary(
 export async function buildMasterResumeWithAi(params: {
   provider: ByokProvider;
   apiKey: string;
+  onUsage?: HostedUsage;
   model?: string;
   rawResumeText: string;
   existingMaster?: MasterResume;
@@ -810,7 +817,7 @@ export async function buildMasterResumeWithAi(params: {
   let incoming = normalizeMasterResume({});
   if (lines.length) {
     const result = await callStructuredJson<Partial<MasterResume>>({
-      provider, apiKey: params.apiKey, model: params.model,
+      provider, apiKey: params.apiKey, model: params.model, onUsage: params.onUsage,
       systemPrompt: IMPORT_PROMPT,
       userPrompt: JSON.stringify({ lines }),
       maxTokens: 2048,

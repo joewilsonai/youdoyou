@@ -1,3 +1,4 @@
+import { hostedUsage } from "./hosted-request";
 import {defaultModel} from "./provider-models";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "./supabase/server";
 import type { ByokProvider } from "./types";
@@ -9,6 +10,7 @@ type Entry = {
   status: "active" | "waiting" | "closed" | "limit" | "budget" | "paused";
   used: number; limit: number; enabled: boolean; people: number;
   waiting: number; runs: number; spentMicros: number; budgetMicros: number;
+  reservationId?: string;
   members?: {id:string;admittedAt:string;runs:number;spentMicros:number}[];
 };
 
@@ -197,6 +199,24 @@ export async function getQuota(){
   return quotaFor(await accessRecord(who,"status"));
 }
 
+function trackUsage(who: Identity, row: Entry, quota: QuotaStatus) {
+  const reservation = row.reservationId;
+  return hostedUsage(RESERVE_MICROS, async micros => {
+    // Older databases still book the entire cost and have no receipt.
+    if (typeof reservation !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservation)) return;
+    const { data, error } = await createSupabaseAdminClient().rpc("ydy_settle_hosted", {
+      p_user: who.userId, p_reservation: reservation, p_micros: micros,
+    });
+    if (error || !data || typeof data.enabled !== "boolean" ||
+        ![data.spentMicros, data.used, data.budgetMicros].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        data.used < row.used || data.spentMicros < micros) return;
+    // The response carries only the same public quota shape as before.
+    Object.assign(quota, quotaFor({ ...row, used: data.used, enabled: data.enabled,
+      spentMicros: data.spentMicros, budgetMicros: data.budgetMicros }));
+  });
+}
+
 interface Mode {mode?:unknown; provider?:unknown; model?:unknown;}
 const providers=new Set(["openai","gemini","anthropic","openrouter"]);
 export async function authorizeRun(request:Request,input:unknown,route:AIRequest) {
@@ -228,7 +248,9 @@ export async function authorizeRun(request:Request,input:unknown,route:AIRequest
   const state=await accessRecord(who,byok?"byok":"hosted",byok?0:RESERVE_MICROS);
   ensureMember(state);
   if(!state.enabled||(!byok&&(state.spentMicros<RESERVE_MICROS || state.spentMicros>state.budgetMicros))) throw unavailable();
-  return {...who,apiKey,provider:provider as ByokProvider,model,byok,quota:byok?await getQuota():quotaFor(state)};
+  const quota = byok ? await getQuota() : quotaFor(state);
+  const onUsage = byok || direct ? undefined : trackUsage(who, state, quota);
+  return { ...who, apiKey, provider: provider as ByokProvider, model, byok, quota, onUsage };
 }
 
 
@@ -236,5 +258,5 @@ export async function authorizeRun(request:Request,input:unknown,route:AIRequest
 // still need the same verified account, including when AI is paused.
 export async function localRun(request: Request) {
   await requireAccess(request);
-  return { provider:"openrouter" as const, apiKey:"",model:"local-evidence",quota:await getQuota() };
+  return { provider:"openrouter" as const, apiKey:"",model:"local-evidence",quota:await getQuota(),onUsage:undefined };
 }

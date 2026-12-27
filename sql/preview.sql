@@ -1,6 +1,6 @@
 -- For the standalone YouDoYou database. Apply as the database owner.
 -- Only a trusted server may supply the verified account ID, owner flag and
--- maximum cost of one operation. A reservation is final, even on timeouts.
+-- maximum cost of one operation. Timeouts keep their full reservation.
 begin;
 
 create schema if not exists ydy_preview;
@@ -27,11 +27,27 @@ create index if not exists ydy_preview_queue on ydy_preview.members (position) w
 create table if not exists ydy_preview.usage (
   user_id uuid primary key references auth.users(id) on delete cascade,
   day date not null,
-  hosted integer not null default 0 check (hosted between 0 and 3),
+  hosted integer not null default 0,
   byok integer not null default 0 check (byok between 0 and 30),
   searches integer not null default 0 check (searches between 0 and 12),
   external_reads integer not null default 0 check (external_reads between 0 and 60),
   spent_micros integer not null default 0
+);
+
+-- Ordinary accounts still get three hosted runs. Only the verified site
+-- owner can reserve more, and those runs consume the same shared budget.
+alter table ydy_preview.usage
+  drop constraint if exists usage_hosted_check,
+  add constraint usage_hosted_check check (hosted between 0 and 30);
+
+-- Private, single-use receipts contain no prompts or provider identifiers.
+-- Expiration discards the ability to release money, never the booked cost.
+create table if not exists ydy_preview.reservations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  reserved_micros integer not null check (reserved_micros > 0),
+  expires_at timestamptz not null default (clock_timestamp() + interval '90 seconds')
 );
 
 -- Site totals intentionally have no reference to an account.
@@ -64,7 +80,9 @@ declare
   people_count integer;
   wait_count integer;
   used integer := 0;
-  allowance integer := case p_action when 'search' then 12 when 'byok' then 30 when 'external' then 60 else 3 end;
+  allowance integer := case p_action when 'search' then 12 when 'byok' then 30 when 'external' then 60
+    else case when p_owner then 30 else 3 end end;
+  reservation_id uuid;
   site ydy_preview.daily%rowtype;
   account ydy_preview.usage%rowtype;
   result jsonb;
@@ -126,6 +144,9 @@ begin
         state := 'budget';
       else
         if p_action = 'hosted' then
+          delete from ydy_preview.reservations where expires_at <= clock_timestamp() or day <> today;
+          insert into ydy_preview.reservations(user_id, day, reserved_micros)
+            values (p_user, today, p_micros) returning id into strict reservation_id;
           update ydy_preview.daily set runs = runs + 1, spent_micros = spent_micros + p_micros
             where day = today returning * into strict site;
         end if;
@@ -146,6 +167,9 @@ begin
     'people', people_count, 'waiting', wait_count, 'budgetMicros', daily_budget,
     'used', used, 'limit', allowance, 'runs', site.runs, 'spentMicros', site.spent_micros
   );
+  if reservation_id is not null then
+    result := result || jsonb_build_object('reservationId', reservation_id);
+  end if;
   if p_action = 'metrics' and p_owner then
     result := result || jsonb_build_object('members', (
       select coalesce(jsonb_agg(jsonb_build_object(
@@ -163,4 +187,45 @@ $$;
 
 revoke all on function public.ydy_access(uuid, boolean, text, integer) from public, anon, authenticated;
 grant execute on function public.ydy_access(uuid, boolean, text, integer) to service_role;
+-- Settle on the same lock as admission. Removing a receipt and updating
+-- both totals is one transaction. A replay, wrong account, expired receipt
+-- or missing account can never release funds from a different run or day.
+create or replace function public.ydy_settle_hosted(
+  p_user uuid, p_reservation uuid, p_micros integer
+) returns jsonb
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  today date;
+  unused integer;
+  used integer;
+  total integer;
+  is_enabled boolean;
+  daily_budget integer;
+begin
+  if p_user is null or p_reservation is null or p_micros is null or p_micros <= 0 then
+    return null;
+  end if;
+  perform 1 from auth.users where id = p_user for key share;
+  if not found then return null; end if;
+  update ydy_preview.control set enabled = enabled where singleton
+    returning enabled, budget_micros into strict is_enabled, daily_budget;
+  today := (clock_timestamp() at time zone 'America/Chicago')::date;
+  delete from ydy_preview.reservations
+    where id = p_reservation and user_id = p_user and day = today
+      and expires_at > clock_timestamp() and p_micros <= reserved_micros
+    returning reserved_micros - p_micros into unused;
+  if not found then return null; end if;
+
+  update ydy_preview.usage set spent_micros = spent_micros - unused
+    where user_id = p_user and day = today returning hosted into strict used;
+  update ydy_preview.daily set spent_micros = spent_micros - unused
+    where day = today returning spent_micros into strict total;
+  return jsonb_build_object('spentMicros', total, 'used', used,
+    'enabled', is_enabled, 'budgetMicros', daily_budget);
+end;
+$$;
+revoke all on function public.ydy_settle_hosted(uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.ydy_settle_hosted(uuid, uuid, integer) to service_role;
 commit;

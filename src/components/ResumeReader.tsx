@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, Plus, Trash2 } from "lucide-react";
 import type { Confirmation } from "@/lib/confirm-facts";
-import { cleanText } from "@/lib/resume-evidence";
+import { writingOptions } from "@/lib/resume-writing";
+import { cleanText, restoreOpening } from "@/lib/resume-evidence";
 import type { ExperienceItem, FlaggedTermLocation, MasterResume, ProjectItem, ResumeDiffItem, TailoredResumeResult } from "@/lib/types";
 
 interface ReaderProps {
@@ -15,8 +16,8 @@ interface ReaderProps {
   editMaster: () => void;
 }
 
-function Change({ children, before, source, reason }: {
-  children: ReactNode; before?: string; source?: string; reason: string;
+function Change({ children, before, source, reason, restore }: {
+  children: ReactNode; before?: string; source?: string; reason: string; restore?: () => void;
 }) {
   return (
     <details className="flow-change">
@@ -26,6 +27,7 @@ function Change({ children, before, source, reason }: {
         <dt>Why</dt><dd>{reason}</dd>
         {source && <><dt>Source</dt><dd>{source}</dd></>}
       </dl>
+      {restore && <button type="button" className="flow-link" onClick={restore}>Use my original wording</button>}
     </details>
   );
 }
@@ -94,14 +96,14 @@ export function ResumeReader({ master, draft, flags, pending, editing, update, k
   }
 
   function line(value: string, original: string, flagged: boolean, saved: boolean | undefined,
-    diff: ResumeDiffItem | undefined, reason: string, source?: string) {
+    diff: ResumeDiffItem | undefined, reason: string, source?: string, restore?: () => void) {
     const display = flagged ? <mark>{value}</mark> : value;
     if (!flagged && saved && value === original) {
       return <span className="flow-confirmed">{value} <Check size={15} aria-label="Confirmed by you" /></span>;
     }
     if (!flagged && cleanText(value) === cleanText(original) && (!diff || diff.kind === "kept")) return display;
     return (
-      <Change before={diff && diff.before !== diff.after ? diff.before : original}
+      <Change restore={restore} before={diff && diff.before !== diff.after ? diff.before : original}
         reason={diff?.reason || reason} source={diff?.verifiedSource || source}>
         {display}
       </Change>
@@ -113,6 +115,7 @@ export function ResumeReader({ master, draft, flags, pending, editing, update, k
     const flagged = flags.some(f => f.section === kind && (kind === "summary" || f.label === "Headline"));
     const diff = draft.diffs.find(d => d.after === value && d.section.toLowerCase().includes(kind));
     const entry = option(kind, draft[kind]);
+    const restored = kind === "summary" && !flagged && diff && restoreOpening(master, draft);
     return (
       <div className={kind === "headline" ? "flow-headline" : undefined}>
         {editing ? (
@@ -123,7 +126,7 @@ export function ResumeReader({ master, draft, flags, pending, editing, update, k
         ) : line(value, master[kind], flagged, confirmed(kind, value), diff,
           flagged ? "The wording differs from your original. Check it before keeping it."
             : kind === "headline" ? "This version leads with the skills selected for this job." : "This version uses an example from your work.",
-          flagged ? undefined : diff?.role || "Your master resume")}
+          flagged ? undefined : diff?.role || "Your master resume", restored ? () => update(restored) : undefined)}
         {flagged ? <Question {...shared} entry={entry} remove={() => update({ ...draft, [kind]: master[kind] })} />
           : editing && entry && (
             <button type="button" className="flow-link" onClick={() => keep(entry)}>Replace master {kind} with this version</button>
@@ -173,6 +176,13 @@ export function ResumeReader({ master, draft, flags, pending, editing, update, k
             const entry = option("bullet", text, role.id);
             const sourceIndex = original?.bullets.indexOf(text) ?? -1;
             const diff = draft.diffs.find(d => d.role === label && d.after === text && d.kind !== "trimmed");
+            // Restore from the current master. A saved diff alone cannot
+            // supply a new claim or a line from another employer.
+            const previous = diff?.kind === "reframed" && original?.bullets.find(b =>
+              cleanText(b) === diff.before && writingOptions(cleanText(b)).includes(text));
+            const restore = previous && !role.bullets.includes(previous)
+              ? () => setBullets(role.bullets.map((line, n) => n === i ? previous : line))
+              : undefined;
             const remove = () => setBullets(role.bullets.filter((_, n) => n !== i));
             return (
               <li key={i}>
@@ -197,7 +207,7 @@ export function ResumeReader({ master, draft, flags, pending, editing, update, k
                   </>
                 ) : line(text, original?.bullets[i] || "", flagged, confirmed("bullet", text, role.id), diff,
                   sourceIndex === -1 ? "This line isn’t in the original role." : "This example changed position in the draft.",
-                  sourceIndex === -1 ? undefined : label + " · line " + (sourceIndex + 1))}
+                  sourceIndex === -1 ? undefined : label + " · line " + (sourceIndex + 1), restore)}
                 {flagged && <Question {...shared} entry={entry} remove={remove} />}
               </li>
             );
