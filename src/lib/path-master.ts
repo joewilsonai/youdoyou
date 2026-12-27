@@ -1,4 +1,4 @@
-import {importSource,importLines} from "./resume-import";
+import {headingDate,importSource,importLines} from "./resume-import";
 import {editLine} from "./resume-writing";
 import {fact} from "./resume-evidence";
 import type {MasterResume} from "./types";
@@ -6,7 +6,6 @@ import type {MasterResume} from "./types";
 const month = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const date = "(?:" + month + "\\.?\\s+|(?:0?[1-9]|1[0-2])/)?(?:19|20)\\d{2}(?:-(?:0[1-9]|1[0-2]))?";
 const tenure = new RegExp("\\b"+date+"\\s*(?:[-–—]|to)\\s*(?:"+date+"|present|current|now)\\b","i");
-const role = /\b(?:intern|supervisor|manager|analyst|sergeant|specialist|engineer|developer|director|controller|associate|welder|nurse|lead|technician|assistant|coordinator|designer|accountant|operator|consultant|officer|clerk|mechanic|administrator|teacher|executive|president|vp|founder)\b/i;
 const city = /^[\p{L} .'-]+, [A-Z]{2}$/u;
 
 const workHeading = /^(?:(?:work |professional |employment |relevant )?(?:experience|history)|work stuff|employment)\s*:?$/i;
@@ -16,7 +15,7 @@ function fields(s:string){
   return s.replace(tenure,"").split(/[|·\t]|\s+(?:[-/–—]|at)\s+|\s{2,}|,\s+(?=[\p{L} .'-]+, [A-Z]{2}$)/u).map(fact).filter(Boolean);
 }
 
-// Keep empty cells until the header has identified all three required fields.
+// Keep blank dates in place so a title, employer or duty cannot shift columns.
 // A malformed row must never donate a duty to a neighboring employer.
 function tableRows(lines:string[]){
   const rows:string[]=[];
@@ -42,12 +41,12 @@ function tableRows(lines:string[]){
       const dates=keys.findIndex(k=>/^(?:dates?|period|tenure|employment dates)$/i.test(k));
       const notes=keys.findIndex(k=>/^(?:achievements?|accomplishments?|duties|responsibilities|description|highlights?)$/i.test(k));
       const location=keys.findIndex(k=>/^(?:city|location)$/i.test(k));
-      if(title>=0&&company>=0&&dates>=0){
+      if(title>=0&&company>=0){
         while(i+1<lines.length&&/[|\t]/.test(lines[i+1])){
           const cells=split(lines[++i]);
           if(cells.every(v=>/^:?-+:?$/.test(v)))continue;
           if(cells.length!==keys.length||!cells[title]||!cells[company]||
-            cells[dates].match(tenure)?.[0]!==cells[dates]){
+            (cells[dates] && headingDate(cells[dates])!==cells[dates])){
             rows.push("Additional information");
             continue;
           }
@@ -72,23 +71,25 @@ function prepare(raw:string){
     if(workHeading.test(rows[i]) || rows[i].startsWith("=== SOURCE RESUME:"))outsideWork=false;
     if(/^(?:education|projects|certifications|references)\s*:?$/i.test(rows[i]))outsideWork=true;
     if(outsideWork||!tenure.test(rows[i])||/^[*•-]/.test(rows[i]))continue;
+    // The source parser owns explicit employer/title blocks. Reassembling
+    // their date here could split a valid heading at a Markdown blank line.
+    if(/^\*\*.+?\*\*/.test(rows[i-1]||"") || /\s--\s/.test(rows[i-1]||""))continue;
     const base=fields(rows[i]);
     const candidate=(j:number)=>j>0&&prepared[j]&&rows[j].length<130&&!heading(rows[j])&&!tenure.test(rows[j])&&!/^[*•-]|[.!?]$|@|\d{7}/.test(rows[j]);
     const range=rows[i].match(tenure)![0];
     // A heading may be split across up to three contiguous lines. Prefer a
     // complete heading on one side over a guess spanning two different jobs.
-    const pair=(parts:string[])=>parts.filter(x=>!city.test(x)).length===2&&parts.some(x=>role.test(x));
     const groups=[[],[i-1],[i+1]];
     if(!base.length)groups.push([i-2,i-1],[i+1,i+2],[i-1,i+1]);
     for(const group of groups){
       if(!group.every(candidate))continue;
-      const parts=[...base,...group.flatMap(j=>fields(rows[j]))];
-      if(!pair(parts))continue;
-      const title=parts.find(x=>role.test(x));
-      const company=parts.find(x=>x!==title&&!city.test(x));
-      if(!title||!company)continue;
+      // Keep the original field order. The shared importer resolves ambiguous
+      // title/employer order without requiring a recognized occupation.
+      const parts=[i,...group].sort((a,b)=>a-b).flatMap(j=>fields(rows[j]));
+      const labels=parts.filter(x=>!city.test(x));
+      if(labels.length!==2)continue;
       const where=parts.find(x=>city.test(x));
-      prepared[i]=["Experience",[title,company,where,range].filter(Boolean).join(" | ")].join("\n");
+      prepared[i]=["Experience",[...labels,where,range].filter(Boolean).join(" | ")].join("\n");
       for(const j of group)prepared[j]="";
       break;
     }
@@ -96,7 +97,7 @@ function prepare(raw:string){
     // unresolved date so its fallback cannot join two separate headings.
     if(prepared[i]===rows[i] && i>=2 && (!rows[i-1]||!rows[i-2])){
       const boundary=!rows[i-1]?i-1:i-2;
-      if(boundary>0 && rows[boundary-1] && role.test(rows[boundary-1]) && !tenure.test(rows[boundary-1])){
+      if(boundary>0 && candidate(boundary-1)){
         prepared[boundary]="Experience";
       }
     }

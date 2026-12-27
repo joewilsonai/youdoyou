@@ -2,7 +2,7 @@ import { dutyMatch } from "./night-shift-relevance";
 import { validJob, validMaster } from "./ai-input";
 import { navigationUrl } from "./direct-apply-utils";
 import { compareJobFacts, isMissingFact } from "./job-facts";
-import { assessResumeEvidence, fact } from "./resume-evidence";
+import { assessResumeEvidence, fact, proofSentence } from "./resume-evidence";
 import type { JobPosting, MasterResume, TailoredResumeResult } from "./types";
 
 export type NightPick = {job: JobPosting; tailored: TailoredResumeResult};
@@ -125,9 +125,21 @@ function tailor(master: MasterResume, job: JobPosting, target: Set<string>, sele
     id,role,company,dates,location,bullets:selected ?
       bullets.filter(text=>selected.has(nightEvidenceId(id,text))) : order(bullets.filter(workEvidence),match),
   }));
+  // Compare across the whole career, not just the most recent employer.
+  // The opening must be reproducible from a retained, approved line.
+  const leads = order(experience.flatMap(r => r.bullets.slice(0, 1)), match);
+  const lead = leads[0];
+  const owners = lead ? experience.filter(r => r.bullets[0] === lead) : [];
+  const best = owners.length === 1 ? owners[0] : undefined;
+  const summary = best && lead.length <= 300
+    ? proofSentence(best, lead)
+    : match(master.summary, words(master.summary)).supported ? master.summary : "";
+  if (!selected && experience.length > 6) {
+    for (const row of experience) row.bullets = row.bullets.slice(0, row === best ? 2 : 1);
+  }
   return {
-    headline:master.headline,
-    summary:match(master.summary,words(master.summary)).supported ? master.summary : "",
+    headline: best?.role && overlap(words(best.role), words(job.title)) ? best.role : master.headline,
+    summary,
     experience,
     coreCompetencies:order(master.coreCompetencies,match),
     projects:master.projects.filter(p=>match(p.summary,words(p.summary)).supported)
@@ -151,8 +163,8 @@ export function prepareNight(master: MasterResume, jobs: JobPosting[], role: str
     ...master.experience.flatMap(r=>[r.role,...r.bullets]),
     ...master.projects.flatMap(p=>[p.summary,...p.tech]),
   ].join(" "));
-  const recent = master.experience.flatMap(r=>r.bullets).filter(workEvidence)
-    .slice(0,24).map(text=>({text,tokens:words(text)}));
+  const history = master.experience.flatMap(r=>r.bullets).filter(workEvidence)
+    .map(text=>({text,tokens:words(text)}));
   const ranked = jobs.slice(0,500).flatMap(job=>{
     if (!fresh(job,now)) return [];
     const title = words(job.title);
@@ -166,7 +178,7 @@ export function prepareNight(master: MasterResume, jobs: JobPosting[], role: str
     const relates=dutyMatch(job.rawText,terms);
     const covered=new Set<number>();
     let actions=0;
-    for(const {text,tokens} of recent) {
+    for(const {text,tokens} of history) {
       const result=relates(text,tokens);
       if(result.supported) actions++;
       for(const group of result.groups)covered.add(group);

@@ -1,7 +1,7 @@
 import { checkedPage, relatedLine } from "./company-brief";
 import { letterRequirements } from "./letter-requirements";
 import { fact } from "./resume-evidence";
-import { editLine } from "./resume-writing";
+import { actions, editLine, sentence } from "./resume-writing";
 import type { ApplicationWorkspace, MasterResume } from "./types";
 
 function label(value: unknown, max: number) {
@@ -14,31 +14,6 @@ function text(value: unknown, max: number) {
   const clean = value.trim().replace(/\s+/g, " ");
   if (/^(?:unknown|none|n\/?a|not (?:given|specified|listed)|untitled|tbd|your name)(?:\b|$)/i.test(clean)) return "";
   return fact(clean);
-}
-
-// Preserve the whole sentence. Change person only for conventional résumé
-// action verbs. Joint work, fragments and quoted language keep their subject.
-const actions = new Set((
-  "achieved advised analyzed architected arranged assisted audited automated built coached collaborated collected completed coordinated created cut delivered designed developed documented drove established evaluated expanded facilitated founded grew handled helped implemented improved increased introduced launched led maintained managed mentored migrated monitored negotiated onboarded operated optimized organized oversaw owned partnered performed planned prepared processed produced provided raised ran reconciled reduced reported researched resolved reviewed saved scheduled served shipped sold spearheaded supervised supported taught took trained tested tracked updated verified won worked wrote"
-).split(" "));
-const present = new Map([
-  ["assists", "assist"], ["builds", "build"], ["coordinates", "coordinate"],
-  ["maintains", "maintain"], ["manages", "manage"], ["prepares", "prepare"],
-  ["supports", "support"], ["tracks", "track"], ["works", "work"],
-  ["fabricate", "fabricate"], ["prepare", "prepare"], ["coordinate", "coordinate"],
-  ["organize", "organize"], ["supervise", "supervise"], ["maintain", "maintain"],
-]);
-
-function sentence(value: string) {
-  const line = /[.!?]$/.test(value) ? value : value + ".";
-  if (/^Responsible for [a-z]+\.$/i.test(line)) return line.replace(/^Responsible for /i, "I was responsible for ");
-  // Limit ambiguous openings to recognisable actions. "Review board" or
-  // "Filled positions report" may simply name a committee or a document.
-  if (/^(?:Review (?:unfilled|open|incoming|pending|new) (?:appointments|requests|orders|cases)|Filled \d+ (?:canceled |cancelled |open )?(?:visits|appointments|shifts|vacancies))\b/i.test(line))
-    return "I " + line[0].toLowerCase() + line.slice(1);
-  const word = line.match(/^[A-Za-z]+(?=\s)/)?.[0]?.toLowerCase() ?? "";
-  const verb = actions.has(word) ? word : present.get(word);
-  return verb ? "I " + verb + line.slice(word.length) : line;
 }
 
 // Compare whole tokens within a single role. Keep the complete source line

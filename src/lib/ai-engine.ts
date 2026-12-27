@@ -531,7 +531,9 @@ export function applyMasterFoldPatch(
   const safePatch: MasterFoldPatch =
     patch && typeof patch === "object" ? patch : {};
 
-  // 1. Add new roles (or merge bullets if company+role already exists)
+  // Match a returning stint once per upload. A second heading with the
+  // same name and no dates is still a separate job, even at the same site.
+  const matchedRoles = new Set<string>();
   const usedExpIds = new Set(merged.experience.map((e) => e.id));
   if (Array.isArray(safePatch.newRoles)) {
     for (const nr of safePatch.newRoles) {
@@ -541,18 +543,22 @@ export function applyMasterFoldPatch(
       const bullets = dedupeStrings(nr.bullets, true);
       if (!company || !roleTitle) continue;
 
-      const existingIdx = merged.experience.findIndex(
-        (e) =>
-          normalizeMatchKey(e.company) === normalizeMatchKey(company) &&
-          normalizeMatchKey(e.role) === normalizeMatchKey(roleTitle) &&
-          normalizeMatchKey(e.dates) === normalizeMatchKey(safeTrim(nr.dates))
+      const candidates = base.experience.filter(e =>
+        !matchedRoles.has(e.id) &&
+        normalizeMatchKey(e.company) === normalizeMatchKey(company) &&
+        normalizeMatchKey(e.role) === normalizeMatchKey(roleTitle) &&
+        normalizeMatchKey(e.dates) === normalizeMatchKey(safeTrim(nr.dates)) &&
+        (!e.location || !safeTrim(nr.location) || normalizeMatchKey(e.location) === normalizeMatchKey(safeTrim(nr.location)))
       );
-
-      if (existingIdx !== -1) {
-        addedStats.bullets += appendUniqueBulletsToRole(
-          merged.experience[existingIdx],
-          bullets
-        );
+      // Re-importing the same file in a different order must not transfer
+      // evidence between stints with indistinguishable headings.
+      const exact = candidates.find(e => bullets.length && bullets.every(b =>
+        e.bullets.some(old => normalizeMatchKey(old) === normalizeMatchKey(b))));
+      const match = exact || (candidates.length === 1 ? candidates[0] : undefined);
+      if (match) {
+        matchedRoles.add(match.id);
+        const target = merged.experience.find(e => e.id === match.id)!;
+        addedStats.bullets += appendUniqueBulletsToRole(target, bullets);
       } else {
         const id = ensureUniqueId(
           `exp-${merged.experience.length + 1}`,

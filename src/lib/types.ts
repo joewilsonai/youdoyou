@@ -173,6 +173,7 @@ export interface EvaluationReport {
   };
   blockE_tailorPlan: {
     edits?: import("./resume-writing").EditChoice[];
+    proof?: { requirement: string; roleId: string; sourceRole: string; quote: string }[];
     summaryAngle: string;
     keywordsToGround: string[];
     bulletsToLeadWith: string[];

@@ -60,6 +60,7 @@ function paragraphs(master: MasterResume, tailored: TailoredResumeResult): Group
 
   section("Professional Summary", [[row("body", clean(tailored.summary))]]);
   const { workFirst, emphasizeLead } = experienceLayout(tailored);
+  const longHistory = tailored.experience.length >= 8;
   const skills = () => section("Core Competencies", [[row("body", join(tailored.coreCompetencies))]]);
   if (!workFirst) skills();
   section("Work Experience", tailored.experience.flatMap((job, i) => {
@@ -67,9 +68,14 @@ function paragraphs(master: MasterResume, tailored: TailoredResumeResult): Group
       row(emphasizeLead && i === 0 && j === 0 ? "lead" : "bullet", "•   " + text));
     // Keep short roles together. Let longer ones flow between accomplishments.
     const keep = bullets.length <= 4 && bullets.reduce((n, item) => n + item.text.length, 0) <= 600 ? bullets.length : 1;
+    const title = join([job.role, job.company], "  |  ");
+    const detail = join([job.dates, job.location]);
+    // Use a single heading when it fits. Keep long role names intact and
+    // never abbreviate employers, dates or locations to make them fit.
+    const compact = longHistory && title.length + detail.length <= 82;
     return [[
-      row("title", join([job.role, job.company], "  |  ")),
-      row("detail", join([job.dates, job.location])),
+      row("title", compact ? join([title, detail]) : title),
+      ...(compact ? [] : [row("detail", detail)]),
       ...bullets.slice(0, keep),
     ], ...bullets.slice(keep).map(bullet => [bullet])];
   }));
@@ -82,7 +88,14 @@ function paragraphs(master: MasterResume, tailored: TailoredResumeResult): Group
   section("Education", master.education.map(ed => [
     row("body", join([ed.degree, ed.school, ed.year])),
   ]));
-  section("Certifications", master.certifications.map(cert => [row("body", clean(cert))]));
+  const credentials: Group[] = [];
+  for (const cert of master.certifications.map(clean).filter(Boolean)) {
+    const previous = credentials.at(-1)?.[0];
+    if (longHistory && previous && previous.text.length + cert.length < 150) {
+      previous.text = join([previous.text, cert]);
+    } else credentials.push([row("body", cert)]);
+  }
+  section("Certifications", credentials);
   return groups;
 }
 

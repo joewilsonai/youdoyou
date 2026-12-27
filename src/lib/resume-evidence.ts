@@ -1,4 +1,4 @@
-import { genericIntro, roleIntro, writingOptions } from "./resume-writing";
+import { genericIntro, roleIntro, sentence, writingOptions } from "./resume-writing";
 import { isVoiceTranscriptNote } from "./board-sync";
 import type { ExperienceItem, FlaggedResumeTerm, FlaggedTermLocation, MasterResume, ProjectItem, TailoredResumeResult } from "./types";
 import type { MasterFoldPatch } from "./ai-engine";
@@ -177,12 +177,49 @@ export function withProof(intro: string, bullet: string): string {
   return intro + (/[.!?]$/.test(intro) ? " " : ". ") + bullet;
 }
 
+// Preserve the original subject for team work, quotations and fragments.
+export function proofSentence(role: ExperienceItem, bullet: string) {
+  const line = sentence(bullet);
+  return role.company && /^(?:I|we)\s/i.test(line)
+    ? `At ${role.company}, ${line.replace(/^We /, "we ")}` : line;
+}
+
+// Reconstruct the opening independently of saved selections, diffs and the
+// model. Every complete sentence must still be present under its own employer.
+function supportedOpening(source: ResumeEvidence, draft: TailoredResumeResult) {
+  const summary = cleanText(draft.summary);
+  const lines = new Set<string>();
+  for (const role of source.experience) {
+    const current = draft.experience.find(r => r.id === role.id && r.company === role.company && r.role === role.role);
+    if (!current) continue;
+    const included = new Set(current.bullets);
+    for (const original of role.bullets) {
+      for (const line of writingOptions(original)) {
+        if (included.has(line)) lines.add(proofSentence(role, line));
+      }
+    }
+  }
+  // Keep embedded punctuation and multi-sentence qualifications intact.
+  function matches(rest: string, used: string[]): boolean {
+    if (used.length >= 3) return false;
+    for (const line of lines) {
+      if (used.includes(line)) continue;
+      if (rest === line || (rest.startsWith(line + " ") && matches(rest.slice(line.length + 1), [...used, line]))) return true;
+    }
+    return false;
+  }
+  return matches(summary, []);
+}
+
 // Undo an automatic promotion without discarding the supporting example.
 // Rebuild from the current master and refuse ambiguous or stale matches.
 export function restoreOpening(master: MasterResume, draft: TailoredResumeResult) {
   const source = resumeEvidence(master, []);
   const diff = draft.diffs.find(d => d.id === "summary" && d.after === draft.summary && d.before === source.summary);
   if (!diff || !diff.verifiedSource || draft.summary === source.summary) return;
+  if (supportedOpening(source, draft)) {
+    return { ...draft, summary: source.summary, diffs: draft.diffs.filter(d => d !== diff) };
+  }
   const proof = diff.verifiedSource;
   const roles = source.experience.filter(r => r.bullets.includes(proof) &&
     [r.role, r.company].filter(Boolean).join(" @ ") === diff.role &&
@@ -252,12 +289,12 @@ function reviewClaims(master: MasterResume, tailored: TailoredResumeResult & Par
   });
   const headline = cleanText(tailored.headline);
   const supported = tailored.coreCompetencies.filter(name => skills.has(name.toLowerCase()));
-  if (headline && headline !== source.headline && ![1, 2].some(n =>
+  if (headline && headline !== source.headline && !source.experience.some(r => r.role === headline) && ![1, 2].some(n =>
     positionLine(source.headline, supported.slice(0, n)) === headline)) {
     flag(headline, { section: "headline", label: "Headline", excerpt: headline });
   }
   const summary = cleanText(tailored.summary);
-  if (summary && summary !== source.summary &&
+  if (summary && summary !== source.summary && !supportedOpening(source, tailored) &&
     !source.experience.some(e => e.bullets.some(b => withProof(source.summary, b) === summary ||
       (genericIntro(source.summary) && writingOptions(b).some(line => roleIntro(e, line) === summary))))) {
     flag(summary, { section: "summary", label: "Professional Summary", excerpt: summary });
