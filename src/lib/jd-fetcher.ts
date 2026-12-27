@@ -1,4 +1,5 @@
 import { htmlToCleanText } from "./html-clean";
+import { extractSalary, locationFromJsonLd, payFromJsonLd } from "./job-facts";
 import type { JobPosting } from "./types";
 
 const PRIVATE_HOST_PATTERNS = [
@@ -41,10 +42,7 @@ function detectClosedSignals(text: string): boolean {
 }
 
 function extractSalaryFromText(text: string): string {
-  const match = text.match(
-    /\$\s?\d{2,3}[,.]?\d{0,3}\s?[kK]?\s*(?:-|to|–|—)\s*\$\s?\d{2,3}[,.]?\d{0,3}\s?[kK]?/
-  );
-  return match ? match[0] : "Not listed in posting";
+  return extractSalary(text) || "Not listed in posting";
 }
 
 async function fetchWithTimeout(url: string, timeoutMs = 10000): Promise<Response> {
@@ -63,6 +61,16 @@ async function fetchWithTimeout(url: string, timeoutMs = 10000): Promise<Respons
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Workday pages are drawn by JavaScript, but each has public data beside it. */
+export function workdayApiUrl(url: URL): string | null {
+  const tenant = url.hostname.match(/^([\w-]+)\.wd\d+\.myworkdayjobs\.com$/i)?.[1];
+  const path = url.pathname.match(
+    /^\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)\/job\/(.+?)(?:\/apply)?\/?$/
+  );
+  if (!tenant || !path) return null;
+  return `https://${url.hostname}/wday/cxs/${tenant}/${path[1]}/job/${path[2]}`;
 }
 
 /**
@@ -171,7 +179,48 @@ export async function fetchJobFromUrl(rawUrl: string): Promise<JobPosting> {
     }
   }
 
-  // 3. Ashby or Generic public URL fallback
+  // 3. Workday public data
+  const workdayApi = workdayApiUrl(url);
+  if (workdayApi) {
+    const apiRes = await fetchWithTimeout(workdayApi);
+    if (apiRes.ok) {
+      const info = ((await apiRes.json()) as {
+        jobPostingInfo?: {
+          title?: string;
+          jobDescription?: string;
+          location?: string;
+          additionalLocations?: string[];
+          canApply?: boolean;
+        };
+        hiringOrganization?: { name?: string };
+      });
+      const posting = info.jobPostingInfo;
+      if (posting?.jobDescription) {
+        const rawText = stripHtml(posting.jobDescription).slice(0, 18000);
+        return {
+          id: `job-${Date.now()}`,
+          title: posting.title || "Open Role",
+          company: info.hiringOrganization?.name || url.hostname.split(".")[0],
+          location:
+            [posting.location, ...(posting.additionalLocations || [])]
+              .filter(Boolean)
+              .slice(0, 6)
+              .join(" / ") || "See posting",
+          salaryRange: extractSalaryFromText(rawText),
+          url: url.href,
+          sourceAts: "direct",
+          rawText,
+          fetchedAt: now,
+          livenessStatus:
+            posting.canApply === false || detectClosedSignals(rawText)
+              ? "closed"
+              : "active",
+        };
+      }
+    }
+  }
+
+  // 4. Ashby or Generic public URL fallback
   const isAshby = /jobs\.ashbyhq\.com/i.test(url.hostname);
   const res = await fetchWithTimeout(url.href);
   if (res.status === 404 || res.status === 410) {
@@ -206,6 +255,7 @@ export async function fetchJobFromUrl(rawUrl: string): Promise<JobPosting> {
   let jsonLdCompany = "";
   let jsonLdTitle = "";
   let jsonLdLocation = "";
+  let jsonLdPay = "";
   const ldMatches = html.matchAll(
     /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
   );
@@ -220,10 +270,8 @@ export async function fetchJobFromUrl(rawUrl: string): Promise<JobPosting> {
             typeof item.hiringOrganization === "string"
               ? item.hiringOrganization
               : item.hiringOrganization?.name || "";
-          jsonLdLocation =
-            item.jobLocation?.address?.addressLocality ||
-            item.jobLocationType ||
-            "";
+          jsonLdLocation = locationFromJsonLd(item);
+          jsonLdPay = payFromJsonLd(item);
           if (item.description) {
             jsonLdText = stripHtml(String(item.description));
           }
@@ -250,7 +298,7 @@ export async function fetchJobFromUrl(rawUrl: string): Promise<JobPosting> {
       titleParts[1] ||
       url.hostname.replace(/^www\./, "").split(".")[0],
     location: jsonLdLocation || "See posting",
-    salaryRange: extractSalaryFromText(bodyText),
+    salaryRange: jsonLdPay || extractSalaryFromText(bodyText),
     url: url.href,
     sourceAts: isAshby ? "ashby" : "direct",
     rawText: bodyText,
