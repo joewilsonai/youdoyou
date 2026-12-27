@@ -207,6 +207,7 @@ export function YouDoYouStudio() {
   const [demoBypass, setDemoBypass] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accountLoadFailed, setAccountLoadFailed] = useState(false);
 
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
@@ -545,9 +546,15 @@ export function YouDoYouStudio() {
         setDemoBypass(true);
       }
 
+      let loadFailed = false;
       try {
         const res = await fetch("/api/vault", { cache: "no-store" });
-        if (res.ok) {
+        if (!res.ok) {
+          // Signed in, but the account could not be read: stop here, so nothing
+          // on this page is saved over what the account holds.
+          const failed = (await res.json()) as { authenticated?: boolean };
+          loadFailed = failed.authenticated === true;
+        } else {
           const data = (await res.json()) as {
             authenticated: boolean;
             user: AuthUserInfo | null;
@@ -628,7 +635,9 @@ export function YouDoYouStudio() {
       } catch {
         // Fallback cleanly
       } finally {
-        if (active) {
+        if (active && loadFailed) {
+          setAccountLoadFailed(true);
+        } else if (active) {
           setAuthLoaded(true);
           void refreshQuota();
         }
@@ -2354,6 +2363,32 @@ export function YouDoYouStudio() {
       "Pinned your Real-Talk Liz notes onto YouDoYouCanvas—live on every job evaluation."
     );
   };
+
+  if (accountLoadFailed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-surface-canvas p-6 text-ink-1">
+        <div
+          role="alert"
+          className="w-full max-w-md rounded-2xl border border-hairline bg-surface-panel p-6 text-center"
+        >
+          <h1 className="font-display text-lg font-bold">
+            We couldn&apos;t load your saved career data
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
+            This page hasn&apos;t changed anything in your account. Give it a
+            moment, then try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="ydy-tint-btn mt-5 inline-flex h-9 items-center justify-center rounded-[10px] px-4 text-xs font-semibold"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!authLoaded) {
     return (
