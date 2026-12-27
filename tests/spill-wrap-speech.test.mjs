@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { wrapSpeech } from "../src/lib/spill-wrap-speech.ts";
+import { wrapSpeech, SpeechAllowanceExhausted } from "../src/lib/spill-wrap-speech.ts";
 import { addNotes } from "../src/lib/spill-notes.ts";
 import { readMaster } from "../src/lib/path-master.ts";
 import { DEMO_MASTER_RESUME as master } from "../src/lib/demo-data.ts";
@@ -105,7 +105,7 @@ test("a correction is scoped to one source and must pass an independent second c
   assert.deepEqual((await trial("keep")).map(l=>l.line),["Reviewed invoices.","Checked the backlog."]);
   assert.equal(calls,4);
   assert.deepEqual((await trial("reject")).map(l=>l.line),["Checked the backlog."]);
-  assert.equal(calls,4);
+  assert.equal(calls,6);
 });
 
 test("incomplete decisions and tampered drafts fail closed",async()=>{
@@ -136,4 +136,81 @@ test("an optional request for more detail does not hide a supported, verified ac
   assert.equal(kept[0].ask,undefined);
   const vague=await wrapSpeech(body,inOrder(writer,{decisions:[vote("s1","ask")]}));
   assert.ok(vague[0].ask);
+});
+
+test("separate supported actions in one story survive a complaint returning the same sentence",async()=>{
+  const body=input("I checked 12 invoices. I trained 3 clerks to review orders.");
+  const a="Checked 12 invoices.", b="Trained 3 clerks to review orders.";
+  const result=await wrapSpeech(body,inOrder(
+    {lines:[draft("s1",a),draft("s1.2",b)]},
+    {decisions:[{...vote("s1","reject","It leaves something out."),say:"Checked 12 invoices"},vote("s1.2")]}
+  ),{retry:true});
+  assert.deepEqual(result.map(r=>r.line),[a,b]);
+  assert.equal(result[0].roleId,result[1].roleId);
+});
+
+test("second rejection may supply a narrower sentence grounded in this action only",async()=>{
+  for(const [say,expected] of [
+    ["Checked 12 invoices.",["Checked 12 invoices."]],
+    ["Checked 80 invoices.",[]], ["Checked 12% of invoices.",[]],
+    ["Managed 12 invoices.",[]], ["Checked 12 invoices using automation.",[]],
+    ["Checked ___ invoices.",[]], ["Sent 12 invoices.",[]],
+  ]) {
+    let omitted=0;
+    const write={lines:[draft("s1","Checked 12 invoices for fraud.")]};
+    const check={decisions:[{...vote("s1","reject","No purpose given."),say}]};
+    const rows=await wrapSpeech(input("I checked 12 invoices."),inOrder(write,check,write,check),
+      {retry:true,onOmitted:n=>{omitted=n;}});
+    assert.deepEqual(rows.map(r=>r.line),expected,say);
+    assert.equal(omitted,1-expected.length);
+  }
+});
+
+test("both fresh checks must disagree with the original wording to remove a doubtful line",async()=>{
+  for(const last of ["keep","reject"]) {
+    const draft1={lines:[draft("s1","Reviewed invoices."),draft("s2","Packed orders.")]};
+    const doubt=vote("s1","reject","Unclear.");
+    const responses=[draft1,{decisions:[doubt,vote("s2")]},{lines:[draft1.lines[0]]},
+      {decisions:[doubt]},{decisions:[doubt]},{decisions:[vote("s1",last)]}];
+    const rows=await wrapSpeech(input("I reviewed invoices.\nI packed orders."),async(phase,{userPrompt})=>{
+      if(responses.length<=2) {
+        assert.equal(phase,"check");
+        assert.doesNotMatch(userPrompt,/orders|Unclear/);
+      }
+      return responses.shift();
+    },{retry:true});
+    assert.equal(responses.length,0);
+    assert.deepEqual(rows.map(r=>r.id),last==="keep"?["s1","s2"]:["s2"]);
+  }
+});
+
+test("no budget for optional checks keeps the approved lines and reports an omission",async()=>{
+  let omitted=0;
+  const rows=await wrapSpeech(input("I reviewed invoices.\nI packed orders."),async(phase,{userPrompt})=>{
+    if(phase==="wrap" && !userPrompt.includes("orders"))throw new SpeechAllowanceExhausted();
+    return phase==="wrap"?{lines:[draft("s2","Packed orders.")]}:{decisions:[vote("s2")]};
+  },{retry:true,onOmitted:n=>{omitted=n;}});
+  assert.equal(omitted,1);
+  assert.deepEqual(rows.map(r=>r.id),["s2"]);
+});
+
+test("a hedged claim of independence can narrow to the action without upgrading ownership",async()=>{
+  const body=input("I set up the ticket system pretty much by myself.");
+  const action="Set up the ticket system.";
+  const result=await wrapSpeech(body,async(phase,{userPrompt})=>{
+    if(phase==="wrap")return {lines:[draft("s1","Set up the ticket system, working largely independently.")]};
+    assert.equal(JSON.parse(userPrompt).statements[0].line,action);
+    return {decisions:[vote("s1")]};
+  });
+  assert.equal(result[0].line,action);
+  assert.deepEqual(await run(body.text,"Set up the ticket system independently."),[]);
+});
+
+test("silence on the second draft cannot erase an otherwise reviewable dispute",async()=>{
+  const keep={decisions:[vote("s1")]};
+  const line="Reviewed invoices.";
+  const rows=await wrapSpeech(input("I reviewed invoices."),inOrder(
+    {lines:[draft("s1",line)]}, {decisions:[vote("s1","reject","Unclear.")]}, {lines:[]},keep,keep
+  ),{retry:true});
+  assert.equal(rows[0].line,line);
 });

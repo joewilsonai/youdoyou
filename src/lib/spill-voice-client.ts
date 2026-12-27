@@ -5,7 +5,7 @@ export type VoiceInput = { name:string; master:string; job:string };
 type Events = {
   caption:(text:string)=>void;
   volume:(level:number)=>void;
-  done:(text:string,error?:string)=>void;
+  done:(text:string,error?:string,unavailable?:boolean)=>void;
 };
 
 // Capture audio only, in 100 ms frames. No document, user or AI text enters
@@ -42,7 +42,7 @@ export function beginVoice(options:VoiceOptions, input:VoiceInput, events:Events
   let settling:ReturnType<typeof setTimeout>|undefined;
   const failed="That didn’t connect. You can still type your notes.";
   const timeout=setTimeout(()=>stop("That took too long. Try again or type your notes."),30_000);
-  function stop(error?:string,discard=false) {
+  function stop(error?:string,reason?:"discard"|"unavailable") {
     if (signal.aborted) return;
     clearTimeout(timeout);
     clearTimeout(settling);
@@ -51,10 +51,10 @@ export function beginVoice(options:VoiceOptions, input:VoiceInput, events:Events
     if (!settling && socket?.readyState===WebSocket.OPEN) socket.send("hang");
     socket?.close();
     if (ctx && ctx.state!=="closed") void ctx.close().catch(()=>{});
-    const words=discard || sample ? "" : transcript.trim();
+    const words=reason==="discard" || sample ? "" : transcript.trim();
     transcript="";
     assistant="";
-    events.done(words,error);
+    events.done(words,error,reason==="unavailable");
   }
   async function prepare() {
     const audio=ctx=new AudioContext({sampleRate:24000});
@@ -94,8 +94,9 @@ export function beginVoice(options:VoiceOptions, input:VoiceInput, events:Events
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) mouth();
     const ws=socket=new WebSocket(options.ws+"/api/spill-voice/socket");
     ws.binaryType="arraybuffer";
-    ws.onclose=()=>stop(ready?"The call dropped. Check your last line before continuing.":failed);
-    ws.onerror=()=>stop(failed);
+    // A relay can go offline between the availability check and the call.
+    ws.onclose=()=>stop(ready?"The call dropped. Check your last line before continuing.":failed,ready?undefined:"unavailable");
+    ws.onerror=()=>stop(failed,ready?undefined:"unavailable");
     ws.onmessage=async e=>{
       if (signal.aborted) return;
       try {
@@ -122,7 +123,7 @@ export function beginVoice(options:VoiceOptions, input:VoiceInput, events:Events
             body:JSON.stringify({mode:options.mode,owner:options.owner,challenge:event.challenge,
               ...(sample?{}:{name:input.name,master:input.master,job:input.job})}),
           });
-          if (!response.ok) stop((await response.json()).error || failed);
+          if (!response.ok) stop((await response.json()).error || failed,[413,429,503].includes(response.status)?"unavailable":undefined);
         } else if (event.type==="ready" && requested) {
           ready=true;
           clearTimeout(timeout);
@@ -133,11 +134,11 @@ export function beginVoice(options:VoiceOptions, input:VoiceInput, events:Events
           assistant=((event.first?"":assistant)+event.text).slice(-500);
           events.caption(assistant);
         } else if (event.type==="end") {
-          if (event.reason==="cancel") stop(undefined,true);
+          if (event.reason==="cancel") stop(undefined,"discard");
           else if (event.reason==="timeout") stop("Time to take a break. Check what you said below.");
           else if (event.reason==="quiet") stop("It went quiet, so I ended the call.");
           else if (sample || ["hangup","goodbye"].includes(event.reason)) stop();
-          else stop(ready?"The call ended early. Check your last line.":failed);
+          else stop(ready?"The call ended early. Check your last line.":failed,ready?undefined:"unavailable");
         }
       } catch { stop(failed); }
     };
@@ -156,5 +157,5 @@ export function beginVoice(options:VoiceOptions, input:VoiceInput, events:Events
     events.caption("Finishing your notes…");
     socket.send("hang");
   }
-  return { hang, cancel:()=>stop(undefined,true) };
+  return { hang, cancel:()=>stop(undefined,"discard") };
 }

@@ -12,6 +12,7 @@ export type Draft = {
   master?: MasterResume
   original?: MasterResume
   notes: string
+  notesOmitted?: boolean
   lines: SpillLine[]
   before?: MasterResume
   checks?: string[]
@@ -60,6 +61,7 @@ function readableDraft(value: unknown): value is Draft {
     typeof value.role !== 'string' ||
     typeof value.city !== 'string' ||
     typeof value.notes !== 'string' ||
+    (value.notesOmitted !== undefined && typeof value.notesOmitted !== 'boolean') ||
     !Array.isArray(value.lines)
   )
     return false

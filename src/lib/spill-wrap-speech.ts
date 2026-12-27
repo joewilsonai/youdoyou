@@ -9,7 +9,8 @@ import type {SpillInput, SpillJudge} from "./spill-wrap";
 
 type Quote = {id:string; words:string; roleId:string; ask:boolean};
 type Draft = {id:string; line:string; ask:boolean};
-type Decision = {id:string; action:"keep"|"reject"|"ask"; why:string};
+type Decision = {id:string; action:"keep"|"reject"|"ask"; why:string; say:string};
+export class SpeechAllowanceExhausted extends Error {}
 const rejected = () => new Error("The notes review was incomplete.");
 
 function instructions() {
@@ -27,7 +28,7 @@ function instructions() {
     wrap:[
       write.split("THE GAPS FOR THIS JOB")[0].split("- their_words:")[0].replaceAll("{{NAME}}","the applicant"),
       common,
-      "Write one polished, specific bullet per supported id. There is no total limit. Keep even small concrete details.",
+      "Write one polished bullet per distinct supported action. Keep the original id for the first action. On the first pass only, additional actions in the same story use suffixes .2 through .8, e.g. s1, s1.2, s1.3. On a retry, return only the requested ids. Keep even small concrete details.",
       "Lead with a specific action verb and the work product. Replace conversational filler and vague verbs with precise plain English.",
       "Omit softeners and filler. Retain specific conditions and relevant collaborators without assigning unstated credit.",
       "Spell out common technical abbreviations when unambiguous. Use wording intelligible to the hiring team.",
@@ -44,9 +45,9 @@ function instructions() {
       "Read words as the ONLY evidence for the proposed line. Check every factual implication, actor, number and qualifier.",
       "Reject even small invented details, e.g. a tool, causal connection or achieved result absent from the same input.",
       "Keep faithful paraphrases, even if unrelated to the role. Use ask only for a missing project. Never suggest new facts.",
-      "For a rejection give a short reason explaining exactly how to narrow the line. For kept lines why is empty.",
-      'Output only {"decisions":[{"id":"s1","action":"keep","why":""}]}. Include each input id exactly once.',
-      'Use only actions "keep", "reject", "ask" and only those three keys.',
+      "Reject only a specific unsupported claim. For a rejection, give a short reason and put the true sentence in say. Reuse the speaker’s own verbs and nouns. Leave say empty if there is no supported action. For keep or ask, why and say are empty.",
+      'Output only {"decisions":[{"id":"s1","action":"keep","why":"","say":""}]}. Include each input id exactly once.',
+      'Use only actions "keep", "reject", "ask" and only those four keys.',
     ].join("\n"),
   };
 }
@@ -118,7 +119,7 @@ const scope=[
 ];
 function guard(words:string,line:string) {
   const issue="Narrow the proposal to the applicant’s exact action. Keep only the stated objects, count and scope.";
-  if(!usableSpill(line) || line.split(/\s+/).length>25 || !/^[A-Z]/.test(line) ||
+  if(!usableSpill(line) || /_{2,}/.test(line) || line.split(/\s+/).length>25 || !/^[A-Z]/.test(line) ||
     /\b(?:I|me|my|we|our|redacted)\b|[;:[\]]|[.!?]\s+/i.test(line)) return issue;
   const names=line.slice(1).match(/\b\p{Lu}[\p{L}&.-]*\b/gu)??[];
   if(names.some(name=>!safeWords.test(name)||!words.includes(name)))return issue;
@@ -129,7 +130,7 @@ function guard(words:string,line:string) {
   }
   const numbers=spillNumbers(words),written=spillNumbers(line);
   if([...written].some(n=>!numbers.has(n)) ||
-    /\b(?:to|through)\b|\d\s*[-–]/.test(words) && numbers.size>1 && written.size && written.size!==numbers.size) return issue;
+    /\b\d+\s*(?:to|through|[-–])\s*\d+\b|\bbetween .{1,12} and \w+|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty) (?:to|through) \w+/i.test(words) && numbers.size>1 && written.size && written.size!==numbers.size) return issue;
   for(const re of scope) {
     const claimed = line.match(new RegExp(re.source,"ig")) ?? [];
     if(claimed.some(t=>!words.toLowerCase().includes(t.toLowerCase()))) return issue;
@@ -145,21 +146,46 @@ function guard(words:string,line:string) {
   return anchors(line).some(term=>source.has(term)) ? "" : issue;
 }
 
+type Candidate = {id:string; words:string; line:string};
+type Pending = {id:string; words:string; review:string};
+const key = (s:string) => s.trim().toLowerCase().replace(/[.\s]+$/,"");
+const sentence = (s:string) => s.trim().replace(/\.*$/,".");
+
+// Keep the action when the only problem is a trailing gloss on how
+// independently someone worked. The shorter version still needs a check.
+function narrowCredit(words:string, draft:string) {
+  if (!/\b(?:mostly|almost|largely|pretty much) (?:by myself|on my own)\b/i.test(words))return draft;
+  return draft.replace(/,? (?:working )?(?:largely|mostly|almost) independently\.$/i,".");
+}
+
 function parse(data:unknown,field:"lines"|"decisions",ids:Set<string>) {
-  if(!isRecord(data)||Object.keys(data).length!==1||!Array.isArray(data[field]))throw rejected();
+  if(!isRecord(data)||Object.keys(data).length!==1||!Array.isArray(data[field])||data[field].length>96)throw rejected();
   const items:Record<string,unknown>[]=[];
   const seen=new Set<string>();
   for(const item of data[field]) {
-    if(!isRecord(item)||Object.keys(item).length!==3||typeof item.id!=="string"||!ids.has(item.id)||seen.has(item.id))throw rejected();
+    if(!isRecord(item)||typeof item.id!=="string"||!ids.has(item.id)||seen.has(item.id))throw rejected();
+    const size = field==="decisions" && Object.hasOwn(item,"say") ? 4 : 3;
+    if(Object.keys(item).length!==size)throw rejected();
     seen.add(item.id);items.push(item);
   }
   if(field==="decisions"&&seen.size!==ids.size)throw rejected();
   return items;
 }
 
-// New prose is a proposal. Approval and placement are required before it
-// enters the master. A retry is opt-in, bounded, and always checked again.
-export async function wrapSpeech(input:SpillInput,judge:SpillJudge,options:{retry?:boolean}={}):Promise<SpillLine[]> {
+// A replacement is new prose. In addition to the normal number and scope
+// checks, require its content words to come from the same statement.
+function replacement(candidate:Candidate,say:string) {
+  const line=sentence(say);
+  if(!say.trim() || guard(candidate.words,line)) return "";
+  const stems=(s:string)=>(s.toLowerCase().match(/[\p{L}]+/gu)??[])
+    .filter(t=>!/^(?:a|an|the|of|in|for|at|with|by|from|on|to|and|as|into)$/.test(t))
+    .map(t=>t.replace(/(?:ing|ed|s)$/,"").replace(/e$/,""));
+  const source=new Set(stems(candidate.words));
+  return stems(line).every(w=>source.has(w)) ? line : "";
+}
+
+export async function wrapSpeech(input:SpillInput,judge:SpillJudge,
+  options:{retry?:boolean;onOmitted?:(count:number)=>void}={}):Promise<SpillLine[]> {
   const sources=quotes(input);
   if(!sources.length)return [];
   const rules=instructions();
@@ -168,54 +194,99 @@ export async function wrapSpeech(input:SpillInput,judge:SpillJudge,options:{retr
     if(Buffer.byteLength(userPrompt)>32_000)throw new RangeError();
     return judge(phase,{systemPrompt:rules[phase],userPrompt,maxTokens:3072});
   };
+  async function check(rows:Candidate[]) {
+    const data=await invoke("check",rows);
+    const decisions=parse(data,"decisions",new Set(rows.map(c=>c.id)));
+    const votes=new Map<string,Decision>();
+    for(const {id,action,why,say=""} of decisions) {
+      if(typeof id!=="string"||typeof why!=="string"||why.length>500||typeof say!=="string"||say.length>480||
+        (action!=="keep"&&action!=="reject"&&action!=="ask"))throw rejected();
+      const same=key(say)===key(rows.find(c=>c.id===id)!.line);
+      votes.set(id,{id,action:action==="reject"&&same?"keep":action,why,say});
+    }
+    return votes;
+  }
   const approved=new Map<string,Draft>();
-  let pending=sources.map(({id,words})=>({id,words,review:""}));
-  for(let pass=0;pending.length && pass<(options.retry ? 2 : 1);pass++) {
-    const batch=new Map(pending.map(row=>[row.id,row]));
-    const data=await invoke("wrap",pending);
-    const lines=parse(data,"lines",new Set(batch.keys())).map(item=>{
-      const {id,line,ask}=item;
-      if(typeof id!=="string"||typeof line!=="string"||typeof ask!=="string"||
-        line.length>480 || !line.trim() || ask.length>160)throw rejected();
-      return {id,line:line.trim().replace(/\.*$/,".")};
-    });
-    const issues=new Map<string,string>();
-    const candidates=lines.flatMap(({id,line})=>{
-      const {words}=batch.get(id)!;
-      const issue=guard(words,line);
-      if(!issue)return [{id,words,line}];
-      issues.set(id,issue);
-      return [];
-    });
-    if(candidates.length) {
-      const checked=await invoke("check",candidates);
-      const decisions=parse(checked,"decisions",new Set(candidates.map(c=>c.id))).map((item):Decision=>{
-        const {id,action,why}=item;
-        if(typeof id!=="string"||typeof why!=="string"||why.length>500||
-          (action!=="keep"&&action!=="reject"&&action!=="ask"))throw rejected();
-        return {id,action,why};
-      });
-      for(const {id,action,why} of decisions) {
-        const draft=lines.find(l=>l.id===id)!;
-        if(action==="reject") {
-          const reason=fact(why);
-          issues.set(id,reason&&!sensitiveSpill(reason) ? redact(reason) : "Remove unproven details.");
-        } else {
-          // A writer may want optional detail. The verifier decides whether
-          // an otherwise supported line still needs project clarification.
-          approved.set(id,{...draft,ask:action==="ask"});
+  const origin=new Map(sources.map(s=>[s.id,s]));
+  let pending:Pending[]=sources.map(({id,words})=>({id,words,review:""}));
+  const doubts:Candidate[]=[];
+  const disputed=new Map<string,Candidate>();
+  const retryLimit=options.retry?2:1;
+  let optional=false;
+  try {
+    for(let pass=0;pending.length && pass<retryLimit;pass++) {
+      optional=pass>0;
+      const batch=new Map(pending.map(row=>[row.id,row]));
+      const data=await invoke("wrap",pending);
+      const validIds=new Set(batch.keys());
+      if(!pass)for(const id of batch.keys())for(let i=2;i<=8;i++)validIds.add(id+"."+i);
+      const lines=parse(data,"lines",validIds);
+      const retry=new Map<string,Pending>();
+      const candidates:Candidate[]=[];
+      const written=new Set(lines.map(row=>row.id));
+      for(const item of lines) {
+        const {id,line:raw,ask}=item;
+        if(typeof id!=="string"||typeof raw!=="string"||typeof ask!=="string"||
+          raw.length>480||!raw.trim()||ask.length>160)throw rejected();
+        const parent=id.split(".")[0];
+        if(!pass && id!==parent && !written.has(parent))throw rejected();
+        const source=origin.get(parent)!;
+        origin.set(id,source);
+        const words=source.words;
+        const line=narrowCredit(words,sentence(raw));
+        const issue=guard(words,line);
+        if(issue)retry.set(id,{id,words,review:issue});
+        else candidates.push({id,words,line});
+      }
+      if(candidates.length) {
+        const votes=await check(candidates);
+        for(const candidate of candidates) {
+          const {id,line,words}=candidate;
+          const {action,why,say}=votes.get(id)!;
+          if(action!=="reject") {
+            approved.set(id,{id,line,ask:action==="ask"});
+          } else if(pass===0) {
+            if(!say.trim())disputed.set(id,candidate);
+            const reason=fact(why);
+            retry.set(id,{id,words,review:reason&&!sensitiveSpill(reason)?redact(reason):"Keep only the stated action."});
+          } else if(say.trim()) {
+            const fixed=replacement(candidate,say);
+            if(fixed)approved.set(id,{id,line:fixed,ask:false});
+          } else doubts.push(candidate);
         }
       }
+      // An omitted action gets one more opportunity. Never re-submit or
+      // overwrite an approved sibling when a story contains several facts.
+      for(const row of pending)if(!written.has(row.id)) {
+        const previous=disputed.get(row.id);
+        if(pass>0 && previous)doubts.push(previous);
+        else retry.set(row.id,{...row,review:"Return each supported action. Skip only unsupported content."});
+      }
+      pending=[...retry.values()];
     }
-    pending=[...issues].map(([id,review])=>({id,words:batch.get(id)!.words,review}));
+    if(doubts.length) {
+      optional=true;
+      // Two independent, blind checks on only the disputed lines. A failed
+      // request or incomplete decision is never a vote in favor of a claim.
+      const first=await check(doubts);
+      const second=await check(doubts);
+      for(const row of doubts) {
+        const votes=[first.get(row.id)!,second.get(row.id)!];
+        const support=votes.find(v=>v.action!=="reject");
+        const line=support ? row.line : votes.map(v=>replacement(row,v.say)).find(Boolean);
+        if(line)approved.set(row.id,{id:row.id,line,ask:support?.action==="ask"});
+      }
+    }
+  } catch(error) {
+    if(!optional || !(error instanceof SpeechAllowanceExhausted))throw error;
   }
-  const key=(s:string)=>s.toLowerCase().replace(/[.\s]+$/,"");
+  if(origin.size>approved.size)options.onOmitted?.(origin.size-approved.size);
   const seen=new Set(input.master.experience.flatMap(role=>role.bullets.map(key)));
-  return sources.flatMap(({id,roleId,ask}):SpillLine[]=>{
-    const draft=approved.get(id);
-    if(!draft||seen.has(key(draft.line)))return [];
+  return [...approved.values()].sort((a,b)=>a.id.localeCompare(b.id,"en",{numeric:true})).flatMap((draft):SpillLine[]=>{
+    const {roleId,ask}=origin.get(draft.id)!;
+    if(seen.has(key(draft.line)))return [];
     seen.add(key(draft.line));
     const question=!roleId?"Which job was this for?":ask||draft.ask?"Which project was this for?":"";
-    return [{id,line:draft.line,roleId,...(question?{ask:question}:{})}];
+    return [{id:draft.id,line:draft.line,roleId,...(question?{ask:question}:{})}];
   });
 }

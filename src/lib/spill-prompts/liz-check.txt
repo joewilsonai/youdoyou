@@ -9,6 +9,6 @@ A bullet is wrong when it says more than the person said:
 - It came from the helper's question, not from the person.
 - It names a customer or a person.
 
-A bullet is fine when it is shorter, plainer or leaves things out. It's also fine when nobody said which project, team or employer it was: the person picks that on the screen afterwards. The call is over, so there is nobody to ask and "find out first" is never a reason. If a bullet says only what the person said, it is not wrong.
+Leaving something out is never wrong. A bullet can cover one part of a longer story. Reject only where you can identify an unsupported claim in the words actually on the page. A question about a missing detail does not invalidate a supported action. It's also fine when nobody said which project, team or employer it was: the person picks that on the screen afterwards. The call is over, so there is nobody to ask and "find out first" is never a reason. If a bullet says only what the person said, it is not wrong.
 
 Answer with JSON only: {"wrong":[{"id":"...","why":"what the person really said, and what to write instead, in one sentence"}]}

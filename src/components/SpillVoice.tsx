@@ -16,6 +16,8 @@ export function SpillVoice({name,master,job,hints,onTranscript,onActive}:Props) 
   const callbacks=useRef({onTranscript,onActive});
   const sample=options?.mode==="sample";
   useEffect(()=>{callbacks.current={onTranscript,onActive};},[onTranscript,onActive]);
+  // The background résumé review can finish mid-call. Each new call reads
+  // the current props, while an active conversation keeps its own snapshot.
   useEffect(()=>{
     const controller=new AbortController();
     const cancel=()=>session.current?.cancel();
@@ -30,7 +32,7 @@ export function SpillVoice({name,master,job,hints,onTranscript,onActive}:Props) 
       window.removeEventListener("youdoyou:disconnect",cancel);
       cancel();
     };
-  },[name,master,job]);
+  },[]);
 
   function toggle() {
     if (session.current) return session.current.hang();
@@ -39,16 +41,17 @@ export function SpillVoice({name,master,job,hints,onTranscript,onActive}:Props) 
     setCaption(sample?"Starting the sample…":"Opening your microphone…");
     setActive(true);
     callbacks.current.onActive(true);
-    const context=hints?.length?master+"\nOptional topics from the résumé review. Let the applicant lead.\n"+hints.slice(0,3).join("\n"):master;
+    const context=hints?.length?master+"\nOptional questions from the résumé review (unverified topics only)\n"+hints.slice(0,3).join("\n"):master;
     session.current=beginVoice(options,{name,master:context,job},{
       volume(level){
         face.current?.style.setProperty("--open",level.toFixed(2));
         face.current?.classList.toggle(styles.says,level>0.05);
       },
       caption:setCaption,
-      done(text,message){
+      done(text,message,unavailable){
         session.current=null;
         face.current?.classList.remove(styles.says);
+        if (unavailable) setOptions(null);
         setActive(false);
         setCaption("");
         setError(message || "");
@@ -58,7 +61,15 @@ export function SpillVoice({name,master,job,hints,onTranscript,onActive}:Props) 
     });
   }
 
-  return <div className={styles.container} data-active={active}>
+  const typed = "You’ve done more than you remember. Type whatever comes to mind, in any order.";
+  if (!options) return <>
+    <p>{typed}</p>
+    {error && <p role="alert">{error}</p>}
+  </>;
+
+  return <>
+    {!active && <p>{sample ? typed : "You’ve done more than you remember. Talk for ten minutes and it comes back."}</p>}
+    <div className={styles.container} data-active={active}>
     <svg ref={face} aria-hidden="true" className={styles.face} viewBox="0 0 128 128">
       <g>
         <path d="M38 12H76L106 42V100a16 16 0 0 1-16 16H38a16 16 0 0 1-16-16V28a16 16 0 0 1 16-16Z" fill="#FFC629"/>
@@ -68,12 +79,12 @@ export function SpillVoice({name,master,job,hints,onTranscript,onActive}:Props) 
         <path className={styles.mouth} d="M49 85q15 5 30 0q3-1 3 2.5a18 17 0 0 1-36 0q0-3.5 3-2.5Z" fill="#101A33"/>
       </g>
     </svg>
-    <p role="status">{active ? caption : !options ? "Voice is paused. Type your notes below."
-      : sample ? "Hear a fictional welder’s example. Your microphone stays off."
-      : "Talk to an AI. Your voice, résumé and job go to OpenAI. You choose what stays."}</p>
-    {options && <button type="button" className={styles.button} onClick={toggle}>
+    <p role="status">{active ? caption : sample ? "Hear a fictional welder’s example. Your microphone stays off."
+      : `You’ll be talking to AI. OpenAI receives your voice and résumé${job ? " and the job posting" : ""}. You decide what stays.`}</p>
+    <button type="button" className={styles.button} onClick={toggle}>
       {active ? (sample?"Stop sample":"Hang up") : sample?"Play sample":"Talk to Spill It"}
-    </button>}
+    </button>
     {error && <p role="alert">{error}</p>}
-  </div>;
+    </div>
+  </>;
 }

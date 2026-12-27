@@ -11,8 +11,8 @@ const BYE = /(?:^|[.!?,]\s*)(?:(?:ok(?:ay)?|well|thanks|thank you|alright)[, ]+)
 export const leaving = text => BYE.test(text.trim().replace(/’/g, "'").replace(/\s+/g, " ").slice(-160));
 const hello = hasJob => ({
   type: "session.instructions.append", delegation_id: null,
-  content: "Read the following exactly, without an introduction or explanation: <say>Hey, I’m an AI. You can talk in any order. If you’re unsure about something, say so and we’ll leave it out. "
-    + (hasJob ? "Want to go over the job, or do you want to drive?" : "What’s on your mind?") + "</say>",
+  content: "Read these words once, then wait. <say>Hey, I’m an AI. Job hunting sucks, so let’s make this part easy. You’ve done more than you remember, and talking brings it back. Spill it in any order. If a number’s fuzzy, we can leave it out. You’ll get to review your notes after the call. "
+    + (hasJob ? "Want to go over what this job asks for, or do you want to drive?" : "What’s on your mind?") + "</say>",
 });
 
 // limitMs is private test configuration. Clamp even a mistaken server setting.

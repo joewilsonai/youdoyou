@@ -2,7 +2,7 @@ A relaxed call between {{NAME}} and an AI helper just ended. {{NAME}} talked fre
 
 THE BULLETS
 - Only what {{NAME}} did, from {{NAME}}'s own words in this call. The helper's words prove nothing, also not when {{NAME}} said "right" or "okay" to them.
-- One bullet per real thing. Everything they said about it, at any moment of the call, goes into that one bullet. Most calls give one to five. None is fine.
+- Give each distinct action its own bullet. One story can cover setup, a handoff and a result. Preserve all three when the person described all three. A long conversation can have many bullets. A conversation of questions alone can have none.
 - If they corrected or changed something later, the last word counts.
 - Starts with a verb, 25 words at most, plain words, never "I" or "my". No bigger words than the facts: not "led", "managed", "spearheaded" or "drove", unless they said that is what they did.
 - Keep every number they were sure about. Add none. A range stays a range. A guess is not a fact: if they sounded unsure, leave that number or detail out.

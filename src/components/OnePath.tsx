@@ -226,6 +226,7 @@ export function OnePath() {
         : current
       let proposed: SpillLine[] = []
       let fallback = false
+      let notesOmitted = false
       if (notes.trim()) {
         if (sample) {
           const saved = sample.example
@@ -243,8 +244,11 @@ export function OnePath() {
             signal,
             body: JSON.stringify({ text: notes, master: context, job: role, speech: true }),
           })
-          if (res.ok) proposed = (await res.json()).lines
-          else if ([401, 403, 409].includes(res.status))
+          if (res.ok) {
+            const result = await res.json()
+            proposed = result.lines
+            notesOmitted = Number.isSafeInteger(result.omitted) && result.omitted > 0
+          } else if ([401, 403, 409].includes(res.status))
             throw Error('Your account changed. Reload before continuing.')
           else {
             proposed = localNotes(notes, context)
@@ -252,7 +256,7 @@ export function OnePath() {
           }
         }
       }
-      change({ step: 'review', lines: proposed })
+      change({ step: 'review', lines: proposed, notesOmitted })
       if (fallback)
         info('AI review wasn’t available. Check the suggested lines from your notes before approving.')
     })
@@ -272,6 +276,7 @@ export function OnePath() {
         changed: count,
         raw: undefined,
         notes: '',
+        notesOmitted: undefined,
         ask: undefined,
         before: undefined,
         checks: undefined,
@@ -472,17 +477,13 @@ export function OnePath() {
                         <h1 tabIndex={-1} ref={heading}>
                           Spill It<span>.</span>
                         </h1>
-                        <p>
-                          What didn’t make it onto the page? A problem you fixed or a trick you taught someone
-                          is a good start.
-                        </p>
                       </>
                     )}
                     <SpillVoice
                       name={master.fullName}
-                      master={masterResumeToMarkdown(d.before || master)}
+                      master={masterResumeToMarkdown(master)}
                       hints={d.ask}
-                      job={role}
+                      job=""
                       onActive={setTalking}
                       onTranscript={(value) =>
                         set((prev) => ({ ...prev, notes: [prev.notes, value].filter(Boolean).join('\n') }))
@@ -559,7 +560,13 @@ export function OnePath() {
                       Check the underlined numbers and where each line belongs. Tap any line to edit it. We’ll
                       reuse what you approve for future applications.
                     </p>
-                    {notes && !lines.length && (
+                    {notes && d.notesOmitted && (
+                      <details className="path-paste">
+                        <summary>We couldn’t verify some details, so we left them out. See your original notes.</summary>
+                        <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{notes}</p>
+                      </details>
+                    )}
+                    {notes && !d.notesOmitted && !lines.length && (
                       <p role="status">
                         No new lines yet. Your notes are still here. Try describing one thing you did.
                       </p>
