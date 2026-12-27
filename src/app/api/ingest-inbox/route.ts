@@ -31,8 +31,10 @@ const VALID_STATUSES = new Set<TrackerStatus>([
   "shortlisted",
   "applied",
   "interviewing",
-  "skipped",
   "offer",
+  "rejected",
+  "no_answer",
+  "skipped",
 ]);
 
 interface IngestInboxBody {

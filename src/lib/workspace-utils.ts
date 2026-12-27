@@ -181,6 +181,8 @@ export const TRACKER_STATUS_LABELS: Record<TrackerStatus, string> = {
   applied: "Applied",
   interviewing: "Interviewing",
   offer: "Offer",
+  rejected: "Rejected",
+  no_answer: "No answer",
   skipped: "Skipped",
 };
 

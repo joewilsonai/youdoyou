@@ -59,8 +59,10 @@ const VALID_TRACKER_STATUSES = new Set<TrackerStatus>([
   "shortlisted",
   "applied",
   "interviewing",
-  "skipped",
   "offer",
+  "rejected",
+  "no_answer",
+  "skipped",
 ]);
 
 const VALID_WARMTHS = new Set<RelationshipWarmth>([
@@ -242,11 +244,13 @@ const TOKEN_STOPWORDS = new Set([
 ]);
 
 const STATUS_PRIORITY: Record<TrackerStatus, number> = {
-  offer: 6,
-  interviewing: 5,
-  applied: 4,
-  shortlisted: 3,
-  evaluated: 2,
+  offer: 8,
+  interviewing: 7,
+  applied: 6,
+  no_answer: 5,
+  shortlisted: 4,
+  evaluated: 3,
+  rejected: 2,
   skipped: 1,
 };
 
@@ -1244,7 +1248,9 @@ export function fallbackParseInboxLocally(
       : "recruiter_active";
   } else if (kind === "application_update") {
     suggestedStatus = "applied";
-  } else if (kind === "rejection" || kind === "scam_warning") {
+  } else if (kind === "rejection") {
+    suggestedStatus = "rejected";
+  } else if (kind === "scam_warning") {
     suggestedStatus = "skipped";
   } else if (kind === "recruiter_outreach") {
     suggestedWarmth = /\bhiring\s+manager\b/i.test(lower)
@@ -1491,6 +1497,8 @@ function normalizeAiItem(
     rawStatus && VALID_TRACKER_STATUSES.has(rawStatus) ? rawStatus : undefined;
   if (kind === "scam_warning") {
     suggestedStatus = "skipped";
+  } else if (kind === "rejection") {
+    suggestedStatus = "rejected";
   }
 
   const rawWarmth = asNonEmptyString(raw.suggestedWarmth) as
@@ -1641,7 +1649,7 @@ Return strict JSON matching this schema:
       },
       "summary": "1-2 crisp factual sentences summarizing the update",
       "nextAction": "1 concrete, honest recommended next step for the candidate",
-      "suggestedStatus": "Optional: evaluated | shortlisted | applied | interviewing | skipped | offer",
+      "suggestedStatus": "Optional: evaluated | shortlisted | applied | interviewing | offer | rejected | no_answer | skipped",
       "suggestedWarmth": "Optional: cold | warm_contact | referral_requested | referral_submitted | recruiter_active | hiring_manager_direct",
       "jobLead": {
         "title": "Job title (include for job_alert or unmatched recruiter_outreach with a real role)",
