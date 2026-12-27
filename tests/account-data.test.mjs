@@ -116,6 +116,34 @@ test("deleting the account removes your data and nobody else's", async () => {
   assert.equal((await deleteAccount()).status, 200);
   assert.deepEqual(idsOf("me"), []);
   assert.deepEqual(idsOf("someone-else"), ["ws-1"]);
+  assert.deepEqual(db.deletedLogins, ["me"]);
+});
+
+test("a login another app also uses is kept, and the career data still goes", async () => {
+  signedIn({ tables: { ...saved(), profiles: [{ id: "profile-1", user_id: "me" }] } });
+  const res = await deleteAccount();
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.sharedIdentityPreserved, true);
+  assert.equal(body.authUserDeleted, false);
+  assert.deepEqual(db.deletedLogins, []);
+  assert.deepEqual(idsOf("me"), []);
+});
+
+test("if the shared login can't be checked, nothing is deleted", async () => {
+  signedIn({ failing: ["profiles.select"] });
+  assert.equal((await deleteAccount()).status, 500);
+  assert.deepEqual(db.deletedLogins, []);
+  assert.deepEqual(rows(JOBS), saved()[JOBS]);
+  assert.deepEqual(rows(VAULTS), saved()[VAULTS]);
+});
+
+test("if career data can't be deleted, the login stays and the failure is reported", async () => {
+  for (const table of [JOBS, VAULTS, "youdoyou_usage"]) {
+    signedIn({ failing: [`${table}.delete`] });
+    assert.equal((await deleteAccount()).status, 500, table);
+    assert.deepEqual(db.deletedLogins, [], table);
+  }
 });
 
 test("LinkedIn jobs are saved, listed and removed on their own", async () => {
@@ -149,8 +177,7 @@ test("a failed read is an error, not an empty account", async () => {
   }
 });
 
-// A known bug. It fails today and does not block a deploy. Remove `todo` with the fix.
-test("a wipe that failed does not say it worked", { todo: "DELETE /api/vault ignores delete errors" }, async () => {
+test("a wipe that failed does not say it worked", async () => {
   signedIn({ failing: [`${JOBS}.delete`] });
   assert.equal((await vault.DELETE()).status, 500);
 });

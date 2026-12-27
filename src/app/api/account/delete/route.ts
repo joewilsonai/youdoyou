@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { deleteCareerData } from "@/lib/career-data";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -24,22 +25,21 @@ export async function POST() {
 
     const admin = createSupabaseAdminClient();
 
-    // 1. Hard-delete every YouDoYou record immediately
-    await Promise.all([
-      admin.from("youdoyou_workspaces").delete().eq("user_id", user.id),
-      admin.from("youdoyou_vaults").delete().eq("user_id", user.id),
-      admin.from("youdoyou_usage").delete().eq("user_id", user.id),
-    ]);
-
-    // 2. Check if this auth.users identity belongs to another app before deleting auth row
-    let authUserDeleted = false;
-    let sharedIdentityPreserved = false;
-
-    const { data: sharedProfile } = await admin
+    // 1. Does this login also belong to another app? Ask before anything is
+    //    deleted, and stop if the answer can't be read.
+    const { data: sharedProfile, error: profileErr } = await admin
       .from("profiles")
       .select("id")
-      .eq("id", user.id)
+      .eq("user_id", user.id)
       .maybeSingle();
+    if (profileErr) throw new Error(profileErr.message);
+
+    // 2. Hard-delete every YouDoYou record
+    await deleteCareerData(admin, user.id);
+
+    // 3. Remove the login itself, unless another app uses it
+    let authUserDeleted = false;
+    let sharedIdentityPreserved = false;
 
     if (!sharedProfile) {
       const { error: delErr } = await admin.auth.admin.deleteUser(user.id);
@@ -51,7 +51,7 @@ export async function POST() {
       sharedIdentityPreserved = true;
     }
 
-    // 3. Clear active session cookie
+    // 4. Clear active session cookie
     await supabase.auth.signOut();
 
     return NextResponse.json({
