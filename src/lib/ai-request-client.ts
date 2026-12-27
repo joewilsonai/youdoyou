@@ -4,7 +4,7 @@ import type { StoredAiSettings } from "./storage";
 import type { ByokProvider } from "./types";
 
 export const AI_USAGE_CHANGED = "youdoyou:usage-changed";
-type Operation = "evaluate" | "master-resume" | "refresh-workspace" | "find-direct-link" | "ingest-inbox" | "fetch-proof";
+type Operation = "evaluate" | "master-resume" | "refresh-workspace" | "find-direct-link" | "ingest-inbox" | "fetch-proof" | "review-reason";
 
 export function changeProvider(settings: StoredAiSettings, provider: ByokProvider): StoredAiSettings {
   if (provider === settings.provider) return settings;
@@ -22,8 +22,12 @@ export async function requestAi(
   const local = (operation === "refresh-workspace" && input.scope === "resume_only") ||
     (operation === "master-resume" && !importLines(String(input.rawResumeText ?? "")).length);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // A sentence review never needs the applicant's workspace or full letter.
+  const payload = operation === "review-reason"
+    ? { sentence: input.sentence, title: input.title, company: input.company }
+    : input;
   const body: Record<string, unknown> = {
-    ...input, mode, apiKey: undefined, provider: undefined, model: undefined, reasoningEffort: undefined,
+    ...payload, mode, apiKey: undefined, provider: undefined, model: undefined, reasoningEffort: undefined,
   };
   if (mode === "byok" && !local) {
     const key = typeof settings.apiKey === "string" ? settings.apiKey.trim() : "";

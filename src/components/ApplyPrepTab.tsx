@@ -12,10 +12,13 @@ import { assessResumeEvidence } from "@/lib/resume-evidence";
 import { WARMTH_META } from "@/lib/workspace-utils";
 import type { ApplicationWorkspace, CvTemplateId, MasterResume, SubmitChecklist } from "@/lib/types";
 import { JobFlowHeading } from "./JobFlowHeading";
+import type { StoredAiSettings } from "@/lib/storage";
+import { ReviewReason } from "./ReasonReview";
 import { ApplicationCopy } from "./ApplicationCopy";
 import { JobRelationshipJournal } from "./JobRelationshipJournal";
 
 interface ApplyPrepTabProps {
+  aiSettings?: StoredAiSettings;
   master: MasterResume;
   workspace: ApplicationWorkspace;
   template: CvTemplateId;
@@ -104,7 +107,8 @@ function Interview({ workspace }: { workspace: ApplicationWorkspace }) {
   );
 }
 
-function LetterPanel({ workspace, value, setField, saveReason, download, busy }: {
+function LetterPanel({ workspace, value, setField, saveReason, download, busy, aiSettings }: {
+  aiSettings?: StoredAiSettings;
   workspace: ApplicationWorkspace; value: string; setField: (field: LetterField) => void;
   saveReason: (text: string) => void;
   download: (format: "docx" | "pdf") => void; busy: boolean;
@@ -131,8 +135,10 @@ function LetterPanel({ workspace, value, setField, saveReason, download, busy }:
         <summary>{saved ? "Edit your reason for applying" : "Add why you want this job"}</summary>
         <label htmlFor="letter-reason">What made you stop scrolling? Write one sentence in your own words.</label>
         {topic && <p className="flow-note">From your company research · {topic.excerpt}</p>}
-        <input id="letter-reason" type="text" maxLength={360} autoComplete="off" aria-invalid={invalid}
-          value={reason} onChange={e => setReason(e.target.value)} />
+        <textarea id="letter-reason" rows={3} maxLength={360} autoComplete="off" aria-invalid={invalid}
+          value={reason} onChange={e => setReason(e.target.value.replace(/[\r\n]+/g," "))} />
+        <ReviewReason key={JSON.stringify([jobId, company, title, field, aiSettings?.mode, aiSettings?.provider])}
+          settings={aiSettings} demo={!!workspace.isDemo} change={setReason} company={company} title={title} sentence={clean} />
         {invalid && <p role="alert">Check the text. Use a plain sentence about why you want this job.</p>}
         <div className="flow-inline">
           <button type="button" className="flow-button" disabled={invalid || saved === clean}
@@ -172,7 +178,7 @@ export function ApplyPrepTab(props: ApplyPrepTabProps) {
 }
 
 function SendMaterials({
-  master, workspace, template, isFindingDirectAuto, onUpdateWorkspace,
+  master, workspace, template, isFindingDirectAuto, onUpdateWorkspace, aiSettings,
   onFindDirectLink, onGoTracker, onGoTailor, onAddJob,
 }: ApplyPrepTabProps) {
   const { job, evaluation, checklist, tailored, relationship, isDemo } = workspace;
@@ -246,7 +252,7 @@ function SendMaterials({
           <h2><FileText size={23} aria-hidden="true" /> Resume</h2>
           <div className="flow-inline">{file("docx", "Word")}{file("pdf", "PDF")}</div>
         </div>
-        <LetterPanel workspace={workspace} value={coverLetter} busy={!!busy} download={format => void download(format, true)}
+        <LetterPanel aiSettings={aiSettings} workspace={workspace} value={coverLetter} busy={!!busy} download={format => void download(format, true)}
           saveReason={text => onUpdateWorkspace({ ...workspace, updatedAt: new Date().toISOString(),
             letterReason: text ? { jobId: job.id, company: job.company, title: job.title, text } : undefined,
             checklist: { ...checklist, reviewedCoverNote: false } })}

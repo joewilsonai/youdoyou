@@ -24,6 +24,7 @@ const ai = {
   "master-resume": { rawResumeText: "Taylor Harper\nProfessional Summary\nData analyst building SQL reports for operations teams." },
   "ingest-inbox": { rawText: "Interview invitation with Ali for an analyst role." },
   "fetch-proof": { url: "https://portfolio.example.test/work" },
+  "review-reason": { sentence: "I want to work on hospital scheduling.", title: "Analyst", company: "Example" },
   [direct]: { title: "Analyst", company: "Example" },
 };
 const inputs = {
@@ -109,7 +110,10 @@ beforeEach(() => {
   budgetMicros = 10_000_000;
   balances.clear();
   reply = () => {
-    const content = JSON.stringify({ evaluation: { overallScore: 4 }, items: [], index: 0, candidates: [] });
+    const content = JSON.stringify({
+      evaluation: { overallScore: 4 }, items: [], index: 0, candidates: [],
+      focus: "specific", quote: "hospital scheduling", option: 0,
+    });
     return Response.json({ choices: [{ message: { content } }] });
   };
 });
@@ -149,7 +153,11 @@ for (const name of Object.keys(ai)) {
     assert.equal(url, router);
     assert.equal(key, "Bearer " + hosted);
     assert.equal(redirect, "error");
-    assert.equal(body.model, [direct, "ingest-inbox", "fetch-proof"].includes(name) ? "fixture/fast" : "fixture/standard");
+    assert.equal(body.model, [direct, "ingest-inbox", "fetch-proof", "review-reason"].includes(name) ? "fixture/fast" : "fixture/standard");
+    if (name === "review-reason") {
+      assert.equal(body.max_tokens, 512);
+      assert.deepEqual(data.review, { focus: "specific", quote: "hospital scheduling" });
+    }
     assert.equal(body.provider.allow_fallbacks, false);
     assert.equal(body.max_tool_calls, name === direct ? 1 : undefined);
     assert.equal(body.reasoning, undefined);
@@ -349,6 +357,7 @@ function trackSettlement(t, charge, overrides = {}) {
     usage: { is_byok: false, cost: charge, prompt_tokens: 21, completion_tokens: 6, total_tokens: 27 },
     choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
       evaluation: { overallScore: 4 }, items: [], index: 0, candidates: [], usage: { cost: 0.000001 },
+      focus: "specific", quote: "hospital scheduling", option: 0,
     }) } }],
     ...overrides,
   });
@@ -374,6 +383,22 @@ for (const name of Object.keys(ai)) {
     assert.ok(!JSON.stringify(calls).includes(reservation));
   });
 }
+
+test("a sentence review respects the last slot and never settles or retries a fabricated quote", async t => {
+  account().hosted = 2;
+  const releases = trackSettlement(t, 0.001, {
+    choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
+      focus: "specific", quote: "private invented claim", option: 0,
+    }) } }],
+  });
+  const response = await run("review-reason");
+  assert.equal(response.status, 502);
+  assert.doesNotMatch(await response.text(), /private invented claim/);
+  assert.equal((await run("review-reason")).status, 429);
+  assert.deepEqual(events, ["hosted", "provider", "hosted"]);
+  assert.deepEqual(releases, []);
+  assert.equal(spent, 180_000);
+});
 
 test("neither a failed evaluation nor a personal key can release a hosted reservation", async t => {
   const releases = trackSettlement(t, 0.01, {

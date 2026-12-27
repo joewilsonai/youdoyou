@@ -523,4 +523,9 @@
 .ydy-workflow .company-brief h3 { color: var(--flow-accent); font-weight: 600; }
 .ydy-workflow .company-brief blockquote { padding-inline-start: 1rem; border-left: 2px solid var(--flow-edge); }
 .ydy-workflow .company-brief input { background: var(--flow-panel); color: var(--flow-text); border: 1px solid var(--flow-edge); padding: .65rem; border-radius: .6rem; min-width: 0; flex: 1 1 16rem; }
-.ydy-workflow .flow-letter input { display: block; margin-block: .6rem; padding: .7rem; border-radius: .5rem; border: 1px solid var(--flow-edge); background: var(--flow-panel); color: var(--flow-text); width: 100%; min-width: 0; }
+.ydy-workflow .flow-letter textarea { display: block; margin-block: .6rem; padding: .7rem; border-radius: .5rem; border: 1px solid var(--flow-edge); background: var(--flow-panel); color: var(--flow-text); width: 100%; min-width: 0; }
+
+.ydy-workflow .reason-review small { display: block; font-size: .925rem; line-height: 1.45; }
+.ydy-workflow .reason-review article { margin: .5rem 0 1rem; border-inline-start: 3px solid var(--flow-accent); padding: .85rem 1rem; background: var(--flow-panel); }
+.ydy-workflow .reason-review q { display: block; margin-top: .4rem; color: var(--flow-note); }
+.ydy-workflow .reason-review article .flow-link { margin-inline-end: .5rem; padding-inline: .7rem; }

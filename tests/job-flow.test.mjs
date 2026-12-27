@@ -342,3 +342,19 @@ test("company sources are attributed and separate from applicant material throug
   assert.match(ready,/Ask the team/);
   assert.doesNotMatch(await render("ScorecardTab",sample),/Read company page/);
 });
+
+test("letter review is an explicit action with cost and scope visible, and samples stay local", async () => {
+  const hosted = {mode:"free_hosted",provider:"openrouter"};
+  const screen = await render("ApplyPrepTab",workspace,{aiSettings:hosted});
+  assert.match(screen,/Review my sentence with AI/);
+  assert.match(screen,/Uses one AI run/);
+  assert.match(screen,/your sentence, job title and company/);
+  const own = await render("ApplyPrepTab",workspace,{aiSettings:{mode:"byok",provider:"openai"}});
+  assert.match(own,/Uses your API key/);
+  assert.doesNotMatch(own,/Uses one AI run/);
+  const example = await render("ApplyPrepTab",sample,{aiSettings:hosted});
+  assert.match(example,/This sample uses no AI/);
+  assert.doesNotMatch(example,/Review my sentence with AI/);
+  const withheld = await render("ApplyPrepTab",{...workspace,letterField:"own"},{aiSettings:hosted});
+  assert.doesNotMatch(withheld,/Review my sentence with AI|Check wording|Download cover letter|letter-reason/);
+});

@@ -2547,6 +2547,7 @@ export function YouDoYouStudio() {
                   />
                 ) : (
                   <ApplyPrepTab
+                    aiSettings={aiSettings}
                     key={activeWorkspace.id}
                     master={master}
                     workspace={activeWorkspace}

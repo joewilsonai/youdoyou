@@ -8,6 +8,7 @@ import http from "node:http";
 import dns from "node:dns";
 import { DEMO_MASTER_RESUME, DEMO_WORKSPACES } from "../src/lib/demo-data.ts";
 import { events, fixture } from "./ai-route-fixture.mjs";
+import { requestAi } from "../src/lib/ai-request-client.ts";
 
 const fakes = new Set(["@/lib/rate-limit", "@/lib/ai-engine", "@/lib/direct-apply", "@/lib/inbox-agent"]);
 const fakeModule = new URL("./ai-route-fixture.mjs", import.meta.url).href;
@@ -28,6 +29,7 @@ const inputs = {
   "ingest-inbox": { rawText: "Interview invitation with Ali for an analyst role." },
   "find-direct-link": { title: "Analyst", company: "Example" },
   "fetch-proof": { url: "https://www.example.com/work" },
+  "review-reason": { sentence: "I want to work on hospital scheduling.", title: "Analyst", company: "Example" },
   "live-session": {},
 };
 const handlers = {};
@@ -62,7 +64,8 @@ beforeEach(() => {
   events.length = 0;
   Object.assign(fixture, {
     provider: "openrouter", deny: 0, tooLarge: false, owner: false,
-    options: undefined, answer: {}, providerError: false, httpStatus: 0,
+    options: undefined, answer: { focus: "specific", quote: "hospital scheduling", option: 0 },
+    providerError: false, httpStatus: 0,
     page: "<title>Example</title><p>Built a task manager for writers.</p>",
   });
 });
@@ -101,6 +104,37 @@ for (const name of Object.keys(inputs)) {
     assert.doesNotMatch(JSON.stringify(data), /approved-only/);
   });
 }
+
+test("sentence review passes only its three inputs and the derived wording choices", async () => {
+  fixture.answer.suggestion = "untrusted rewrite";
+  const response = await run("review-reason", { masterResume: DEMO_MASTER_RESUME, rawText: "private posting" });
+  assert.equal(response.status, 200);
+  assert.equal(fixture.options.maxTokens, 512);
+  assert.equal(fixture.options.reasoningEffort, "low");
+  assert.deepEqual(JSON.parse(fixture.options.userPrompt), { ...inputs["review-reason"], options: [] });
+  assert.deepEqual(await response.json(), {
+    review: { focus: "specific", quote: "hospital scheduling" }, quota: { used: 1 },
+  });
+  assert.match(response.headers.get("cache-control"), /no-store/);
+});
+
+test("opt-in review keeps the résumé, posting and account details off the client request", async t => {
+  const info = inputs["review-reason"];
+  t.mock.method(globalThis, "fetch", async (path, init) => {
+    assert.equal(path, "/api/review-reason");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.mode, "same-origin");
+    assert.equal(init.cache, "no-store");
+    assert.deepEqual(JSON.parse(init.body), { ...info, mode: "free_hosted" });
+    assert.equal(new Headers(init.headers).has("x-byok-key"), false);
+    return handlers["review-reason"](new Request("https://example.test" + path, init));
+  });
+  const response = await requestAi("review-reason", { mode: "free_hosted", apiKey: "unused" }, {
+    ...info, masterResume: DEMO_MASTER_RESUME, job: sample.job, email: "private@example.test",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(events, ["read", "authorize:review-reason", "provider"]);
+});
 
 test("voice issues no provider credential while paused", async () => {
   for (const owner of [false, true]) {
@@ -157,6 +191,15 @@ for (const [name, extra] of [
   ["find-direct-link", { title: "A".repeat(500) }],
   ["find-direct-link", { salaryRange: 12 }],
   ["fetch-proof", { url: "file:///work" }],
+  ["review-reason", { sentence: "  " }],
+  ["review-reason", { sentence: "a".repeat(361) }],
+  ["review-reason", { sentence: ["unexpected"] }],
+  ["review-reason", { title: null }],
+  ["review-reason", { title: "x".repeat(321) }],
+  ["review-reason", { company: {} }],
+  ["review-reason", { company: "x".repeat(321) }],
+  ["review-reason", { mode: "unknown" }],
+  ["review-reason", { reasoningEffort: "maximum" }],
 ]) {
   test(name + " validates " + Object.keys(extra)[0] + " before reserving", async () => {
     assert.equal((await run(name, extra)).status, 400);

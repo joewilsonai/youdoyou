@@ -3,7 +3,7 @@ import {defaultModel} from "./provider-models";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "./supabase/server";
 import type { ByokProvider } from "./types";
 
-type AIRequest = "evaluate" | "master-resume" | "refresh-workspace" | "ingest-inbox" | "fetch-proof" | "find-direct-link" | "live-session";
+type AIRequest = "evaluate" | "master-resume" | "refresh-workspace" | "ingest-inbox" | "fetch-proof" | "find-direct-link" | "live-session" | "review-reason";
 type Action = "status" | "hosted" | "byok" | "search" | "external" | "metrics" | "enable" | "disable";
 type Identity = {userId: string; owner: boolean};
 type Entry = {
@@ -241,7 +241,7 @@ export async function authorizeRun(request:Request,input:unknown,route:AIRequest
   if(byok&&(!key||key.length>512||/[^!-~]/.test(key)||key===process.env.OPENROUTER_API_KEY?.trim())) throw invalid();
   const apiKey=byok?key:process.env.OPENROUTER_API_KEY?.trim();
   if(!apiKey) throw new PreviewError(503,"Hosted AI is unavailable.");
-  const fast=direct||route==="ingest-inbox"||route==="fetch-proof";
+  const fast=direct||route==="ingest-inbox"||route==="fetch-proof"||route==="review-reason";
   const model=byok?((typeof inputModel==="string"?inputModel.trim():"") || defaultModel(provider as ByokProvider)):
     ((fast&&process.env.OPENROUTER_FAST_MODEL?.trim())||process.env.OPENROUTER_MODEL?.trim());
   if(typeof model!=="string"||(!byok&&!model)||model.length>128||!/^[a-zA-Z0-9_.:/-]*$/.test(model)) throw invalid();

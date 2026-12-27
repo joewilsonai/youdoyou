@@ -45,6 +45,12 @@ export default function PrivacyPage() {
           your chosen provider. Each provider sets its own rules for keeping
           and using requests.
         </p>
+        <p>
+          When you choose AI review for your reason for applying, the provider
+          receives your sentence, job title and employer. You choose which words
+          to add to the letter. Saved letters and selected company excerpts
+          stay with the job in your account.
+        </p>
       </section>
       <section>
         <h2>Résumé feedback and errors</h2>
@@ -61,7 +67,7 @@ export default function PrivacyPage() {
         <p>
           Vercel hosts YouDoYou and receives web requests, including your IP
           address. Job sites can receive search terms or skills. When you import
-          a posting or project link, our server requests that page from its
+          a posting, company page or project link, our server requests that page from its
           host. Use public links without private access codes.
         </p>
       </section>
