@@ -99,6 +99,8 @@ export function GlassStudioControl({ compact = false }: GlassStudioControlProps)
       const nextTint: GlassTintId = GLASS_TINTS.some((t) => t.id === savedTint)
         ? (savedTint as GlassTintId)
         : "sapphire";
+      // Saved look is only known in the browser, so it is read once after the first render.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setMode(nextMode);
       setTint(nextTint);
       applyGlassToDocument(nextMode, nextTint, true);
