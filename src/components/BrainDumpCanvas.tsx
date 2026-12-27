@@ -24,6 +24,11 @@ import {
   type BrainDumpCard,
   type DumpTag,
 } from "@/lib/board-sync";
+import {
+  DEFAULT_PROOF_TITLE,
+  PULLING_PROOF_TITLE,
+  titleAfterFailedPull,
+} from "@/lib/proof-link";
 import type { StoredAiSettings } from "@/lib/storage";
 
 type FocusField = "title" | "metric" | "link" | "text";
@@ -216,6 +221,8 @@ export function BrainDumpCanvas({
   const [selectedTag, setSelectedTag] = useState<DumpTag>("win");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [fetchingCardId, setFetchingCardId] = useState<string | null>(null);
+  // Links that failed: leaving the link box doesn't try them again, Pull does.
+  const unreadableLinksRef = useRef(new Set<string>());
   const [recentlySpawnedId, setRecentlySpawnedId] = useState<string | null>(
     null
   );
@@ -386,6 +393,12 @@ export function BrainDumpCanvas({
       );
       onNotify?.("ok", `Pulled & summarized proof from ${cleanUrl}`);
     } catch (err) {
+      unreadableLinksRef.current.add(cleanUrl);
+      onChangeCards(
+        cardsRef.current.map((c) =>
+          c.id === cardId ? { ...c, title: titleAfterFailedPull(c.title) } : c
+        )
+      );
       onNotify?.(
         "error",
         err instanceof Error ? err.message : "Could not fetch link."
@@ -421,8 +434,8 @@ export function BrainDumpCanvas({
         ? "Hard Dealbreaker"
         : effectiveTag === "project"
         ? detectedUrl
-          ? "Pulling proof summary..."
-          : "Shipped Proof"
+          ? PULLING_PROOF_TITLE
+          : DEFAULT_PROOF_TITLE
         : effectiveTag === "skill"
         ? "Verified Skill / Tool"
         : effectiveTag === "role"
@@ -707,7 +720,12 @@ export function BrainDumpCanvas({
               }}
               onBlur={(e) => {
                 const val = e.target.value.trim();
-                if (val && !card.text.trim() && /^https?:\/\//i.test(val)) {
+                if (
+                  val &&
+                  !card.text.trim() &&
+                  /^https?:\/\//i.test(val) &&
+                  !unreadableLinksRef.current.has(val)
+                ) {
                   void pullAndOptimizeLink(card.id, val);
                 }
               }}

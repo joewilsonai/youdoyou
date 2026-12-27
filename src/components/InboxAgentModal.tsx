@@ -146,6 +146,8 @@ const STATUS_BADGE_CLASS: Record<TrackerStatus, string> = {
   applied: "border-tone-info-border bg-tone-info-bg text-tone-info-ink",
   interviewing: "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink",
   offer: "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink",
+  rejected: "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink",
+  no_answer: "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink",
   skipped: "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink",
 };
 

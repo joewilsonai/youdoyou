@@ -65,11 +65,15 @@ import {
   type StoredAiSettings,
 } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { keepTrackerRecord } from "@/lib/tracker-import";
 import {
   appendStatusHistory,
   computeMasterFingerprint,
+  formatFitScore,
   formatRelationshipAndJournalForLiz,
+  hasFitScore,
   recordWorkspaceChange,
+  TRACKER_STATUS_LABELS,
   WARMTH_META,
 } from "@/lib/workspace-utils";
 import type {
@@ -100,6 +104,7 @@ import {
   EvaluationProgressCard,
   type EvalProgressMode,
 } from "./EvaluationProgressCard";
+import { ImportedJobPanel } from "./ImportedJobPanel";
 import { InboxAgentModal } from "./InboxAgentModal";
 import { JobSearchModal } from "./JobSearchModal";
 import { LinkedInImportModal } from "./LinkedInImportModal";
@@ -114,6 +119,7 @@ import {
   TailorDiffTab,
   type LiveEditMasterSyncPayload,
 } from "./TailorDiffTab";
+import { TrackerImportModal } from "./TrackerImportModal";
 import { TrackerTab } from "./TrackerTab";
 import { WelcomeGate } from "./WelcomeGate";
 import { GlassStudioControl } from "./GlassStudioControl";
@@ -206,6 +212,7 @@ export function YouDoYouStudio() {
   const [demoBypass, setDemoBypass] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accountLoadFailed, setAccountLoadFailed] = useState(false);
 
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
@@ -234,6 +241,7 @@ export function YouDoYouStudio() {
   const [jobSearchOpen, setJobSearchOpen] = useState(false);
   const [linkedInModalOpen, setLinkedInModalOpen] = useState(false);
   const [inboxModalOpen, setInboxModalOpen] = useState(false);
+  const [trackerImportOpen, setTrackerImportOpen] = useState(false);
   const [linkedInQueue, setLinkedInQueue] = useState<SavedLinkedInJob[]>([]);
   const [capturedInbox, setCapturedInbox] = useState<CapturedInboxMessage[]>([]);
   const [extensionConnected, setExtensionConnected] = useState(false);
@@ -544,9 +552,15 @@ export function YouDoYouStudio() {
         setDemoBypass(true);
       }
 
+      let loadFailed = false;
       try {
         const res = await fetch("/api/vault", { cache: "no-store" });
-        if (res.ok) {
+        if (!res.ok) {
+          // Signed in, but the account could not be read: stop here, so nothing
+          // on this page is saved over what the account holds.
+          const failed = (await res.json()) as { authenticated?: boolean };
+          loadFailed = failed.authenticated === true;
+        } else {
           const data = (await res.json()) as {
             authenticated: boolean;
             user: AuthUserInfo | null;
@@ -627,7 +641,9 @@ export function YouDoYouStudio() {
       } catch {
         // Fallback cleanly
       } finally {
-        if (active) {
+        if (active && loadFailed) {
+          setAccountLoadFailed(true);
+        } else if (active) {
           setAuthLoaded(true);
           void refreshQuota();
         }
@@ -983,9 +999,9 @@ export function YouDoYouStudio() {
                 ? ` (${w.relationship.contacts.map((c) => c.name).join(", ")})`
                 : "";
               const logCount = w.activityLog?.length || 0;
-              return `- ${w.job.company} | ${w.job.title} | ${w.evaluation.overallScore.toFixed(
-                1
-              )}/5 | ${warmth}${contacts} | ${w.trackerStatus}${
+              return `- ${w.job.company} | ${w.job.title} | ${
+                hasFitScore(w) ? `${formatFitScore(w)}/5` : "not scored"
+              } | ${warmth}${contacts} | ${w.trackerStatus}${
                 logCount > 0 ? ` | ${logCount} comms logged` : ""
               }`;
             })
@@ -1009,6 +1025,25 @@ export function YouDoYouStudio() {
       ].join("\n");
 
       const relationshipBlock = formatRelationshipAndJournalForLiz(activeWorkspace);
+
+      if (activeWorkspace.imported) {
+        return {
+          activeScreenLabel: `${activeWorkspace.job.company} · Imported job`,
+          activeScreenContext: [
+            `Role: ${activeWorkspace.job.title} @ ${activeWorkspace.job.company}`,
+            `Status: ${activeWorkspace.trackerStatus}`,
+            "Imported from the candidate's old tracker. YouDoYou has not seen the posting, so there is no scorecard or tailored resume yet.",
+            hasFitScore(activeWorkspace)
+              ? `Score in the old tracker: ${formatFitScore(activeWorkspace)}/5`
+              : "",
+            activeWorkspace.notes ? `Notes: ${activeWorkspace.notes}` : "",
+            relationshipBlock,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          activeJobDescription: "",
+        };
+      }
 
       const gapsSummary = activeWorkspace.evaluation.blockC_gaps.length
         ? activeWorkspace.evaluation.blockC_gaps
@@ -1261,7 +1296,8 @@ export function YouDoYouStudio() {
 
   const handleEvaluateJob = async (
     job: JobPosting,
-    initialRelationship?: JobRelationship
+    initialRelationship?: JobRelationship,
+    importedWs?: ApplicationWorkspace
   ): Promise<string | null> => {
     if (master.experience.length === 0 && boardCards.length === 0) {
       showToast(
@@ -1373,7 +1409,7 @@ export function YouDoYouStudio() {
         });
       }
 
-      const newWs: ApplicationWorkspace = {
+      const scoredWs: ApplicationWorkspace = {
         id: `ws-${Date.now()}`,
         isDemo: false,
         job: mergedJob,
@@ -1401,7 +1437,17 @@ export function YouDoYouStudio() {
         },
       };
 
-      setWorkspaces((prev) => [newWs, ...prev]);
+      const newWs = importedWs
+        ? keepTrackerRecord(scoredWs, importedWs)
+        : scoredWs;
+
+      setWorkspaces((prev) =>
+        importedWs
+          ? prev.map((w) =>
+              w.id === importedWs.id ? keepTrackerRecord(scoredWs, w) : w
+            )
+          : [newWs, ...prev]
+      );
       setActiveId(newWs.id);
       setRoom("jobs");
       setJobStage("scorecard");
@@ -2125,7 +2171,7 @@ export function YouDoYouStudio() {
         "ok",
         `Filed ${item.company || target.job.company} update into Comms Journal${
           item.suggestedStatus && item.suggestedStatus !== target.trackerStatus
-            ? ` · Status → ${item.suggestedStatus}`
+            ? ` · Status → ${TRACKER_STATUS_LABELS[item.suggestedStatus]}`
             : ""
         }.`
       );
@@ -2354,6 +2400,32 @@ export function YouDoYouStudio() {
     );
   };
 
+  if (accountLoadFailed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-surface-canvas p-6 text-ink-1">
+        <div
+          role="alert"
+          className="w-full max-w-md rounded-2xl border border-hairline bg-surface-panel p-6 text-center"
+        >
+          <h1 className="font-display text-lg font-bold">
+            We couldn&apos;t load your saved career data
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
+            This page hasn&apos;t changed anything in your account. Give it a
+            moment, then try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="ydy-tint-btn mt-5 inline-flex h-9 items-center justify-center rounded-[10px] px-4 text-xs font-semibold"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!authLoaded) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-canvas text-ink-1">
@@ -2500,6 +2572,24 @@ export function YouDoYouStudio() {
         }}
         onNotify={showToast}
       />
+
+      {trackerImportOpen && (
+        <TrackerImportModal
+          workspaces={workspaces}
+          onClose={() => setTrackerImportOpen(false)}
+          onImport={(imported) => {
+            setWorkspaces((prev) => [...prev, ...imported]);
+            if (!activeWorkspace) setActiveId(imported[0].id);
+            setTrackerImportOpen(false);
+            showToast(
+              "ok",
+              `Added ${imported.length} job${
+                imported.length === 1 ? "" : "s"
+              } from applications.md to your Pipeline.`
+            );
+          }}
+        />
+      )}
 
       <AddJobHubModal
         open={newJobOpen}
@@ -2918,7 +3008,9 @@ export function YouDoYouStudio() {
                       const score = ws.evaluation.overallScore;
                       const isSkipVerdict =
                         ws.evaluation.verdict === "skip" || score < 2.6;
-                      const badge = isSkipVerdict
+                      const badge = !hasFitScore(ws)
+                        ? "border-hairline bg-surface-well text-ink-3"
+                        : isSkipVerdict
                         ? "border-tone-stop-border bg-tone-stop-bg text-tone-stop-ink"
                         : score >= 4.0
                         ? "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink"
@@ -2943,7 +3035,7 @@ export function YouDoYouStudio() {
                             <span
                               className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums ${badge}`}
                             >
-                              {score.toFixed(1)}
+                              {formatFitScore(ws)}
                             </span>
                           </div>
                           <div className="mt-0.5 line-clamp-1 text-[11px] text-ink-2">
@@ -2957,9 +3049,9 @@ export function YouDoYouStudio() {
                                   : "text-ink-3"
                               }`}
                             >
-                              {ws.evaluation.verdict === "skip"
+                              {ws.evaluation.verdict === "skip" && !ws.imported
                                 ? "Skip recommended"
-                                : ws.trackerStatus}
+                                : TRACKER_STATUS_LABELS[ws.trackerStatus]}
                             </span>
                             {ws.isDemo && (
                               <span className="shrink-0 rounded-full border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-[10px] text-ink-3">
@@ -2975,8 +3067,23 @@ export function YouDoYouStudio() {
               </aside>
 
               <main className="min-w-0 flex-1 space-y-5">
+                {activeWorkspace.imported && (
+                  <ImportedJobPanel
+                    key={activeWorkspace.id}
+                    workspace={activeWorkspace}
+                    isEvaluating={isEvaluating}
+                    onScorePosting={(rawText) =>
+                      void handleEvaluateJob(
+                        { ...activeWorkspace.job, rawText },
+                        undefined,
+                        activeWorkspace
+                      )
+                    }
+                  />
+                )}
+
                 {/* Guided 3-Step Job Progress Rail with Live Status Ticks */}
-                {(() => {
+                {!activeWorkspace.imported && (() => {
                   const score = activeWorkspace.evaluation.overallScore;
                   const isSkip =
                     activeWorkspace.evaluation.verdict === "skip" || score < 2.6;
@@ -2988,6 +3095,9 @@ export function YouDoYouStudio() {
                     activeWorkspace.trackerStatus === "applied" ||
                     activeWorkspace.trackerStatus === "interviewing" ||
                     activeWorkspace.trackerStatus === "offer";
+                  const isClosedOut =
+                    activeWorkspace.trackerStatus === "rejected" ||
+                    activeWorkspace.trackerStatus === "no_answer";
                   const isAutoFinding =
                     autoDirectLookupId === activeWorkspace.id;
                   const hasDirectLink = Boolean(
@@ -3018,7 +3128,9 @@ export function YouDoYouStudio() {
                       ? "text-tone-warn-ink"
                       : "text-tone-pass-ink";
 
-                  const step3Tick = isAppliedOrFurther
+                  const step3Tick = isClosedOut
+                    ? TRACKER_STATUS_LABELS[activeWorkspace.trackerStatus]
+                    : isAppliedOrFurther
                     ? activeWorkspace.trackerStatus === "applied"
                       ? "Applied ✓"
                       : activeWorkspace.trackerStatus === "interviewing"
@@ -3031,7 +3143,9 @@ export function YouDoYouStudio() {
                     : hasDirectLink
                     ? "Direct Link Ready"
                     : "Submit Gate";
-                  const step3Tone = isAppliedOrFurther
+                  const step3Tone = isClosedOut
+                    ? "text-ink-3"
+                    : isAppliedOrFurther
                     ? "text-tone-pass-ink"
                     : hasWarm
                     ? "text-tone-pass-ink"
@@ -3044,7 +3158,7 @@ export function YouDoYouStudio() {
                   const nextBestStep: {
                     label: string;
                     onClick: () => void;
-                  } | null = isSkip
+                  } | null = isSkip || isClosedOut
                     ? null
                     : activeFlaggedCount > 0 && jobStage !== "tailor"
                     ? {
@@ -3190,7 +3304,7 @@ export function YouDoYouStudio() {
                   );
                 })()}
 
-                {jobStage === "scorecard" && (
+                {!activeWorkspace.imported && jobStage === "scorecard" && (
                   <ScorecardTab
                     workspace={activeWorkspace}
                     isMasterStale={Boolean(
@@ -3230,7 +3344,7 @@ export function YouDoYouStudio() {
                   />
                 )}
 
-                {jobStage === "tailor" && (
+                {!activeWorkspace.imported && jobStage === "tailor" && (
                   <TailorDiffTab
                     key={activeWorkspace.id}
                     master={master}
@@ -3265,7 +3379,7 @@ export function YouDoYouStudio() {
                   />
                 )}
 
-                {jobStage === "apply" && (
+                {!activeWorkspace.imported && jobStage === "apply" && (
                   <ApplyPrepTab
                     key={activeWorkspace.id}
                     master={master}
@@ -3357,6 +3471,7 @@ export function YouDoYouStudio() {
               postToExtension("YOUDOYOU_WEB_PING");
               setInboxModalOpen(true);
             }}
+            onOpenImport={() => setTrackerImportOpen(true)}
           />
         )}
       </div>
