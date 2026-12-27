@@ -7,6 +7,7 @@ import {
   isUnlimitedQuotaUser,
   resolveHostedAiConfig,
 } from "@/lib/rate-limit";
+import { unreadableLinkMessage } from "@/lib/proof-link";
 import type { ByokProvider } from "@/lib/types";
 
 export const maxDuration = 30;
@@ -123,7 +124,7 @@ async function fetchUrlSource(url: URL): Promise<{
       redirect: "follow",
     });
     if (!res.ok) {
-      throw new Error(`Could not reach link (HTTP ${res.status}).`);
+      throw new Error(unreadableLinkMessage(url, res.status));
     }
     const html = await res.text();
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);

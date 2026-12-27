@@ -25,6 +25,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
+import { EXTENSION_VERSION } from "@/lib/extension-version";
 import { exportCareerOpsKitZip } from "@/lib/career-ops-export";
 import { buildResumeFilename } from "@/lib/cv-renderer";
 import {
@@ -592,7 +593,7 @@ export function ApplyPrepTab({
                   >
                     <span className="inline-flex items-center gap-1.5 font-semibold text-tone-info-ink group-hover:underline">
                       <Sparkles className="h-3 w-3 shrink-0" />
-                      Install Chrome Sidekick v2.1
+                      Install Chrome Sidekick v{EXTENSION_VERSION}
                     </span>
                     <span className="text-[10.5px] text-ink-3">
                       1-click verified field fill on ATS forms — never

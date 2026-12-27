@@ -107,5 +107,11 @@ jobs:
       - name: Build production bundle
         run: vercel build --prod
 
+      - name: Extension download is in the bundle and matches the code
+        run: |
+          set -euo pipefail
+          unzip -q .vercel/output/static/youdoyou-linkedin-clipper.zip -d "$RUNNER_TEMP/extension"
+          diff -r "$RUNNER_TEMP/extension/youdoyou-linkedin-clipper" chrome-extension
+
       - name: Deploy prebuilt bundle to production
         run: vercel deploy --prebuilt --prod --yes
