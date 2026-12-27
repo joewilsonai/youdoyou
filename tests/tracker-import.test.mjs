@@ -7,7 +7,7 @@ import {
   parseApplicationsMarkdown,
   workspaceFromTrackerRow,
 } from "../src/lib/tracker-import.ts";
-import { formatFitScore, TRACKER_STATUS_LABELS } from "../src/lib/workspace-utils.ts";
+import { formatFitScore } from "../src/lib/workspace-utils.ts";
 
 const NOW = "2026-01-20T10:00:00.000Z";
 
@@ -64,8 +64,7 @@ test("status words are matched, and unknown ones are flagged", () => {
     ["no answer", "no_answer"],
     ["no_answer", "no_answer"],
   ]) {
-    const expected = status in TRACKER_STATUS_LABELS ? status : "skipped";
-    assert.equal(statusOf(word).status, expected, word);
+    assert.equal(statusOf(word).status, status, word);
     assert.ok(statusOf(word).statusKnown, word);
   }
   assert.equal(statusOf("Vibing").status, "evaluated");

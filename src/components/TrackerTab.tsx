@@ -63,6 +63,8 @@ const STATUS_OPTIONS: Array<{ value: TrackerStatus; label: string }> = [
   { value: "applied", label: "Applied" },
   { value: "interviewing", label: "Interviewing" },
   { value: "offer", label: "Offer" },
+  { value: "rejected", label: "Rejected" },
+  { value: "no_answer", label: "No answer" },
   { value: "skipped", label: "Skipped" },
 ];
 
@@ -102,11 +104,13 @@ function getScoreToneClass(ws: ApplicationWorkspace): string {
 
 const STATUS_RANK: Record<TrackerStatus, number> = {
   skipped: 0,
-  evaluated: 1,
-  shortlisted: 2,
-  applied: 3,
-  interviewing: 4,
-  offer: 5,
+  rejected: 1,
+  no_answer: 2,
+  evaluated: 3,
+  shortlisted: 4,
+  applied: 5,
+  interviewing: 6,
+  offer: 7,
 };
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;

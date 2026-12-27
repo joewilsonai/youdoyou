@@ -73,8 +73,7 @@ const COLUMN_PATTERNS: Array<[Column, RegExp]> = [
   ["notes", /^(notes?|comments?)$/],
 ];
 
-// Keys are statuses the app may or may not have yet; statusFromText checks.
-const STATUS_WORDS: Array<[string, RegExp]> = [
+const STATUS_WORDS: Array<[TrackerStatus, RegExp]> = [
   ["no_answer", /^(no (answer|response|reply)|ghosted|sin respuesta)\b/],
   ["rejected", /^(reject(ed|ion)?|declined|rechazad[ao])\b/],
   [
@@ -166,12 +165,7 @@ function scoreFrom(text: string): number | null {
 function statusFromText(text: string): { status: TrackerStatus; known: boolean } {
   const word = text.toLowerCase().replaceAll("_", " ").replace(/^[^a-z]+/, "");
   const match = STATUS_WORDS.find(([, re]) => re.test(word))?.[0];
-  if (!match) return { status: "evaluated", known: false };
-  return {
-    // A finished application must not look open while the app lacks its status
-    status: match in TRACKER_STATUS_LABELS ? (match as TrackerStatus) : "skipped",
-    known: true,
-  };
+  return { status: match || "evaluated", known: Boolean(match) };
 }
 
 /** Reads the "referral requested (Ana, Bo)" cell that our own export writes. */
@@ -294,7 +288,7 @@ function verdictFor(score: number | null): VerdictLevel {
   return score >= 2.6 ? "stretch" : "skip";
 }
 
-const APPLIED_STATUSES = new Set<string>([
+const APPLIED_STATUSES = new Set<TrackerStatus>([
   "applied",
   "interviewing",
   "offer",

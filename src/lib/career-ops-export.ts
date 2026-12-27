@@ -130,7 +130,7 @@ export function buildCareerOpsTrackerRow(ws: ApplicationWorkspace): string {
   const score = hasFitScore(ws) ? `${formatFitScore(ws)}/5` : "N/A";
   return `| ${date} | ${tableCell(ws.job.company)} | ${tableCell(
     ws.job.title
-  )} | ${score} | ${warmth} (${tableCell(contacts)}) | ${ws.trackerStatus} | ${tableCell(
+  )} | ${score} | ${warmth} (${tableCell(contacts)}) | ${ws.trackerStatus.replaceAll("_", " ")} | ${tableCell(
     ws.job.salaryRange
   )} | reports/${slug}-evaluation.md | ${
     ws.job.directApplyUrl || ws.job.url || "manual"

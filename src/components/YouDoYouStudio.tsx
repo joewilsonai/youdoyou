@@ -73,6 +73,7 @@ import {
   formatRelationshipAndJournalForLiz,
   hasFitScore,
   recordWorkspaceChange,
+  TRACKER_STATUS_LABELS,
   WARMTH_META,
 } from "@/lib/workspace-utils";
 import type {
@@ -2161,7 +2162,7 @@ export function YouDoYouStudio() {
         "ok",
         `Filed ${item.company || target.job.company} update into Comms Journal${
           item.suggestedStatus && item.suggestedStatus !== target.trackerStatus
-            ? ` · Status → ${item.suggestedStatus}`
+            ? ` · Status → ${TRACKER_STATUS_LABELS[item.suggestedStatus]}`
             : ""
         }.`
       );
@@ -3015,7 +3016,7 @@ export function YouDoYouStudio() {
                             >
                               {ws.evaluation.verdict === "skip" && !ws.imported
                                 ? "Skip recommended"
-                                : ws.trackerStatus}
+                                : TRACKER_STATUS_LABELS[ws.trackerStatus]}
                             </span>
                             {ws.isDemo && (
                               <span className="shrink-0 rounded-full border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-[10px] text-ink-3">
@@ -3059,6 +3060,9 @@ export function YouDoYouStudio() {
                     activeWorkspace.trackerStatus === "applied" ||
                     activeWorkspace.trackerStatus === "interviewing" ||
                     activeWorkspace.trackerStatus === "offer";
+                  const isClosedOut =
+                    activeWorkspace.trackerStatus === "rejected" ||
+                    activeWorkspace.trackerStatus === "no_answer";
                   const isAutoFinding =
                     autoDirectLookupId === activeWorkspace.id;
                   const hasDirectLink = Boolean(
@@ -3089,7 +3093,9 @@ export function YouDoYouStudio() {
                       ? "text-tone-warn-ink"
                       : "text-tone-pass-ink";
 
-                  const step3Tick = isAppliedOrFurther
+                  const step3Tick = isClosedOut
+                    ? TRACKER_STATUS_LABELS[activeWorkspace.trackerStatus]
+                    : isAppliedOrFurther
                     ? activeWorkspace.trackerStatus === "applied"
                       ? "Applied ✓"
                       : activeWorkspace.trackerStatus === "interviewing"
@@ -3102,7 +3108,9 @@ export function YouDoYouStudio() {
                     : hasDirectLink
                     ? "Direct Link Ready"
                     : "Submit Gate";
-                  const step3Tone = isAppliedOrFurther
+                  const step3Tone = isClosedOut
+                    ? "text-ink-3"
+                    : isAppliedOrFurther
                     ? "text-tone-pass-ink"
                     : hasWarm
                     ? "text-tone-pass-ink"
@@ -3115,7 +3123,7 @@ export function YouDoYouStudio() {
                   const nextBestStep: {
                     label: string;
                     onClick: () => void;
-                  } | null = isSkip
+                  } | null = isSkip || isClosedOut
                     ? null
                     : activeFlaggedCount > 0 && jobStage !== "tailor"
                     ? {
