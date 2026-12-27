@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { BrainDumpCard } from "@/lib/board-sync";
+import { deleteCareerData } from "@/lib/career-data";
 import { isReservedRowId, LIZ_MEMORY_ROW_ID } from "@/lib/linkedin-queue";
 import { sanitizeLizMemory } from "@/lib/storage";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -225,11 +226,7 @@ export async function DELETE() {
       return NextResponse.json({ error: "Not signed in." }, { status: 401 });
     }
 
-    await Promise.all([
-      supabase.from("youdoyou_workspaces").delete().eq("user_id", user.id),
-      supabase.from("youdoyou_vaults").delete().eq("user_id", user.id),
-      supabase.from("youdoyou_usage").delete().eq("user_id", user.id),
-    ]);
+    await deleteCareerData(supabase, user.id);
 
     return NextResponse.json({ ok: true, wiped: true });
   } catch (err) {

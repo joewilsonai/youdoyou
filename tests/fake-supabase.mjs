@@ -1,10 +1,11 @@
 // An in-memory stand-in for Supabase. Every test file runs in its own process,
 // so each has its own copy. Call resetDb() at the start of a test.
-export const db = { user: null, tables: {}, failing: new Set() };
+export const db = { user: null, tables: {}, failing: new Set(), deletedLogins: [] };
 
 export function resetDb({ user = null, tables = {}, failing = [] } = {}) {
   db.user = user;
   db.tables = structuredClone(tables);
+  db.deletedLogins = [];
   db.failing = new Set(failing); // e.g. "youdoyou_workspaces.select"
 }
 
@@ -95,7 +96,12 @@ const client = {
   auth: {
     getUser: async () => ({ data: { user: db.user }, error: null }),
     signOut: async () => ({ error: null }),
-    admin: { deleteUser: async () => ({ error: null }) },
+    admin: {
+      deleteUser: async (id) => {
+        db.deletedLogins.push(id);
+        return { error: null };
+      },
+    },
   },
 };
 
