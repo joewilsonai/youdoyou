@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.1.0";
+  const VERSION = "2.1.1";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -29,8 +29,13 @@
   const JOB_NOTIF_RE =
     /\b(job|jobs|hiring|recruiter|recruiting|talent|interview|viewed your application|application|applied|inmail|role|position|opportunity|resume|offer|screen|screening|referral|shortlist|career|opening|openings|applicant)\b/i;
 
+  // LinkedIn now sends /my-items/saved-jobs/ to its job tracker, whose other
+  // tabs (applied, archived...) share the path and differ only in ?stage=.
   function isSavedJobsListPage() {
-    return /^\/my-items\/saved-jobs/i.test(location.pathname);
+    if (/^\/my-items\/saved-jobs/i.test(location.pathname)) return true;
+    if (!/^\/jobs-tracker(\/|$)/i.test(location.pathname)) return false;
+    const stage = new URLSearchParams(location.search).get("stage");
+    return !stage || stage.toLowerCase() === "saved";
   }
 
   function isJobsPage() {
@@ -1284,7 +1289,7 @@
   }
 
   /**
-   * Extracts visible job cards on https://www.linkedin.com/my-items/saved-jobs/
+   * Extracts the job cards LinkedIn shows on its saved jobs page (one page at a time)
    * so users can batch-import jobs they already saved on LinkedIn.
    */
   function extractSavedJobsList() {
@@ -1307,6 +1312,15 @@
         link.parentElement?.parentElement;
 
       const linkText = cleanText(link.innerText || link.textContent || "");
+      const linkLines = linkText
+        .split("\n")
+        .map((l) => l.replace(/\s*\(Verified job\)\s*$/i, "").trim())
+        .filter(Boolean);
+      // The job tracker puts the whole card in the link: title, then "Company · Location"
+      const trackerLine = linkLines
+        .slice(1)
+        .map((l) => l.match(/^(.+?) \u00B7 (.+)$/))
+        .find(Boolean);
       const lines = cleanText(card?.innerText || "")
         .split("\n")
         .map((l) => l.trim())
@@ -1319,12 +1333,15 @@
         );
 
       const title =
-        (linkText && linkText.length >= 3 ? linkText.split("\n")[0] : "") ||
+        (linkText.length >= 3 ? linkLines[0] : "") ||
         lines[0] ||
         "Saved LinkedIn Job";
-      const company = lines.find((l) => l !== title) || "LinkedIn Employer";
+      const company =
+        trackerLine?.[1] || lines.find((l) => l !== title) || "LinkedIn Employer";
       const jobLoc =
-        lines.find((l) => l !== title && l !== company) || "See LinkedIn posting";
+        trackerLine?.[2] ||
+        lines.find((l) => l !== title && l !== company) ||
+        "See LinkedIn posting";
 
       seen.add(jobId);
       results.push({
@@ -1630,14 +1647,21 @@
     };
   }
 
+  // One company can post the same title twice (say, once per city), so title and
+  // company only decide when one of the two has no LinkedIn id.
+  function isSameJob(a, b) {
+    if (a.linkedinJobId && b.linkedinJobId) {
+      return a.linkedinJobId === b.linkedinJobId;
+    }
+    return (
+      a.company.toLowerCase() === b.company.toLowerCase() &&
+      a.title.toLowerCase() === b.title.toLowerCase()
+    );
+  }
+
   function isJobSaved(job) {
     if (!job) return false;
-    return savedJobsCache.some(
-      (s) =>
-        (job.linkedinJobId && s.linkedinJobId === job.linkedinJobId) ||
-        (s.company.toLowerCase() === job.company.toLowerCase() &&
-          s.title.toLowerCase() === job.title.toLowerCase())
-    );
+    return savedJobsCache.some((s) => isSameJob(s, job));
   }
 
   function findSyncedMark(job) {
@@ -1646,10 +1670,10 @@
       .trim()
       .toLowerCase()}`;
     return (
-      syncedJobsCache.find(
-        (m) =>
-          (job.linkedinJobId && m.key === `li:${job.linkedinJobId}`) ||
-          m.textKey === textKey
+      syncedJobsCache.find((m) =>
+        job.linkedinJobId && m.key.startsWith("li:")
+          ? m.key === `li:${job.linkedinJobId}`
+          : m.textKey === textKey
       ) || null
     );
   }
@@ -2495,13 +2519,7 @@
         Boolean(syncedMark) &&
         Date.now() - (syncedMark.at || 0) < ENRICH_AFTER_SYNC_MS;
       if (extracted && (isJobSaved(extracted) || justSynced)) {
-        const savedMatch = savedJobsCache.find(
-          (j) =>
-            (extracted.linkedinJobId &&
-              j.linkedinJobId === extracted.linkedinJobId) ||
-            (j.company.toLowerCase() === extracted.company.toLowerCase() &&
-              j.title.toLowerCase() === extracted.title.toLowerCase())
-        );
+        const savedMatch = savedJobsCache.find((j) => isSameJob(j, extracted));
         const savedRichCount = Array.isArray(savedMatch?.contacts)
           ? savedMatch.contacts.filter((c) => Boolean(c.linkedinUrl)).length
           : syncedMark?.contacts || 0;

@@ -104,10 +104,10 @@ function isJobSynced(job) {
   const textKey = `txt:${job.company.trim().toLowerCase()}::${job.title
     .trim()
     .toLowerCase()}`;
-  return syncedJobs.some(
-    (m) =>
-      (job.linkedinJobId && m.key === `li:${job.linkedinJobId}`) ||
-      m.textKey === textKey
+  return syncedJobs.some((m) =>
+    job.linkedinJobId && m.key.startsWith("li:")
+      ? m.key === `li:${job.linkedinJobId}`
+      : m.textKey === textKey
   );
 }
 
@@ -129,13 +129,15 @@ function queueNote() {
   return "";
 }
 
+// Title and company only decide when one of the two has no LinkedIn id: one
+// company can post the same title twice.
 function isJobSaved(job) {
   if (!job) return false;
-  return savedJobs.some(
-    (j) =>
-      (job.linkedinJobId && j.linkedinJobId === job.linkedinJobId) ||
-      (j.company.toLowerCase() === job.company.toLowerCase() &&
-        j.title.toLowerCase() === job.title.toLowerCase())
+  return savedJobs.some((j) =>
+    job.linkedinJobId && j.linkedinJobId
+      ? j.linkedinJobId === job.linkedinJobId
+      : j.company.toLowerCase() === job.company.toLowerCase() &&
+        j.title.toLowerCase() === job.title.toLowerCase()
   );
 }
 
@@ -865,7 +867,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   }
   const bundle = {
     app: "YouDoYou LinkedIn Clipper & ATS Apply Sidekick",
-    version: "2.1.0",
+    version: "2.1.1",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };
