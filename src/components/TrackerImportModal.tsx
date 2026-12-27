@@ -164,45 +164,47 @@ export function TrackerImportModal({
                   Select none
                 </button>
                 <button type="button" onClick={() => changeText("")} className="hover:underline">
-                  Use another file
+                  {fileName ? "Use another file" : "Start over"}
                 </button>
               </div>
             </div>
           ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  void readFile(e.dataTransfer.files[0]);
-                }}
-                className="flex w-full flex-col items-center gap-1.5 rounded-xl border border-dashed border-hairline-strong bg-surface-well px-4 py-8 text-center transition-colors hover:bg-surface-hover"
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                void readFile(e.dataTransfer.files[0]);
+              }}
+              className="flex w-full flex-col items-center gap-1.5 rounded-xl border border-dashed border-hairline-strong bg-surface-well px-4 py-8 text-center transition-colors hover:bg-surface-hover"
+            >
+              <Upload className="h-5 w-5 text-tone-info-ink" />
+              <span className="text-sm font-semibold text-ink-1">
+                Choose applications.md
+              </span>
+              <span className="text-xs text-ink-2">or drop it here</span>
+            </button>
+          )}
+
+          {/* Stays while the preview shows, so a table can be typed or pasted in parts */}
+          {!(hasRows && fileName) && (
+            <div>
+              <label
+                htmlFor="tracker-import-text"
+                className="text-xs font-semibold text-ink-1"
               >
-                <Upload className="h-5 w-5 text-tone-info-ink" />
-                <span className="text-sm font-semibold text-ink-1">
-                  Choose applications.md
-                </span>
-                <span className="text-xs text-ink-2">or drop it here</span>
-              </button>
-              <div>
-                <label
-                  htmlFor="tracker-import-text"
-                  className="text-xs font-semibold text-ink-1"
-                >
-                  Or paste the table
-                </label>
-                <textarea
-                  id="tracker-import-text"
-                  rows={5}
-                  value={text}
-                  onChange={(e) => changeText(e.target.value)}
-                  placeholder="| Date | Company | Role | Score | Status | Notes |"
-                  className="mt-1.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:ring-2 focus:ring-tone-info-bg focus:outline-none"
-                />
-              </div>
-            </>
+                {hasRows ? "Your pasted table" : "Or paste the table"}
+              </label>
+              <textarea
+                id="tracker-import-text"
+                rows={5}
+                value={text}
+                onChange={(e) => changeText(e.target.value)}
+                placeholder="| Date | Company | Role | Score | Status | Notes |"
+                className="mt-1.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:ring-2 focus:ring-tone-info-bg focus:outline-none"
+              />
+            </div>
           )}
 
           {fileError && (
