@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { once } from "node:events";
 
 const binary = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium-browser"].find(existsSync);
+  // Prefer the native Linux binary. A launcher can close inherited CDP pipes.
+  "/opt/google/chrome/chrome", "/usr/bin/google-chrome",
+  "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(existsSync);
 
 export async function offlineDOM(t) {
   if (!binary) {
@@ -40,11 +42,22 @@ export async function offlineDOM(t) {
       }
     }
   });
-  proc.on("exit", () => {
-    for (const { reject } of pending.values()) reject(new Error("Browser exited. " + stderr));
+  let disconnected;
+  function fail(reason) {
+    disconnected ??= new Error("Browser connection ended (" + reason + "). " + stderr);
+    for (const { reject } of pending.values()) reject(disconnected);
     pending.clear();
-  });
+  }
+  proc.on("exit", (code, signal) => fail(signal || code));
+  proc.on("error", error => fail(error.code));
+  // Linux may reset the read pipe as a normal part of closing Chrome.
+  // No pending command can succeed after either pipe closes.
+  for (const pipe of [proc.stdio[3], proc.stdio[4]]) {
+    pipe.on("error", error => fail(error.code));
+    pipe.on("close", () => fail("closed pipe"));
+  }
   function call(method, params = {}) {
+    if (disconnected) return Promise.reject(disconnected);
     return new Promise((resolve, reject) => {
       const id = ++serial;
       pending.set(id, { resolve, reject });
@@ -60,7 +73,8 @@ export async function offlineDOM(t) {
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   });
   const { targetInfos } = await call("Target.getTargets");
-  const targetId = targetInfos.find(info => info.type === "page" && info.url === "about:blank").targetId;
+  const blank = targetInfos.find(info => info.type === "page" && info.url === "about:blank");
+  const { targetId } = blank || await call("Target.createTarget", { url: "about:blank" });
   ({ sessionId } = await call("Target.attachToTarget", { targetId, flatten: true }));
   await call("Network.enable");
   await call("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
