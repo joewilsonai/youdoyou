@@ -1,3 +1,4 @@
+import { isVoiceTranscriptNote } from "./board-sync";
 import type { ExperienceItem, FlaggedResumeTerm, FlaggedTermLocation, MasterResume, ProjectItem, TailoredResumeResult } from "./types";
 import type { MasterFoldPatch } from "./ai-engine";
 
@@ -13,6 +14,8 @@ export function cleanText(value: unknown): string {
 
 export function fact(value: unknown): string {
   const text = cleanText(value);
+  // A legacy fold may already have combined a transcript with a résumé field.
+  if (isVoiceTranscriptNote(text)) return "";
   return instructionLike(text) || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u202a-\u202e\u2066-\u2069]/.test(text) ? "" : text;
 }
 
@@ -70,7 +73,7 @@ export function canvasPatch(master: MasterResume, notes: string[]): MasterFoldPa
   const newRoles: NonNullable<MasterFoldPatch["newRoles"]> = [];
   const highlights: string[] = [];
   for (const note of notes) {
-    if (typeof note !== "string" || instructionLike(note)) continue;
+    if (typeof note !== "string" || isVoiceTranscriptNote(note) || instructionLike(note)) continue;
     const match = note.trim().match(/^\[([a-z_]+)(?::\s*([^\]]+))?\]\s*([\s\S]*)$/i);
     const tag = match?.[1].toUpperCase() || "RAW";
     const title = fact(match?.[2]);

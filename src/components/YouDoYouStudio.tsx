@@ -27,6 +27,7 @@ import {
   buildDemoBoardCards,
   findNonOverlappingSlot,
   getUnfoldedCanvasNotes,
+  isVoiceTranscriptCard,
   markCanvasNotesFolded,
   masterResumeToBoardCards,
   serializeCardsForMasterFold,
@@ -1112,6 +1113,12 @@ export function YouDoYouStudio() {
     [boardCards]
   );
 
+  const hasScoringEvidence = Boolean(
+    liveBoardNotes.length || master.experience.length || master.projects?.length ||
+    master.coreCompetencies?.length || master.education?.length ||
+    master.certifications?.length || master.summary?.trim()
+  );
+
   const currentMasterHash = useMemo(
     () => computeMasterFingerprint(master, liveBoardNotes),
     [master, liveBoardNotes]
@@ -1219,7 +1226,7 @@ export function YouDoYouStudio() {
     importedWs?: ApplicationWorkspace,
     background=false
   ): Promise<string | null> => {
-    if (master.experience.length === 0 && boardCards.length === 0) {
+    if (!hasScoringEvidence) {
       showToast(
         "error",
         "Upload your resume or add notes to the Notes board first so we can score honestly against your background."
@@ -1562,7 +1569,7 @@ export function YouDoYouStudio() {
     const clean = line.trim();
     if (!clean) return cards;
     const CARD_TITLE = "Verified Skills & Live Resume Edits";
-    const existingIdx = cards.findIndex((c) => c.title === CARD_TITLE);
+    const existingIdx = cards.findIndex((c) => !isVoiceTranscriptCard(c) && c.title === CARD_TITLE);
     if (existingIdx !== -1) {
       const existing = cards[existingIdx];
       if (existing.text.toLowerCase().includes(clean.toLowerCase())) {
@@ -1746,7 +1753,7 @@ export function YouDoYouStudio() {
 
   const scoreSavedJobs = async () => {
     if (batchId.current || !user || !cloudReadyRef.current || !pendingLinkedInCount) return;
-    if(!master.experience.length && !boardCards.length) {
+    if (!hasScoringEvidence) {
       showToast("error","Add your résumé before scoring saved jobs.");
       return;
     }

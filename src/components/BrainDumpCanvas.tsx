@@ -22,6 +22,7 @@ import {
   CARD_WIDTH,
   estimateCardHeight,
   findNonOverlappingSlot,
+  isVoiceTranscriptCard,
   type BrainDumpCard,
   type DumpTag,
 } from "@/lib/board-sync";
@@ -337,7 +338,7 @@ export function BrainDumpCanvas({
   const pullAndOptimizeLink = async (cardId: string, rawUrl: string) => {
     const cleanUrl = rawUrl.trim();
     const original = cardsRef.current.find(card => card.id === cardId);
-    if (!cleanUrl || !original || fetchingCardId) return;
+    if (!cleanUrl || !original || isVoiceTranscriptCard(original) || fetchingCardId) return;
     setFetchingCardId(cardId);
     try {
       const res = await requestAi("fetch-proof", aiSettings, {
@@ -365,7 +366,7 @@ export function BrainDumpCanvas({
       )) return;
       onChangeCards(
         cardsRef.current.map((c) =>
-          c.id === cardId
+          c.id === cardId && !isVoiceTranscriptCard(c)
             ? {
                 ...c,
                 linkUrl: json.url || cleanUrl,
@@ -526,7 +527,7 @@ export function BrainDumpCanvas({
   const updateCard = (id: string, patch: Partial<BrainDumpCard>) => {
     onChangeCards(
       cards.map((c) =>
-        c.id === id
+        c.id === id && !isVoiceTranscriptCard(c)
           ? {
               ...c,
               ...patch,
@@ -607,7 +608,14 @@ export function BrainDumpCanvas({
     spawnCard("raw", "", { coords: { x, y }, autoFocus: true });
   };
 
-  const renderSourceBadge = (card: BrainDumpCard) => {
+  const renderSourceBadge = (card: BrainDumpCard, transcript: boolean) => {
+    if (transcript) {
+      return (
+        <span className="whitespace-nowrap rounded-full border border-hairline bg-surface-well px-2 py-0.5 text-sm font-semibold text-ink-2">
+          Read only
+        </span>
+      );
+    }
     if (card.source === "master_sync") {
       return (
         <span
@@ -648,7 +656,23 @@ export function BrainDumpCanvas({
     );
   };
 
-  const renderCardBody = (card: BrainDumpCard) => {
+  const renderCardBody = (card: BrainDumpCard, transcript: boolean) => {
+    if (transcript) {
+      return (
+        <div className="min-w-0 space-y-2 p-3">
+          <p className="text-sm leading-snug text-ink-2">
+            We don’t use this transcript for your résumé or job scores.
+          </p>
+          <textarea
+            aria-label="Saved coaching transcript"
+            readOnly
+            rows={4}
+            value={[card.title, card.subtitle, card.metricValue, card.linkUrl, card.text].filter(Boolean).join("\n")}
+            className="w-full min-w-0 resize-none border-0 bg-transparent p-0 text-sm leading-snug text-ink-1"
+          />
+        </div>
+      );
+    }
     const isFetchingThis = fetchingCardId === card.id;
     const linkCandidate = card.linkUrl || detectFirstUrl(card.text);
 
@@ -978,7 +1002,8 @@ export function BrainDumpCanvas({
               </div>
 
               {cards.map((card) => {
-                const meta = TAG_META[card.tag] || TAG_META.raw;
+                const transcript = isVoiceTranscriptCard(card);
+                const meta = transcript ? TAG_META.raw : TAG_META[card.tag] || TAG_META.raw;
                 const isDragging = draggingId === card.id;
                 const isRecentlySpawned = recentlySpawnedId === card.id;
 
@@ -1013,25 +1038,25 @@ export function BrainDumpCanvas({
                         <span
                           className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-semibold ${meta.pill}`}
                         >
-                          {meta.label}
+                          {transcript ? "Transcript" : meta.label}
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
-                        {renderSourceBadge(card)}
+                        {renderSourceBadge(card, transcript)}
                         <button
                           type="button"
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={() => deleteCard(card.id)}
                           className="rounded-[10px] p-1 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
-                          title="Delete card"
-                          aria-label="Delete card"
+                          title={transcript ? "Delete transcript card" : "Delete card"}
+                          aria-label={transcript ? "Delete transcript card" : "Delete card"}
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
                       </div>
                     </div>
 
-                    {renderCardBody(card)}
+                    {renderCardBody(card, transcript)}
                   </article>
                 );
               })}
@@ -1042,7 +1067,8 @@ export function BrainDumpCanvas({
           {cards.length > 0 && (
             <div className="grid min-w-0 gap-3 p-4 md:hidden">
               {cards.map((card) => {
-                const meta = TAG_META[card.tag] || TAG_META.raw;
+                const transcript = isVoiceTranscriptCard(card);
+                const meta = transcript ? TAG_META.raw : TAG_META[card.tag] || TAG_META.raw;
                 const isRecentlySpawned = recentlySpawnedId === card.id;
 
                 return (
@@ -1057,23 +1083,23 @@ export function BrainDumpCanvas({
                       <span
                         className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-semibold ${meta.pill}`}
                       >
-                        {meta.label}
+                        {transcript ? "Transcript" : meta.label}
                       </span>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {renderSourceBadge(card)}
+                        {renderSourceBadge(card, transcript)}
                         <button
                           type="button"
                           onClick={() => deleteCard(card.id)}
                           className="rounded-[10px] p-1 text-ink-3 transition-colors hover:bg-tone-stop-bg hover:text-tone-stop-ink"
-                          title="Delete card"
-                          aria-label="Delete card"
+                          title={transcript ? "Delete transcript card" : "Delete card"}
+                          aria-label={transcript ? "Delete transcript card" : "Delete card"}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
 
-                    {renderCardBody(card)}
+                    {renderCardBody(card, transcript)}
                   </article>
                 );
               })}

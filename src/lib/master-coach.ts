@@ -1,4 +1,4 @@
-import type { BrainDumpCard } from "./board-sync";
+import { isUserNote, isVoiceTranscriptNote, type BrainDumpCard } from "./board-sync";
 import type { MasterResume } from "./types";
 
 export type CoachDimensionId = "contact" | "positioning" | "impact" | "proof";
@@ -266,7 +266,7 @@ function formatRoleLabel(role: string, company: string): string {
 }
 
 function isLiveUserCard(card: BrainDumpCard): boolean {
-  if (card.source === "master_sync") return false;
+  if (!isUserNote(card)) return false;
   return Boolean(
     card.text?.trim() ||
       card.title?.trim() ||
@@ -323,7 +323,8 @@ export function analyzeMasterResumeHealth(
   // 2. Positioning & Target Roles (max 20)
   const headlineTrim = (master.headline || "").trim();
   const hasHeadline = headlineTrim.length >= 3;
-  const summaryLen = (master.summary || "").trim().length;
+  const summary = (master.summary || "").trim();
+  const summaryLen = isVoiceTranscriptNote(summary) ? 0 : summary.length;
   const cleanTargetRoles = (master.targetRoles || [])
     .map((r) => r.trim())
     .filter(Boolean);

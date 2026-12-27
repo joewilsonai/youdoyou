@@ -335,6 +335,25 @@ export function buildDemoBoardCards(master: MasterResume): BrainDumpCard[] {
   return masterResumeToBoardCards(master, userStickies);
 }
 
+// Earlier clients pinned both speakers, including unfinished turns, together.
+// Recognize their serialized notes too, before treating text as evidence.
+export function isVoiceTranscriptNote(note: string): boolean {
+  return /^\s*\[[a-z_]+:\s*Real-Talk Liz Notes\b/i.test(note) ||
+    /\bReal-Talk Liz(?: Notes\s*(?:—|$)|:)/i.test(note);
+}
+
+export function isVoiceTranscriptCard(card: BrainDumpCard): boolean {
+  return card.source === "voice_nebula" ||
+    /^voice-\d+$/.test(card.id) ||
+    card.title?.trim() === "Real-Talk Liz Notes" ||
+    isVoiceTranscriptNote(card.text);
+}
+
+export function isUserNote(card: BrainDumpCard): boolean {
+  // Older typed cards may have no source field.
+  return (card.source === "user_note" || card.source === undefined) && !isVoiceTranscriptCard(card);
+}
+
 function hasCardContent(card: BrainDumpCard): boolean {
   return (
     card.text.trim().length > 0 ||
@@ -363,7 +382,7 @@ export function getUnfoldedCanvasNotes(
 ): BrainDumpCard[] {
   return cards.filter(
     (c) =>
-      c.source !== "master_sync" &&
+      isUserNote(c) &&
       !c.folded &&
       c.tag !== "dealbreaker" &&
       hasCardContent(c)
@@ -387,7 +406,7 @@ export function markCanvasNotesFolded(
   if (foldedIds.length === 0) return cards;
   const idSet = new Set(foldedIds);
   return cards.map((card) =>
-    idSet.has(card.id) ? { ...card, folded: true } : card
+    idSet.has(card.id) && isUserNote(card) ? { ...card, folded: true } : card
   );
 }
 
@@ -400,7 +419,7 @@ export function serializeLiveBoardNotes(cards: BrainDumpCard[]): string[] {
   return cards
     .filter(
       (c) =>
-        c.source !== "master_sync" &&
+        isUserNote(c) &&
         (!c.folded || c.tag === "dealbreaker") &&
         hasCardContent(c)
     )

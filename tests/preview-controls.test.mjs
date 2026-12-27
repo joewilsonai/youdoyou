@@ -149,6 +149,35 @@ async function controls(name, props, requestAi) {
   };
 }
 
+test("saved coaching transcripts stay readable and removable on both boards, even with a project link", async () => {
+  const cards = [
+    { id: "prior", tag: "win", source: "voice_nebula", folded: true, text: "Coach suggested https://work.example.com" },
+    { id: "voice-1730221000000", tag: "project", source: "user_note", text: "Candidate answer", linkUrl: "https://work.example.com/report" },
+  ];
+  const markup = await render("BrainDumpCanvas", { cards });
+  assert.equal(markup.match(/Read only/g)?.length, 4);
+  assert.equal(markup.match(/Coach suggested/g)?.length, 2);
+  assert.equal(markup.match(/Candidate answer/g)?.length, 2);
+  assert.equal(markup.match(/aria-label="Delete transcript card"/g)?.length, 4);
+  assert.match(markup, /résumé or job scores/);
+  assert.doesNotMatch(markup, /data-card-field|excerpt|Added ✓|New note<\/span>|>Win<\/span>/i);
+  const updates = [];
+  const ordinary = { id: "ordinary", tag: "win", text: "My own note", source: "user_note" };
+  const board = await controls("BrainDumpCanvas", {
+    cards: [...cards, ordinary],
+    onChangeCards(next) { updates.push(next); },
+  });
+  const items = board();
+  const transcripts = items.filter(item => item["aria-label"] === "Saved coaching transcript");
+  assert.equal(transcripts.length, 4);
+  assert.ok(transcripts.every(item => item.readOnly && !item.onChange));
+  const edits = items.filter(item => item["data-card-field"] === "text");
+  assert.equal(edits.length, 2);
+  assert.ok(edits.every(item => item.value === ordinary.text));
+  items.find(item => item["aria-label"] === "Delete transcript card").onClick();
+  assert.deepEqual(updates[0], [cards[1], ordinary]);
+});
+
 test("pasting a link does not spend a run and declining the excerpt preserves the note", async () => {
   let runs = 0;
   const updates = [];
