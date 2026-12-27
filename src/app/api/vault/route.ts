@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { BrainDumpCard } from "@/lib/board-sync";
+import { isReservedRowId, LIZ_MEMORY_ROW_ID } from "@/lib/linkedin-queue";
 import { sanitizeLizMemory } from "@/lib/storage";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -7,8 +8,6 @@ import type {
   LizMemoryEntry,
   MasterResume,
 } from "@/lib/types";
-
-const LIZ_MEMORY_ROW_ID = "__liz_memory__";
 
 export async function GET() {
   try {
@@ -43,7 +42,7 @@ export async function GET() {
       : [];
 
     const workspaces = allRows
-      .filter((r) => r.id !== LIZ_MEMORY_ROW_ID)
+      .filter((r) => !isReservedRowId(r.id as string))
       .map((r) => r.payload as ApplicationWorkspace);
 
     return NextResponse.json({
@@ -127,11 +126,11 @@ export async function PUT(request: Request) {
 
     if (Array.isArray(body.workspaces)) {
       const nonDemo = body.workspaces.filter(
-        (w) => !w.isDemo && w.id !== LIZ_MEMORY_ROW_ID
+        (w) => !w.isDemo && !isReservedRowId(w.id)
       );
       const keepIds = nonDemo.map((w) => w.id);
 
-      // Remove deleted workspaces cleanly (never touch reserved Liz memory row)
+      // Remove deleted workspaces cleanly (never touch Liz memory or saved LinkedIn jobs)
       const { data: existingRows } = await supabase
         .from("youdoyou_workspaces")
         .select("id")
@@ -139,7 +138,7 @@ export async function PUT(request: Request) {
 
       const toDelete = (existingRows || [])
         .map((r) => r.id as string)
-        .filter((id) => id !== LIZ_MEMORY_ROW_ID && !keepIds.includes(id));
+        .filter((id) => !isReservedRowId(id) && !keepIds.includes(id));
 
       if (toDelete.length > 0) {
         await supabase

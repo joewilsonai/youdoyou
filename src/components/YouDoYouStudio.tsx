@@ -32,6 +32,11 @@ import {
   masterResumeToMarkdown,
   renderAtsCvHtml,
 } from "@/lib/cv-renderer";
+import {
+  linkedInJobKey,
+  MAX_JOBS_PER_SYNC,
+  mergeLinkedInQueues,
+} from "@/lib/linkedin-queue";
 import { buildApplyPacketFromWorkspace } from "@/lib/inbox-agent";
 import {
   analyzeMasterResumeHealth,
@@ -130,53 +135,34 @@ const WARMTH_RANK: Record<RelationshipWarmth, number> = {
   hiring_manager_direct: 5,
 };
 
-function linkedInJobKey(job: SavedLinkedInJob): string {
-  if (job.linkedinJobId) return `li:${job.linkedinJobId}`;
-  return `txt:${job.company.trim().toLowerCase()}::${job.title.trim().toLowerCase()}`;
+/** Puts jobs in the signed-in user's account. False when any of them did not arrive. */
+async function saveJobsToAccount(jobs: SavedLinkedInJob[]): Promise<boolean> {
+  try {
+    for (let i = 0; i < jobs.length; i += MAX_JOBS_PER_SYNC) {
+      const res = await fetch("/api/linkedin-queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobs: jobs.slice(i, i + MAX_JOBS_PER_SYNC) }),
+      });
+      if (!res.ok) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-function mergeLinkedInQueues(
-  existing: SavedLinkedInJob[],
-  incoming: SavedLinkedInJob[]
-): SavedLinkedInJob[] {
-  const byKey = new Map<string, SavedLinkedInJob>();
-  for (const item of existing) {
-    byKey.set(linkedInJobKey(item), item);
+async function removeJobsFromAccount(keys: string[]): Promise<boolean> {
+  try {
+    const res = await fetch("/api/linkedin-queue", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keys }),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
-  for (const item of incoming) {
-    const key = linkedInJobKey(item);
-    const prev = byKey.get(key);
-    if (prev) {
-      const prevContacts = prev.contacts || [];
-      const nextContacts = item.contacts || [];
-      byKey.set(key, {
-        ...prev,
-        ...item,
-        id: prev.id || item.id,
-        rawText:
-          item.rawText.length >= prev.rawText.length ? item.rawText : prev.rawText,
-        contacts:
-          nextContacts.length >= prevContacts.length ? nextContacts : prevContacts,
-        connectionsCount: Math.max(
-          prev.connectionsCount || 0,
-          item.connectionsCount || 0
-        ) || undefined,
-        alumniCount: Math.max(
-          prev.alumniCount || 0,
-          item.alumniCount || 0
-        ) || undefined,
-        connectionsSummary: item.connectionsSummary || prev.connectionsSummary,
-        evaluatedWorkspaceId:
-          prev.evaluatedWorkspaceId || item.evaluatedWorkspaceId,
-        importedAt: prev.importedAt || item.importedAt,
-      });
-    } else {
-      byKey.set(key, item);
-    }
-  }
-  return Array.from(byKey.values()).sort((a, b) =>
-    (b.savedAt || "").localeCompare(a.savedAt || "")
-  );
 }
 
 function mergeInboxCaptures(
@@ -354,6 +340,36 @@ export function YouDoYouStudio() {
   }, [postToExtension]);
 
   const knownLinkedInKeysRef = useRef<Set<string>>(new Set());
+
+  // Signed in, the account holds the saved jobs and this browser only keeps the ones
+  // that have not arrived there yet. Not signed in, this browser is all there is.
+  const storeSavedJobs = useCallback(async (changed: SavedLinkedInJob[]) => {
+    if (changed.length === 0) return;
+    saveLinkedInQueue(mergeLinkedInQueues(loadLinkedInQueue(), changed));
+    if (!cloudReadyRef.current) return;
+    if (!(await saveJobsToAccount(changed))) return;
+    const arrived = new Set(changed.map(linkedInJobKey));
+    saveLinkedInQueue(
+      loadLinkedInQueue().filter((j) => !arrived.has(linkedInJobKey(j)))
+    );
+  }, []);
+
+  const loadAccountJobs = useCallback(async () => {
+    if (!cloudReadyRef.current) return;
+    await storeSavedJobs(loadLinkedInQueue());
+    try {
+      const res = await fetch("/api/linkedin-queue", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { jobs?: SavedLinkedInJob[] };
+      const accountJobs = data.jobs || [];
+      for (const item of accountJobs) {
+        knownLinkedInKeysRef.current.add(linkedInJobKey(item));
+      }
+      setLinkedInQueue((prev) => mergeLinkedInQueues(accountJobs, prev));
+    } catch {
+      // Offline: what this browser has stays on screen
+    }
+  }, [storeSavedJobs]);
   const knownInboxIdsRef = useRef<Set<string>>(new Set());
 
   // LinkedIn & ATS Sidekick Chrome Extension v2.0 Bridge (event-driven postMessage listener)
@@ -393,11 +409,10 @@ export function YouDoYouStudio() {
             knownLinkedInKeysRef.current.add(linkedInJobKey(item));
           }
 
-          setLinkedInQueue((prev) => {
-            const merged = mergeLinkedInQueues(prev, incomingList);
-            saveLinkedInQueue(merged);
-            return merged;
-          });
+          setLinkedInQueue((prev) => mergeLinkedInQueues(prev, incomingList));
+          void storeSavedJobs(newlyAdded);
+          // A job that left the extension while this page was opening is in the account
+          if (msg.type === "YOUDOYOU_EXT_READY") void loadAccountJobs();
 
           if (msg.type === "YOUDOYOU_EXT_JOBS" && newlyAdded.length > 0) {
             const first = newlyAdded[0];
@@ -469,7 +484,7 @@ export function YouDoYouStudio() {
       window.removeEventListener("message", handleExtensionMessage);
       clearTimeout(retryTimer);
     };
-  }, [postToExtension, showToast]);
+  }, [postToExtension, showToast, storeSavedJobs, loadAccountJobs]);
 
   // Boot: Check Supabase session + cloud vault OR demo state
   useEffect(() => {
@@ -583,6 +598,7 @@ export function YouDoYouStudio() {
               setOnboardingOpen(true);
             }
             cloudReadyRef.current = true;
+            void loadAccountJobs();
             consumePendingLinkedInImport();
           } else {
             // INTERACTIVE DEMO MODE: Keeps Maya Chen + 3 rich sample jobs for LinkedIn browsers
@@ -622,7 +638,7 @@ export function YouDoYouStudio() {
     return () => {
       active = false;
     };
-  }, [refreshQuota, consumePendingLinkedInImport]);
+  }, [refreshQuota, consumePendingLinkedInImport, loadAccountJobs]);
 
   useEffect(() => {
     if (!authLoaded) return;
@@ -807,6 +823,8 @@ export function YouDoYouStudio() {
   const handleSignOut = async () => {
     const supabase = getSupabaseBrowserClient();
     if (supabase) await supabase.auth.signOut();
+    cloudReadyRef.current = false;
+    setLinkedInQueue([]);
     setUser(null);
     setDemoBypass(false);
     setLizMemory([]);
@@ -824,6 +842,7 @@ export function YouDoYouStudio() {
       masterResumeMarkdown: masterResumeToMarkdown(master),
       youDoYouCanvasCards: boardCards,
       workspaces,
+      savedLinkedInJobs: linkedInQueue,
       realTalkLizMemory: lizMemory,
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], {
@@ -850,6 +869,7 @@ export function YouDoYouStudio() {
     window.localStorage.removeItem("youdoyou.workspaces.v1");
     window.localStorage.removeItem("youdoyou.linkedinQueue.v1");
     window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    postToExtension("YOUDOYOU_WEB_CLEAR_ALL");
     saveInboxCaptures([]);
     clearLizMemory(user?.id || null);
     clearLizMemory(null);
@@ -884,6 +904,9 @@ export function YouDoYouStudio() {
     }
     window.localStorage.clear();
     window.sessionStorage.clear();
+    postToExtension("YOUDOYOU_WEB_CLEAR_ALL");
+    cloudReadyRef.current = false;
+    setLinkedInQueue([]);
     setUser(null);
     setDemoBypass(false);
     setAccountModalOpen(false);
@@ -1945,15 +1968,20 @@ export function YouDoYouStudio() {
 
     if (workspaceId) {
       const now = new Date().toISOString();
-      setLinkedInQueue((prev) => {
-        const next = prev.map((item) =>
+      setLinkedInQueue((prev) =>
+        prev.map((item) =>
           item.id === saved.id
             ? { ...item, importedAt: item.importedAt || now, evaluatedWorkspaceId: workspaceId }
             : item
-        );
-        saveLinkedInQueue(next);
-        return next;
-      });
+        )
+      );
+      void storeSavedJobs([
+        {
+          ...saved,
+          importedAt: saved.importedAt || now,
+          evaluatedWorkspaceId: workspaceId,
+        },
+      ]);
       postToExtension("YOUDOYOU_WEB_MARK_IMPORTED", {
         ids: [saved.id],
         workspaceMap: { [saved.id]: workspaceId },
@@ -1966,33 +1994,39 @@ export function YouDoYouStudio() {
     return false;
   };
 
+  const dropSavedJobs = async (gone: SavedLinkedInJob[]) => {
+    const keys = new Set(gone.map(linkedInJobKey));
+    const keep = (item: SavedLinkedInJob) => !keys.has(linkedInJobKey(item));
+    setLinkedInQueue((prev) => prev.filter(keep));
+    saveLinkedInQueue(loadLinkedInQueue().filter(keep));
+    if (!cloudReadyRef.current || keys.size === 0) return;
+    if (!(await removeJobsFromAccount([...keys]))) {
+      showToast("error", "Could not remove that from your account. Try again.");
+      void loadAccountJobs();
+    }
+  };
+
   const handleRemoveSavedLinkedInJob = (id: string) => {
-    setLinkedInQueue((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      saveLinkedInQueue(next);
-      return next;
+    const gone = linkedInQueue.filter((item) => item.id === id);
+    void dropSavedJobs(gone);
+    postToExtension("YOUDOYOU_WEB_REMOVE_JOB", {
+      id,
+      key: gone[0] ? linkedInJobKey(gone[0]) : undefined,
     });
-    postToExtension("YOUDOYOU_WEB_REMOVE_JOB", { id });
   };
 
   const handleClearEvaluatedLinkedIn = () => {
-    setLinkedInQueue((prev) => {
-      const next = prev.filter((item) => !item.evaluatedWorkspaceId);
-      saveLinkedInQueue(next);
-      return next;
-    });
+    void dropSavedJobs(linkedInQueue.filter((item) => item.evaluatedWorkspaceId));
     postToExtension("YOUDOYOU_WEB_CLEAR_IMPORTED");
   };
 
   const handleImportLinkedInJson = (incoming: SavedLinkedInJob[]): number => {
-    let addedCount = 0;
-    setLinkedInQueue((prev) => {
-      const existingKeys = new Set(prev.map(linkedInJobKey));
-      addedCount = incoming.filter((j) => !existingKeys.has(linkedInJobKey(j))).length;
-      const merged = mergeLinkedInQueues(prev, incoming);
-      saveLinkedInQueue(merged);
-      return merged;
-    });
+    const existingKeys = new Set(linkedInQueue.map(linkedInJobKey));
+    const addedCount = incoming.filter(
+      (j) => !existingKeys.has(linkedInJobKey(j))
+    ).length;
+    setLinkedInQueue((prev) => mergeLinkedInQueues(prev, incoming));
+    void storeSavedJobs(incoming);
     return addedCount || incoming.length;
   };
 

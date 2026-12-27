@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.0.1";
+  const VERSION = "2.1.0";
   if (window.__YOUDOYOU_BRIDGE_VERSION__ === VERSION) {
     // Already running this version — just re-announce full state
     chrome.runtime
@@ -87,6 +87,7 @@
           const res = await chrome.runtime.sendMessage({
             type: "REMOVE_JOB",
             id: msg.id,
+            key: msg.key,
           });
           if (res?.ok) {
             postToPage("YOUDOYOU_EXT_JOBS", { jobs: res.jobs || [] });
@@ -120,6 +121,7 @@
         case "YOUDOYOU_WEB_CLEAR_ALL": {
           const res = await chrome.runtime.sendMessage({
             type: "CLEAR_ALL_JOBS",
+            accountWiped: true,
           });
           if (res?.ok) {
             postToPage("YOUDOYOU_EXT_JOBS", { jobs: res.jobs || [] });
