@@ -6,6 +6,7 @@ import type {
   StatusHistoryEntry,
   StatusHistoryEventType,
   TrackerStatus,
+  VerdictLevel,
 } from "./types";
 
 /**
@@ -416,6 +417,41 @@ export function getEffectiveStatusHistory(
     timestamp: ws.createdAt || ws.job.fetchedAt || ws.updatedAt,
   });
   return fallback.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+const fitLabels: Record<VerdictLevel, string> = {
+  strong_apply: "Strong fit",
+  apply_tailored: "Worth a shot",
+  stretch: "It’s a stretch",
+  skip: "Probably skip it",
+};
+
+/** Prefer the saved verdict. Closed postings and employer warnings take precedence. */
+export function jobFitLabel({ job, evaluation, imported }: Pick<ApplicationWorkspace, "job" | "evaluation" | "imported">): string {
+  if (job.livenessStatus === "closed") return "Likely closed";
+  if (imported?.score === null) return "Unscored";
+  const risk = evaluation.blockG_legitimacy;
+  if (risk?.trustLevel === "high_risk" || risk?.promptInjectionDetected) return "Check the employer first";
+  return fitLabels[evaluation.verdict] ?? "Review the fit";
+}
+
+/** Only for averages and file previews, which have no saved verdict. */
+export function fitBand(score: number): string {
+  return score >= 4 ? "Strong fit" : score >= 3.3 ? "Good fit" : score >= 2.6 ? "Stretch" : "Low fit";
+}
+
+/** Old timeline entries include scores. Keep the original records for file exports. */
+export function visibleStatusHistory(ws: ApplicationWorkspace): StatusHistoryEntry[] {
+  return getEffectiveStatusHistory(ws).map(entry => {
+    if (entry.type !== "evaluated" && entry.type !== "rescored") return entry;
+    const numeric = /\d(?:\.\d+)?\s*(?:\/|out of)\s*5\b/i;
+    if (!numeric.test(entry.label) && !numeric.test(entry.detail ?? "")) return entry;
+    return {
+      ...entry,
+      label: entry.type === "rescored" ? "Updated job fit" : "Checked job fit",
+      detail: numeric.test(entry.detail ?? "") ? undefined : entry.detail,
+    };
+  });
 }
 
 /** An imported job whose file had no score: overallScore holds 0, not a verdict. */

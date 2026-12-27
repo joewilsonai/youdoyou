@@ -7,7 +7,7 @@ import {
   needsDirectApplyLookup,
   type DirectApplySearchResult,
 } from "@/lib/direct-apply-utils";
-import { WARMTH_META } from "@/lib/workspace-utils";
+import { jobFitLabel, WARMTH_META } from "@/lib/workspace-utils";
 import type { ApplicationWorkspace, EvaluationReport, WorkspaceRefreshScope } from "@/lib/types";
 import { CompanyBrief } from "./CompanyBrief";
 import { JobFlowHeading } from "./JobFlowHeading";
@@ -83,8 +83,8 @@ export function ScorecardTab({
   workspace, onCompanyPage, isMasterStale, isRefreshing, isFindingDirectAuto, flaggedTermsCount = 0,
   onGoTailor, onMarkSkipped, onFindDirectLink, onRefreshWorkspace, onAddProofAndRescore,
 }: ScorecardTabProps) {
-  const { job, evaluation, relationship, previousOverallScore } = workspace;
-  const { overallScore, blockC_gaps: gaps, blockD_compLevel: pay, blockE_tailorPlan: plan, blockG_legitimacy: risk } = evaluation;
+  const { job, evaluation, relationship } = workspace;
+  const { blockC_gaps: gaps, blockD_compLevel: pay, blockE_tailorPlan: plan, blockG_legitimacy: risk } = evaluation;
   const { strength, concern } = highlights(workspace);
   const [expanded, setExpanded] = useState(false);
   const [findingDirect, setFindingDirect] = useState(false);
@@ -92,34 +92,23 @@ export function ScorecardTab({
   const original = navigationUrl(job.url);
   const direct = navigationUrl(job.directApplyUrl);
   const busy = findingDirect || isFindingDirectAuto || isRefreshing;
-  const skip = evaluation.verdict === "skip" || overallScore < 2.6;
-  const verdict = job.livenessStatus === "closed" ? "Likely closed."
-    : risk.trustLevel === "high_risk" || risk.promptInjectionDetected ? "Check the employer first."
-    : skip ? "Probably skip it." : evaluation.verdict === "strong_apply" ? "Strong fit."
-    : evaluation.verdict === "stretch" ? "It’s a stretch." : "Worth a shot.";
-
   return (
     <section className="flow-screen">
       <JobFlowHeading context={[job.title, job.company].filter(Boolean).join(" at ")}>
-        Should I apply? <span>{verdict}</span>
+        Should I apply? <span>{jobFitLabel(workspace)}.</span>
       </JobFlowHeading>
       <div className="flow-verdict">
-        <div className="flow-score">
-          <strong>{overallScore.toFixed(1)}</strong> <span>out of 5</span>
+        <div className="flow-reason">
+          {strength ? <Check className="flow-good" aria-hidden="true" /> : <Minus aria-hidden="true" />}
+          <p>
+            <span className="sr-only">In your favor. </span>
+            {strength?.status === "partial" && <span className="flow-note">Related experience · </span>}
+            {strength?.evidenceQuote || "No clear match yet. Check the requirements against your experience."}
+          </p>
         </div>
-        <div>
-          <div className="flow-reason">
-            {strength ? <Check className="flow-good" aria-hidden="true" /> : <Minus aria-hidden="true" />}
-            <p>
-              <span className="sr-only">In your favor. </span>
-              {strength?.status === "partial" && <span className="flow-note">Related experience · </span>}
-              {strength?.evidenceQuote || "No clear match yet. Check the requirements against your experience."}
-            </p>
-          </div>
-          <div className="flow-reason">
-            {concern ? <X className="flow-bad" aria-hidden="true" /> : <Minus aria-hidden="true" />}
-            <p><span className="sr-only">Worth checking. </span>{concern || "No obvious gap came up. Double-check the posting before applying."}</p>
-          </div>
+        <div className="flow-reason">
+          {concern ? <X className="flow-bad" aria-hidden="true" /> : <Minus aria-hidden="true" />}
+          <p><span className="sr-only">Worth checking. </span>{concern || "No obvious gap came up. Double-check the posting before applying."}</p>
         </div>
       </div>
       <div className="flow-actions">
@@ -133,7 +122,7 @@ export function ScorecardTab({
           {expanded ? "Hide the detail" : "Show me why"} <ChevronDown aria-hidden="true" size={17} />
         </button>
       </div>
-      {isMasterStale && <p className="flow-note flow-warn">Your resume changed since this score. Open the details to score again.</p>}
+      {isMasterStale && <p className="flow-note flow-warn">Your resume has changed. Open the details to check the fit again.</p>}
 
       <CompanyBrief workspace={workspace} save={onCompanyPage} />
       <div id="score-detail" hidden={!expanded}>
@@ -141,9 +130,6 @@ export function ScorecardTab({
           <h2>{evaluation.verdictHeadline}</h2>
           <p>{evaluation.verdictSummary}</p>
           <p className="flow-note">{[job.location, job.salaryRange].filter(Boolean).join(" · ")}</p>
-          {previousOverallScore != null && (
-            <p>Previous score {previousOverallScore.toFixed(1)} → {overallScore.toFixed(1)} ({overallScore > previousOverallScore ? "+" : ""}{(overallScore - previousOverallScore).toFixed(1)})</p>
-          )}
           {!workspace.resumePending && flaggedTermsCount > 0 && (
             <p className="flow-warn">{flaggedTermsCount} {flaggedTermsCount === 1 ? "detail needs" : "details need"} your review on the next screen.</p>
           )}
@@ -172,18 +158,19 @@ export function ScorecardTab({
             )}
           </div>
         </section>
-        <section className="flow-section">
-          <h2>How the score breaks down</h2>
-          <div className="flow-grid">
-            {evaluation.axes.map((axis, i) => (
-              <div key={i}>
-                <div className="flow-between"><strong>{axis.label}</strong><span>{axis.score.toFixed(1)} / 5</span></div>
-                <meter min="0" max="5" value={axis.score} aria-label={axis.label} />
-                <p>{axis.note}</p>
-              </div>
-            ))}
-          </div>
-        </section>
+        {evaluation.axes.length > 0 && (
+          <section className="flow-section">
+            <h2>How your experience fits</h2>
+            <div className="flow-grid">
+              {evaluation.axes.map((axis, i) => (
+                <div key={i}>
+                  <strong>{axis.label}</strong>
+                  <p>{axis.note}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         <Requirements matches={evaluation.blockB_matches} />
         <section className="flow-section">
           <h2>Where you might fall short</h2>

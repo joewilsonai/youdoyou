@@ -8,7 +8,7 @@ import {
   workspaceFromTrackerRow,
 } from "@/lib/tracker-import";
 import type { ApplicationWorkspace } from "@/lib/types";
-import { TRACKER_STATUS_LABELS } from "@/lib/workspace-utils";
+import { fitBand, TRACKER_STATUS_LABELS } from "@/lib/workspace-utils";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -253,7 +253,7 @@ export function TrackerImportModal({
                         <span className="block text-sm break-words text-ink-2">
                           {row.company}
                           {row.date && ` · ${row.date.slice(0, 10)}`}
-                          {row.score !== null && ` · ${row.score.toFixed(1)}/5`}
+                          {row.score !== null && ` · ${fitBand(row.score)}`}
                         </span>
                         {conflict && (
                           <span className="mt-0.5 block text-sm font-semibold text-tone-warn-ink">

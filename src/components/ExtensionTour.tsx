@@ -2,79 +2,25 @@
 
 import { useRef, useState } from "react";
 import { ArrowRight, BookmarkPlus, CheckCircle2, CircleHelp, RotateCcw } from "lucide-react";
+import { jobFitLabel } from "@/lib/workspace-utils";
 import { PREVIEW_DEMOS, type PreviewDemoId } from "@/lib/preview-demos";
 
 const PREVIEW_VIEWS = ["Job fit", "Experience", "Résumé edit"] as const;
-
-function ScoreRing({
-  score,
-  tone,
-}: {
-  score: number;
-  tone: "pass" | "warn";
-}) {
-  const radius = 26;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(5, score));
-  const dashOffset = circumference * (1 - clamped / 5);
-  const strokeVar =
-    tone === "pass" ? "var(--tone-pass-ink)" : "var(--tone-warn-ink)";
-
-  return (
-    <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
-      <svg
-        className="h-16 w-16 -rotate-90"
-        viewBox="0 0 64 64"
-        aria-hidden="true"
-      >
-        <circle
-          cx="32"
-          cy="32"
-          r={radius}
-          fill="none"
-          stroke="var(--hairline-strong)"
-          strokeWidth="4.5"
-        />
-        <circle
-          cx="32"
-          cy="32"
-          r={radius}
-          fill="none"
-          stroke={strokeVar}
-          strokeWidth="4.5"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className="font-display text-[17px] font-bold tracking-tight text-ink-1 tabular-nums">
-          {score.toFixed(1)}
-        </span>
-        <span className="mt-0.5 text-[9.5px] font-medium text-ink-3 tabular-nums">
-          / 5.0
-        </span>
-      </div>
-    </div>
-  );
-}
 
 function FitSample({ demoId }: { demoId: PreviewDemoId }) {
   const [view, setView] = useState<(typeof PREVIEW_VIEWS)[number]>("Job fit");
   const sample = PREVIEW_DEMOS[demoId];
   const { job, evaluation, tailored } = sample.workspaces[0];
   const role = sample.master.experience[0];
-  const score = evaluation.overallScore;
 
   return (
     <>
       <div className="flex items-center gap-4" aria-live="polite">
-        <ScoreRing score={score} tone={score >= 4 ? "pass" : "warn"} />
         <div>
           <p className="text-sm font-medium text-ink-2">{job.company}</p>
           <h2 className="mt-1 font-display text-xl font-bold sm:text-2xl">{job.title}</h2>
-          <p className={`text-sm font-medium ${score >= 4 ? "text-tone-pass-ink" : "text-tone-warn-ink"}`}>
-            {score >= 4 ? "Strong fit" : "Worth a look"}
+          <p className={`text-sm font-medium ${evaluation.verdict === "strong_apply" ? "text-tone-pass-ink" : "text-tone-warn-ink"}`}>
+            {jobFitLabel(sample.workspaces[0])}
           </p>
         </div>
       </div>
@@ -205,7 +151,7 @@ export function ExtensionTour({ onPreviewDemo }: { onPreviewDemo?: (id: PreviewD
           ) : stage === 1 ? (
             <>
               <FitSample demoId={demoId} />
-              <p className="mt-4 text-sm text-ink-2">This score is an estimate. Review the résumé, then choose <strong>Share with side panel</strong> for this job.</p>
+              <p className="mt-4 text-sm text-ink-2">Review the résumé, then choose <strong>Share with side panel</strong> for this job.</p>
             </>
           ) : (
             <>

@@ -8,7 +8,7 @@ import { extractSalary, isMissingFact } from "./job-facts";
 type Selection = {
   overallScore?: number;
   axes?: { label?: string; score?: number }[];
-  blockB_matches?: { requirement?: string; status?: string; evidenceId?: string; evidenceQuote?: string; sourceRole?: string; severity?: string }[];
+  blockB_matches?: { requirement?: string; status?: string; evidenceId?: string; evidenceQuote?: string; sourceRole?: string; roleId?: string; severity?: string }[];
   blockE_tailorPlan?: Pick<EvaluationReport["blockE_tailorPlan"], "proof">;
   blockG_legitimacy?: { trustLevel?: string; promptInjectionQuote?: string };
 };
@@ -27,7 +27,7 @@ In optional top-level "edits", improve up to eight rough bullet lines as [{"id":
 {"jobParsed":{"title":"","company":"","location":"","salaryRange":""},"priority":["b0.1","s2"],"evaluation":{"overallScore":3.1,"axes":[{"label":"Role Match","score":3.1}],"blockB_matches":[{"requirement":"exact posting excerpt","status":"verified","evidenceId":"b0.1","evidenceQuote":"entire text of b0.1","severity":"high"}],"blockG_legitimacy":{"trustLevel":"caution","promptInjectionQuote":""}}}
 Use exact contiguous posting text for missing posting fields, or leave blank.
 First identify the two or three requirements most likely to decide this hire. Put them FIRST in blockB_matches, including any missing must-have. For each, search ALL roles, even the oldest, for the single strongest specific result. Prefer a complete experience bullet ID (b...) over a skill label or title. Keep who did what, the scale and any limits intact. Assisting is not ownership. A related example is partial. For no evidence use status missing and evidenceId "". Never infer a credential, duration or personal responsibility.
-For these first two or three examples include evidenceQuote copied verbatim from the entire evidence text for that ID. An exact match in meaning can use different words (for example, carrying a sales goal and owning a quota). Use verified only when the evidence demonstrates the actual requirement, including its qualifiers.
+For EVERY selected requirement judge meaning (yes = verified, partly = partial, no = missing). Include evidenceQuote copied verbatim from the entire evidence text for that ID, or "" if missing. A different phrase can prove a requirement: taking each system into production can demonstrate deployment. Never mark a mere mention as direct experience. Include partial matches with their limits. An exact match in meaning can use different words (for example, carrying a sales goal and owning a quota). Use verified only when the evidence demonstrates the actual requirement, including its qualifiers.
 Rank up to 12 evidence IDs by relevance, beginning with those examples. Favor a specific outcome over generic duties. Keep role scope and dates intact.
 Select up to 10 distinct, pivotal requirements in priority order. Keep each complete set of alternative paths in one requirement. Separate optional qualifications from minimums. Use complete, verbatim phrases including qualifiers, duration, level or mandatory credentials. Match each to one relevant evidence ID, or "" when missing. Status is verified, partial or missing. Use high severity only for explicit prerequisites, mandatory credentials or essential skills. Ordinary duties and examples of what the person will work on are medium. Preferred qualifications are low.
 Estimate fit from 1 to 5 for Role Match, Verified Skills, Scope & Seniority, Domain Fit, Posting Legitimacy and Comp & Signal. Base overall score on evidence. Missing core requirements, implausible scope, or dealbreaker conflicts should score below 3. A score of 4+ requires strong direct evidence.
@@ -66,7 +66,7 @@ export function evidenceForJob(master: MasterResume, notes: string[], job: JobPo
   // answer can establish a duration, including before an explicit board fold.
   notes.forEach((note, i) => {
     const answer = fact(note).match(/^\[WIN: (?:Applicant clarification|Proof: [^[\]]*)\]\s+(.+)$/i)?.[1];
-    if (answer && !answer.endsWith("?") && years(answer)) add("a" + i, answer, "Applicant clarification");
+    if (answer && !answer.endsWith("?") && (years(answer) || legalMinimum(answer))) add("a" + i, answer, "Applicant clarification");
   });
   source.skills.forEach((value, i) => add("s" + i, value, "Skills"));
   source.experience.forEach((role, i) => {
@@ -150,10 +150,12 @@ function decidingProof(ctx: Context, selection: Selection, matches: RequirementM
     const { id, roleId, quote, label: sourceRole } = candidates[0];
     if (!roleId || UNCONFIRMED.test(quote) || /\b(?:couldn['’]t|didn['’]t|haven['’]t|planned|proposed|would|might|failed to)\b/i.test(quote)) continue;
     const words = terms(quote);
-    const related = [...terms(requirement)].some(w => /\p{L}/u.test(w) && words.has(w));
+    const related = [...terms(requirement)].some(w => /\p{L}/u.test(w) && words.has(w)) ||
+      relatedTerms(terms(requirement), quote);
     // A semantic selection without a shared word needs both references and
     // high confidence. It can move a real line, never verify a qualification.
-    const exactPair = choice.status === "verified" && choice.evidenceId === id && choice.evidenceQuote === quote;
+    const exactPair = /^(?:yes|verified)$/i.test(choice.status ?? "") && choice.evidenceId === id && choice.evidenceQuote === quote &&
+      supportedMeaning(quote,requirement);
     if (!reference && !exactPair && (!related || status === "missing" || choice.status === "missing")) continue;
     if (!proof.has(id)) proof.set(id, { requirement, roleId, sourceRole, quote });
   }
@@ -233,8 +235,9 @@ function tailor(ctx: Context, result: Assessment, matches: RequirementMatch[], f
   const label = (role: { role: string; company: string }) => [role.role, role.company].filter(Boolean).join(" @ ");
   // Choose a title actually held. Do not copy the vacancy, the name of a
   // product from the old headline, or an unrelated technology stack.
+  const roleTerms = new Set([...title].filter(w => !/^(?:associate|assistant|specialist|coordinator|lead|junior|principal|executive)$/.test(w)));
   const held = proof.size ? source.experience.filter(r => r.role && r.role.length <= 60 && !/[|·@]/.test(r.role))
-    .sort((a, b) => overlap(terms(b.role), title) - overlap(terms(a.role), title) ||
+    .sort((a, b) => overlap(terms(b.role), roleTerms) - overlap(terms(a.role), roleTerms) ||
       Number(b === lead.role) - Number(a === lead.role))[0] : undefined;
   const headline = held?.role || position;
   if (held && headline !== source.headline) {
@@ -304,10 +307,28 @@ function tailor(ctx: Context, result: Assessment, matches: RequirementMatch[], f
 
 const DURATION = new RegExp("\\b(\\d{1,2}|" + NUMBER_WORDS.join("|") + ")\\s*(?:(?:[-–—]|to)\\s*\\d{1,2})?\\s*(?:\\+|or more|plus)?\\s*(?:years?|yrs?)\\b", "i");
 const DEGREE = /\b(?:bachelor|master)(?:[’']?s)?\b|\b(?:ph\.?d|mba|b\.?[as]|m\.?[as]|bsc|msc)\b|\b(?:university|college|undergraduate|graduate|doctoral) degree\b/i;
-const LICENSE = /\b(?:li[cs]en[cs](?:e|ed|ing|ure)|certification|clearance)\b/i;
-const OPTIONAL = /\b(?:preferred|optional|nice[- ]to[- ]have|bonus|not required|a plus|an advantage)\b/i;
+const LICENSE = /\b(?:licen[cs](?:e[ds]?|ure)|cdl|(?:security|secret|confidential|ts(?:\/sci)?)\s+clearance|ts\/sci)\b/i;
+const WORK_RIGHT = /\b(?:(?:authori[sz]ed|eligible|(?:legal )?right) to work|(?:work|employment) authori[sz]ation|work permit)\b/i;
+const OPTIONAL = /\b(?:preferred|optional|nice[- ]to[- ]have|bonus|not (?:required|needed|mandatory|necessary)|a plus|an advantage|desirable|a preference)\b|\bno [^,;.!?]{0,65}(?:cdl|licen[cs]e|clearance|certification|degree) (?:is )?(?:required|needed|necessary)\b/i;
 const REQUIRED = /\b(?:must|mandatory|required|minimum|at least)\b/i;
-const UNCONFIRMED = /\b(?:no|without|never|not|pending|expected|want|target|in progress|pursuing|studying|learning|aspiring|seeking|looking for)\b/i;
+const UNCONFIRMED = /\b(?:no|without|never|not|expired|lapsed|revoked|suspended|inactive|pending|expected|want|target|in progress|pursuing|studying|learning|aspiring|seeking|looking for)\b/i;
+
+// This describes the posting's stated prerequisite. It is not an inference
+// about the applicant's legal status, nor a general rule about the occupation.
+function statedCredential(clause: string): boolean {
+  if (OPTIONAL.test(clause) || /\b(?:willingness|ability|eligible|willing|able) to (?:obtain|acquire)|\b(?:after hire|within \d+ days of hire)\b/i.test(clause)) return false;
+  if (WORK_RIGHT.test(clause)) return true;
+  if (/\b(?:software|product|vendor|open.source) licen[cs]e|\blicen[cs]e (?:management|fees?|reimbursement)|\bcdl (?:training|school)\b/i.test(clause)) return false;
+  return LICENSE.test(clause);
+}
+
+export function legalMinimum(text: string): boolean {
+  return statedCredential(minimumClause(text));
+}
+
+function credentialRequired(text: string) {
+  return statedCredential(text) || /\bcertification\b/i.test(text);
+}
 
 function years(text: string) {
   const value = text.match(DURATION)?.[1]?.toLowerCase();
@@ -322,7 +343,7 @@ function degreeType(text: string) {
 }
 
 function qualification(text: string) {
-  return !!(years(text) || DEGREE.test(text) || LICENSE.test(text));
+  return !!(years(text) || DEGREE.test(text) || credentialRequired(text));
 }
 
 // Keep the original, contiguous minimum when an adjacent preference appears
@@ -331,7 +352,7 @@ function minimumClause(text: string) {
   if (!OPTIONAL.test(text)) return text;
   // "MBA, a plus" is a single preference. "BS required, MBA preferred"
   // contains two separate clauses.
-  const clauses = text.split(/[,;]\s+(?!(?:(?:is|are|would be)\s+)?(?:a plus|preferred|optional|nice[- ]to[- ]have|bonus|not required|an advantage)\b)|\s+(?:but|while)\s+/i);
+  const clauses = text.split(/[,;]\s+(?!(?:(?:is|are|would be)\s+)?(?:a plus|preferred|optional|nice[- ]to[- ]have|bonus|not (?:required|needed|mandatory|necessary)|an advantage|desirable)\b)|\s+(?:but|while)\s+/i);
   return clauses.find(part => !OPTIONAL.test(part) && qualification(part)) || text;
 }
 
@@ -339,23 +360,24 @@ function requiredClauses(posting: string) {
   let preferred = false;
   const clauses: string[] = [], preferences: string[] = [];
   for (const line of posting.split("\n")) {
-    if (/^(?:nice[- ]to[- ]have|preferred (?:qualifications|skills|experience)|bonus points):?$/i.test(line)) preferred = true;
-    if (/^(?:minimum (?:requirements|qualifications)|(?:basic|required) (?:skills|qualifications|experience)|requirements|qualifications|must[- ]have):?$/i.test(line)) preferred = false;
-    if (preferred) {
+    if (/^(?:nice[- ]to[- ]haves?|(?:preferred|optional|desired)(?: (?:qualifications|requirements|skills|experience))?|bonus points):?$/i.test(line)) preferred = true;
+    if (/^(?:(?:minimum|basic|required)(?: (?:requirements|qualifications|skills|experience))?|requirements|qualifications|must[- ]haves?):?$/i.test(line)) preferred = false;
+    if (preferred && !/\b(?:required|must|mandatory)\b/i.test(line)) {
       preferences.push(line);
       continue;
     }
-    for (const piece of line.split(/(?<=[.!?])\s+(?=[A-Z\d])/)) {
+    for (const piece of line.split(/(?<=[.!?])(?<![A-Z]\.[A-Z]\.)\s+(?=[A-Z\d])|;\s+/)) {
       const text = minimumClause(piece.replace(/^[-•*]\s*/, ""));
       if (OPTIONAL.test(piece)) preferences.push(piece);
       if (text.length > 500 || OPTIONAL.test(text) || !qualification(text)) continue;
       if (/\b(?:we have been|our company|years ago|years old|years in business|founded|serving customers for)\b/i.test(text)) continue;
-      if (years(text) || DEGREE.test(text) || REQUIRED.test(text) || (LICENSE.test(text) && text.length <= 120)) {
+      if (years(text) || DEGREE.test(text) || REQUIRED.test(text) || (credentialRequired(text) && text.length <= 120)) {
         clauses.push(text);
       }
     }
   }
-  return { hard: distinct(clauses).slice(0, 12), preferences };
+  // A long posting should never push its mandatory license off the list.
+  return { hard: distinct(clauses).sort((a,b) => Number(legalMinimum(b)) - Number(legalMinimum(a))).slice(0, 12), preferences };
 }
 
 // Keep the scope directly attached to a duration. A later duration, a
@@ -395,6 +417,85 @@ function fieldName(value: string) {
   return value.replace(/^(?:as (?:an? )?|in |of )/, "").replace(/\s+experience$/, "").trim();
 }
 
+// Compare credential wording separately from general relevance. The latter
+// discards "A", "B" and "US", each of which can change a prerequisite.
+function credentialText(input: string) {
+  return input.toLowerCase().replaceAll("’", "'")
+    .replace(/\b(?:united states(?: of america)?|u\.?s\.?a?)\b\.?/g, "us")
+    .replace(/\b(?:legally )?(?:(?:authori[sz]ed|eligible|(?:legal )?right) to work|(?:work|employment) authori[sz]ation|work permit)\b/g, "workright")
+    .replace(/\b(?:without (?:the need for )?(?:employer )?(?:(?:visa|employment) )?sponsorship|no (?:visa )?sponsorship (?:required|needed))\b/g, "nosponsorship")
+    .replace(/\blicen[cs](?:es?|ed|ure)\b/g, "license")
+    .replace(/\bdriver'?s?\s+license\b/g, "driver license")
+    .replace(/\bcommercial driver license\b/g, "cdl")
+    .replace(/\bcdl[ -]+([abc])\b/g, "cdl class$1")
+    .replace(/\bclass[ -]([abc])\b/g, "class$1")
+    .replace(/\bregistered nurse\b/g, "rn")
+    .replace(/\bsecurity clearance\b/g, "clearance")
+    .replace(/\btop[ -]secret\b/g, "ts")
+    .replace(/\bts\s*\/\s*sci\b/g, "ts sci clearance")
+    .replace(/[^\p{L}\d]+/gu, " ").trim();
+}
+
+const credentialFiller = new Set("a an and applicant applicants candidate candidates be is are have has hold holds must need needs possess possession requires required requirement requirements qualifications mandatory current valid active currently of for at the to in with this position role you your".split(" "));
+
+function expiredCredential(text: string) {
+  const expires = text.match(/\b(?:exp(?:ires?|iration)?|valid (?:until|through|thru))\b[^\d]{0,15}((?:\d{1,2}[/.-]){0,2}\d{4}(?:-\d{2}(?:-\d{2})?)?)\b/i)?.[1];
+  if (!expires) return false;
+  // Year-only dates are insufficient to establish validity in the expiry
+  // year. Recognize both ISO and month/day/year when dates are complete.
+  const parts = expires.split(/[/.-]/).map(Number);
+  const [year, month, day] = parts[0] > 999 ? parts : [parts.at(-1)!, parts[0], parts.length === 3 ? parts[1] : undefined];
+  if (!month) return year <= new Date().getUTCFullYear();
+  if (month > 12 || (day && day > 31)) return true;
+  return Date.now() >= (day ? Date.UTC(year, month - 1, day + 1) : Date.UTC(year, month, 1));
+}
+
+function credentialEvidence(requirement: string, evidence: Evidence[]) {
+  const wanted = credentialText(requirement);
+  const either = /\bclass([abc]) (?:or )?(?:class)?([abc])\b/.exec(wanted);
+  const words = (either ? wanted.replace(either[0], "") : wanted).split(" ").filter(w => w && !credentialFiller.has(w));
+  if (!words.length) return;
+  return evidence.find(row => {
+    // A title, team duty or employer's requirement cannot confer a license.
+    if (!/^[cma]/.test(row.id)) return false;
+    const actual = credentialText(row.text);
+    if (UNCONFIRMED.test(actual) || expiredCredential(row.text) ||
+        /\b(?:invalid|denied|former|formerly|previously|surrendered|training|applied|applying|renewing|eligible for|obtain|requires?|required|must|cannot|don t|didn t|can t|lack|awaiting)\b/.test(actual)) return false;
+    if (words.includes("workright")) {
+      if (!/^(?:i (?:am|m|have|hold) )?(?:(?:the|a|us|currently|current|valid|unrestricted) )*workright\b/.test(actual)) return false;
+    } else if (!row.id.startsWith("c") &&
+        (!/^(?:i (?:hold|have|possess|maintain)|current|valid|active)\b/.test(actual) ||
+          /\b(?:experience|team|employees|students|clients|applicants|customers)\b/.test(actual))) return false;
+    const have = new Set(actual.split(" "));
+    if (either && !have.has("class" + either[1]) && !have.has("class" + either[2])) return false;
+    // "Clearance" alone cannot prove a particular level. Do not transfer
+    // classes, legal jurisdictions or endorsements from a different row.
+    return words.every(word => have.has(word));
+  });
+}
+
+// Full-role scope is distinct from mentioning the field in an achievement.
+// Seniority may change between tenures, including at the same employer.
+function datedRoleFits(scope: string, title: string) {
+  const field = fieldName(scope);
+  if (!field) return true;
+  const held = title.toLowerCase().replace(/\s+(?:i{1,3}|iv|[1-4])$/, "");
+  const base = held.replace(/^(?:sr\.?|senior|jr\.?|junior|lead|principal|staff)\s+/, "");
+  if (field === held || field === base) return true;
+  if (scope.startsWith("as ")) return false;
+  if (field === "consulting" && /\bconsultant$/.test(base)) return true;
+  const discipline = base
+    .replace(/^(?:head|director|manager|vp|vice president) of /, "")
+    .replace(/(?:^| )consultant$/, " consulting")
+    .replace(/\bdata analyst$/, "data analysis")
+    .replace(/\b(project|program|product|account) manager$/, "$1 management")
+    .replace(/\b(software|systems|network|mechanical|electrical) engineer$/, "$1 engineering")
+    .replace(/\bsoftware developer$/, "software development")
+    .replace(/\b(customer service|customer support|sales|business development) (?:associate|representative|specialist|manager)$/, "$1")
+    .trim();
+  return discipline === field;
+}
+
 const EXPERIENCE_SUBSTITUTION = /\bor\s+(?:an?\s+)?equivalent\s+(?:combination of (?:education and )?)?(?:(?:work|professional|practical|relevant)\s+)?experience\b/i;
 
 // Split at a new path, but not at "or more" or a list of disciplines.
@@ -407,14 +508,14 @@ function supportedQualification(requirement: string, evidence: Evidence[], roles
   // Only an explicit substitution can soften a credential requirement.
   // Keep the alternative open without calling any degree verified.
   if (role && DEGREE.test(requirement) && EXPERIENCE_SUBSTITUTION.test(requirement) &&
-      !LICENSE.test(requirement) && !years(requirement)) {
+      !credentialRequired(requirement) && !years(requirement)) {
     clarification = { text: role.text, source: "Work history · equivalence unconfirmed", pending: "equivalence" };
   }
   const parts = requirement.split(ALTERNATIVE_PATH);
   for (const part of parts) {
     const degree = degreeType(part);
     const needed = years(part) || (degree && parts.length > 1 ? years(part.split(" ")[0] + " years") : 0);
-    const credential = LICENSE.test(part);
+    const credential = credentialRequired(part);
     if (!degree && !needed && !credential) continue;
     const proof: Evidence[] = [];
     if (degree) {
@@ -425,10 +526,7 @@ function supportedQualification(requirement: string, evidence: Evidence[], roles
       proof.push(ed);
     }
     if (credential) {
-      const scope = terms(part);
-      for (const token of ["must", "hold", "current", "required", "valid", "mandatory"]) scope.delete(token);
-      const cert = evidence.find(e => e.id.startsWith("c") && !UNCONFIRMED.test(e.text) &&
-        scope.size > 0 && overlap(scope, terms(e.text)) === scope.size);
+      const cert = credentialEvidence(part, evidence);
       if (!cert) continue;
       proof.push(cert);
     }
@@ -441,10 +539,10 @@ function supportedQualification(requirement: string, evidence: Evidence[], roles
         // Career length can rule out a minimum. It cannot establish tenure
         // in a particular skill, even if a bullet mentions that skill.
         if (career.maximum !== null && career.maximum < needed * 12) continue;
-        const scope = fieldName(durationScope(part));
+        const scope = durationScope(part);
         const eligible = roles.flatMap((role, i) => {
           const row = byId.get("r" + i);
-          if (!row || !role.role || !role.dates || (scope && scope !== role.role.toLowerCase())) return [];
+          if (!row || !role.role || !role.dates || !datedRoleFits(scope, role.role)) return [];
           return [{ row, dates: role.dates }];
         });
         // A duration qualified before the number ("Java: 5 years") is
@@ -475,6 +573,21 @@ function supportedSkill(requirement: string, evidence: Evidence[]) {
     choices.some(choice => e.text.toLowerCase() === choice.trim().toLowerCase()));
 }
 
+function supportedMeaning(text: string, requirement: string) {
+  if (UNCONFIRMED.test(text) || /\b(?:failed to|didn't|couldn't|proposed|hoped to|would|planned to)\b/i.test(text)) return false;
+  if (/\b(?:own|lead|manage|run|oversee|responsible for|carry|carried)\b/i.test(requirement) &&
+      /\b(?:assisted|helped|supported|observed|contributed|shadowed|participated)\b/i.test(text)) return false;
+  return true;
+}
+
+// In the absence of a verified citation, a related word can only prompt
+// a question. For instance, "coordinated" relates to "coordinate".
+function relatedTerms(wanted:Set<string>, text:string) {
+  const stem=(s:string)=>s.length<5?s:s.replace(/(?:ing|ed|es|s)$/,"").replace(/e$/,"");
+  const have=new Set([...terms(text)].map(stem));
+  return [...wanted].some(w=>have.has(stem(w)));
+}
+
 function matchRequirements({ evidence, posting, source: profile }: Context, selection: Selection) {
   const matches: RequirementMatch[] = [];
   const gaps: EvaluationReport["blockC_gaps"] = [];
@@ -486,7 +599,9 @@ function matchRequirements({ evidence, posting, source: profile }: Context, sele
   const seen = new Set<string>();
   const description = cleanText(posting.rawText);
   const byId = new Map(evidence.map(item => [item.id, item]));
-  for (const item of [...choices, ...hard.map(requirement => ({ requirement, severity: "high", evidenceId: "", evidenceQuote: "" }))]) {
+  const weights:number[]=[];
+  const credits:number[]=[];
+  for (const item of [...choices, ...hard.map(requirement => ({ requirement, severity: "high", evidenceId: "", evidenceQuote: "", status:"" }))]) {
     const excerpt = minimumClause(shortFact(item?.requirement, 500));
     // The posting owns the alternatives. A model that quotes only the first
     // path must not make that path a separate minimum.
@@ -505,21 +620,47 @@ function matchRequirements({ evidence, posting, source: profile }: Context, sele
     const qualificationRequired = qualification(requirement) && !optional;
     const proof = qualificationRequired ? supportedQualification(requirement, evidence, profile.experience, career, byId) : undefined;
     const exact = qualificationRequired ? proof : supportedSkill(requirement, evidence);
-    const candidate = byId.get(item.evidenceId || "") || evidence.find(e => e.text === item.evidenceQuote);
-    const related = candidate && overlap(wanted, terms(candidate.text)) > 0 && !UNCONFIRMED.test(candidate.text);
-    const source = exact || (related ? candidate : undefined);
-    const direct = (!!exact && !proof?.pending) || (!qualificationRequired && !!source && source.text === requirement);
+    const cited = cleanText(item.evidenceQuote);
+    const verdict = cleanText(item.status).toLowerCase();
+    const id = cleanText(item.evidenceId);
+    // Saved scorecards have a source label and a quote instead of a current
+    // array index. A stale or conflicting ID must never fall back to another row.
+    const label = "sourceRole" in item ? cleanText(item.sourceRole) : "";
+    const roleId = "roleId" in item ? cleanText(item.roleId) : "";
+    const ownerOf = (e:Evidence) => /^b\d+\./.test(e.id) ? profile.experience[Number(e.id.slice(1).split(".")[0])]?.id : undefined;
+    const saved = !id && cited && label ? evidence.filter(e=>e.text===cited && e.source===label &&
+      (!roleId || ownerOf(e)===roleId)) : [];
+    const candidate = id ? byId.get(id) : saved.length===1 ? saved[0] : undefined;
+    const quoted = !!candidate && !!cited && candidate.text===cited;
+    const yes = verdict==="yes" || verdict==="verified";
+    const partly = verdict==="partly" || verdict==="partial";
+    const attributed = candidate && (!cited || quoted) && !UNCONFIRMED.test(candidate.text);
+    const related = verdict!=="no" && verdict!=="missing" && attributed && (relatedTerms(wanted,candidate.text) || (quoted && (yes || partly)));
+    const semantic = !qualificationRequired && quoted && yes && !!candidate &&
+      /^(?:b\d+\.\d+|p\d+|a\d+|m)$/.test(candidate.id) && supportedMeaning(candidate.text,requirement);
+    const source = exact || (related || semantic ? candidate : undefined);
+    const direct = (!!exact && !proof?.pending) || semantic;
     const status = direct ? "verified" : source ? "partial" : "missing";
+    const demonstrated = !!source && candidate?.id.startsWith("b") && BEFORE_AFTER.test(source.text) &&
+      overlap(wanted, terms(source.text)) >= 2;
+    const important = !optional && (qualificationRequired || REQUIRED.test(requirement) || item.severity==="high");
+    const preference = optional || (!important && item.severity==="low");
     matches.push({
       requirement, status, evidenceQuote: source?.text || "No direct evidence selected.",
       sourceRole: source?.source || "Gap",
+      severity: preference ? "low" : important ? "high" : "medium",
+      ...(source && "id" in source && typeof source.id==="string" && ownerOf(source as Evidence)
+        ? {roleId:ownerOf(source as Evidence)} : {}),
     });
+    // A direct citation earns full credit. Partial proof with a checked
+    // quote carries more weight than an unsupported keyword overlap.
+    weights.push(preference ? 0 : important && !proof?.pending ? 3 : 1);
+    credits.push(direct ? 1 : !source ? 0 : proof?.pending ? 0.72 :
+      important ? (demonstrated && !REQUIRED.test(requirement) && !qualificationRequired ? 0.62 : quoted && partly ? 0.65 : 0.34) : 0.72);
     if (!direct) {
       // High importance alone does not make a responsibility a formal
       // minimum. Keep it partial when a measured example supports the work
       // but leaves the candidate's personal scope unresolved.
-      const demonstrated = source && candidate?.id.startsWith("b") && BEFORE_AFTER.test(source.text) &&
-        overlap(wanted, terms(source.text)) >= 2;
       const mandatory = !optional && !proof?.pending &&
         (qualificationRequired || REQUIRED.test(requirement) || (item.severity === "high" && !demonstrated));
       gaps.push({
@@ -534,7 +675,9 @@ function matchRequirements({ evidence, posting, source: profile }: Context, sele
       });
     }
   }
-  return { matches, gaps };
+  const total = weights.reduce((sum,w)=>sum+w,0);
+  const coverage = total ? weights.reduce((sum,w,i)=>sum+w*credits[i],0)/total : 1;
+  return { matches, gaps, coverage };
 }
 
 type Ranked = ReturnType<typeof tailor>;
@@ -600,11 +743,11 @@ function interviewPrep(ranked: Ranked): EvaluationReport["blockF_interview"] {
 
 const AXES = ["Role Match", "Verified Skills", "Scope & Seniority", "Domain Fit", "Posting Legitimacy", "Comp & Signal"];
 
-export function assess(ctx: Context, result: Assessment, focus = "",scoreOnly=false) {
+export function assess(ctx: Context, result: Assessment, focus = "",scoreOnly=false, previous?:EvaluationReport) {
   const selection = result.evaluationDelta || result.evaluation || {};
   const jobParsed = jobFields(ctx.posting, result.jobParsed);
   const posting = { ...ctx.posting, ...jobParsed };
-  const { matches, gaps } = matchRequirements(ctx, selection);
+  const { matches, gaps, coverage } = matchRequirements(ctx, selection);
   const ranked = tailor({ ...ctx, posting }, result, matches, focus,scoreOnly);
   const { tailored, strongest, keywords } = ranked;
 
@@ -615,11 +758,22 @@ export function assess(ctx: Context, result: Assessment, focus = "",scoreOnly=fa
   const highRisk = !!injection || (risk?.trustLevel === "high_risk" && !cleanText(risk.promptInjectionQuote));
   const verified = matches.length - gaps.length;
   const missing = matches.filter(m => m.status === "missing");
-  const blocking = gaps.find(g => g.severity === "high");
-  const unsupported = !ctx.evidence.length || (!!injection && !posting.rawText) ||
-    (matches.length === missing.length && gaps.some(g => g.severity !== "low"));
-  const score = Math.min(boundedScore(selection.overallScore),
-    unsupported ? 2.5 : blocking ? 2.9 : gaps.some(g => g.severity !== "low") ? 3.9 : 5);
+  const legal = gaps.find(g=>g.severity==="high" && legalMinimum(g.gap));
+  const blocking = legal || gaps.find(g => g.severity === "high");
+  const saved = previous?.fitModel;
+  const legacyCap = previous && !saved && previous.overallScore === 2.9 &&
+    previous.blockC_gaps?.some(g=>g.severity==="high");
+  // Legacy capped reports lost the raw estimate. Rebuild from current
+  // requirements with a neutral observation so a lone match cannot score 5.
+  const fromCoverage = legacyCap || (saved?.version===1 && saved.evidenceOnly===true);
+  const estimate = boundedScore(saved?.version === 1 ? saved.estimate : selection.overallScore);
+  // Weight the distance from 1 by the evidence available for this job.
+  // Retain the raw estimate separately for local refresh so an old gap
+  // cannot impose another penalty after the applicant supplies the proof.
+  const supported = !ctx.evidence.length || !posting.rawText ? 1
+    : fromCoverage ? 1 + 4 * (coverage * matches.length + 0.5) / (matches.length + 1)
+    : 1 + (estimate - 1) * coverage;
+  const score = Math.min(legal ? 2.9 : 5, boundedScore(supported));
   const verdict = score >= 4 ? "strong_apply" : score >= 3.3 ? "apply_tailored" : score >= 2.6 ? "stretch" : "skip";
   const signals = [
     highRisk ? "Review the listing through the employer’s own careers page before sharing personal details." : "",
@@ -646,6 +800,7 @@ export function assess(ctx: Context, result: Assessment, focus = "",scoreOnly=fa
       ].filter(Boolean).join(" ")
     : "No individual requirements were matched. Review this estimate against the posting.";
   const evaluation: EvaluationReport = {
+    fitModel: { version:1, estimate, ...(fromCoverage ? {evidenceOnly:true} : {}) },
     overallScore: score, verdict, applyThresholdMet: score >= 3.3,
     verdictHeadline: highRisk ? "Check the source before applying" :
       ({ strong_apply: "Strong fit", apply_tailored: "Apply with a tailored résumé", stretch: "Check the gaps before applying", skip: "Consider passing on this one" })[verdict],

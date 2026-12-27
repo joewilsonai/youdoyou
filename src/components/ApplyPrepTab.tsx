@@ -9,7 +9,7 @@ import { exportCareerOpsKitZip } from "@/lib/career-ops-export";
 import { buildResumeFilename, renderAtsCvHtml } from "@/lib/cv-renderer";
 import { navigationUrl, needsDirectApplyLookup, type DirectApplySearchResult } from "@/lib/direct-apply-utils";
 import { assessResumeEvidence } from "@/lib/resume-evidence";
-import { WARMTH_META } from "@/lib/workspace-utils";
+import { jobFitLabel, WARMTH_META } from "@/lib/workspace-utils";
 import type { ApplicationWorkspace, CvTemplateId, MasterResume, SubmitChecklist } from "@/lib/types";
 import { JobFlowHeading } from "./JobFlowHeading";
 import type { StoredAiSettings } from "@/lib/storage";
@@ -31,7 +31,7 @@ interface ApplyPrepTabProps {
 }
 
 const CHECKLIST_ITEMS: Array<{ key: keyof SubmitChecklist; label: string }> = [
-  { key: "reviewedScorecard", label: "I checked the score, gaps and warning signs." },
+  { key: "reviewedScorecard", label: "I checked the fit, gaps and warning signs." },
   { key: "verifiedZeroFabrications", label: "I checked the skills, numbers and claims in my resume." },
   { key: "checkedAtsLint", label: "I checked the layout and my downloaded file." },
   { key: "reviewedCoverNote", label: "I checked the form’s requirements and reviewed any letter or answers." },
@@ -337,7 +337,7 @@ function SendMaterials({
             <summary>Short note, outreach and form answers</summary>
             {!evaluation.applyThresholdMet && !unlock ? (
               <>
-                <p>At {evaluation.overallScore.toFixed(1)} out of 5, this job falls below the suggested 3.3. We’ve set the extra drafts aside.</p>
+                <p>{jobFitLabel(workspace)}. Review the gaps before using the extra drafts.</p>
                 <div className="flow-inline">
                   <button type="button" className="flow-button" onClick={() => mark("skipped")}>Skip this job</button>
                   <button type="button" className="flow-button" onClick={() => setUnlock(true)}>Show drafts anyway</button>

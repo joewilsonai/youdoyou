@@ -23,12 +23,15 @@ import {
 import { navigationUrl } from "@/lib/direct-apply-utils";
 import { buildTrackerMarkdownTable } from "@/lib/career-ops-export";
 import {
+  fitBand,
   formatFitScore,
   formatTimestampFull,
   formatTimestampShort,
   getEffectiveStatusHistory,
   hasFitScore,
   hasWarmRelationship,
+  jobFitLabel,
+  visibleStatusHistory,
   WARMTH_META,
 } from "@/lib/workspace-utils";
 import type {
@@ -130,6 +133,10 @@ const WARMTH_BADGE_CLASSES: Record<RelationshipWarmth, string> = {
 
 function getScoreToneClass(ws: ApplicationWorkspace): string {
   if (!hasFitScore(ws)) return "border-hairline bg-surface-well text-ink-3";
+  if (ws.job.livenessStatus === "closed" || ws.evaluation.blockG_legitimacy?.trustLevel === "high_risk" ||
+      ws.evaluation.blockG_legitimacy?.promptInjectionDetected) {
+    return "border-tone-warn-border bg-tone-warn-bg text-tone-warn-ink";
+  }
   const score = ws.evaluation.overallScore;
   if (score >= 4.0) {
     return "border-tone-pass-border bg-tone-pass-bg text-tone-pass-ink";
@@ -423,9 +430,7 @@ export function TrackerTab({
           w.trackerStatus === "interviewing")
     );
     if (!list.length) return "—";
-    return (
-      list.reduce((acc, w) => acc + w.evaluation.overallScore, 0) / list.length
-    ).toFixed(1);
+    return fitBand(list.reduce((acc, w) => acc + w.evaluation.overallScore, 0) / list.length);
   })();
 
   const exportMarkdown = () => {
@@ -600,7 +605,7 @@ export function TrackerTab({
           },
           {
             label: "Average fit",
-            value: `${avgApplied} / 5`,
+            value: avgApplied,
             badge: null,
           },
         ].map((stat) => (
@@ -859,7 +864,7 @@ export function TrackerTab({
             const warmthBadgeClass = WARMTH_BADGE_CLASSES[warmthKey];
             const contactsCount = ws.relationship?.contacts?.length || 0;
             const logCount = ws.activityLog?.length || 0;
-            const history = getEffectiveStatusHistory(ws);
+            const history = visibleStatusHistory(ws);
             const latestStep = history[0];
             const nudge = nudgesById.get(ws.id) ?? null;
             const isSelectedInDrawer = drawerWorkspaceId === ws.id;
@@ -888,9 +893,9 @@ export function TrackerTab({
                     </div>
                   </div>
                   <span
-                    className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${scoreColor}`}
+                    className={`inline-flex max-w-[46%] shrink-0 rounded-2xl border px-2.5 py-0.5 text-center text-sm font-semibold ${scoreColor}`}
                   >
-                    {formatFitScore(ws)}
+                    {jobFitLabel(ws)}
                   </span>
                 </div>
 
@@ -1170,7 +1175,7 @@ export function TrackerTab({
                   const warmthBadgeClass = WARMTH_BADGE_CLASSES[warmthKey];
                   const contactsCount = ws.relationship?.contacts?.length || 0;
                   const logCount = ws.activityLog?.length || 0;
-                  const history = getEffectiveStatusHistory(ws);
+                  const history = visibleStatusHistory(ws);
                   const latestStep = history[0];
                   const nudge = nudgesById.get(ws.id) ?? null;
                   const isSelectedInDrawer = drawerWorkspaceId === ws.id;
@@ -1187,9 +1192,9 @@ export function TrackerTab({
                     >
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${scoreColor}`}
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-sm font-semibold ${scoreColor}`}
                         >
-                          {formatFitScore(ws)}
+                          {jobFitLabel(ws)}
                         </span>
                       </td>
 
@@ -1425,13 +1430,11 @@ export function TrackerTab({
               {/* Fit, Warmth & Follow-Up Badges */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${getScoreToneClass(
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm font-semibold ${getScoreToneClass(
                     drawerWorkspace
                   )}`}
                 >
-                  {hasFitScore(drawerWorkspace)
-                    ? `Fit ${formatFitScore(drawerWorkspace)} / 5.0`
-                    : "Not scored"}
+                  {jobFitLabel(drawerWorkspace)}
                 </span>
                 <span
                   className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm font-semibold ${WARMTH_BADGE_CLASSES[drawerWarmthKey]}`}

@@ -1,3 +1,4 @@
+import { serializeLiveBoardNotes } from "@/lib/board-sync";
 import { membershipDenial } from "@/lib/rate-limit";
 import { cancelSpillVoice } from "@/lib/spill-voice-server";
 import { NextResponse } from "next/server";
@@ -53,7 +54,10 @@ export async function GET(request: Request) {
         user.id === process.env.YDY_OWNER_ID?.trim() && data.vault.masterResume) {
       try {
         const { readReadyJobAlerts } = await import("@/lib/job-alerts");
-        const { ready } = await readReadyJobAlerts(request, { root, ownerId: user.id });
+        const { ready } = await readReadyJobAlerts(request, {
+          root, ownerId: user.id, masterResume: data.vault.masterResume,
+          liveBoardNotes: serializeLiveBoardNotes(data.vault.boardCards ?? []),
+        });
         if (Array.isArray(ready) && ready.length <= 5 &&
             Buffer.byteLength(JSON.stringify(ready)) <= 1024 * 1024) {
           morning = { ready, recent: data.recentAlerts };

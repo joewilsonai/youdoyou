@@ -78,8 +78,7 @@ import { keepTrackerRecord } from "@/lib/tracker-import";
 import {
   appendStatusHistory,
   computeMasterFingerprint,
-  formatFitScore,
-  hasFitScore,
+  jobFitLabel,
   recordWorkspaceChange,
   TRACKER_STATUS_LABELS,
   WARMTH_META,
@@ -1294,9 +1293,10 @@ export function YouDoYouStudio() {
       };
 
       const evaluatedAt = new Date().toISOString();
+      const fit = jobFitLabel({ job: mergedJob, evaluation: json.evaluation });
       let history = appendStatusHistory([], {
         type: "evaluated",
-        label: `Evaluated ${json.evaluation.overallScore.toFixed(1)}/5 (${json.evaluation.verdict.replaceAll("_", " ")})`,
+        label: `Checked job fit · ${fit}`,
         timestamp: evaluatedAt,
       });
 
@@ -1370,9 +1370,7 @@ export function YouDoYouStudio() {
       setJobStage("scorecard");
       showToast(
         "ok",
-        initialRelationship
-          ? `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5 · Warm LinkedIn path pre-loaded.`
-          : `Scored ${mergedJob.company} ${json.evaluation.overallScore.toFixed(1)}/5.`
+        `${mergedJob.company || mergedJob.title} · ${fit}.${initialRelationship?.contacts.length ? " LinkedIn contacts added." : ""}`
       );
 
       // A second hosted action requires an explicit request.
@@ -1444,19 +1442,10 @@ export function YouDoYouStudio() {
       }
 
       const prevScore = ws.evaluation.overallScore;
-      const nextScore = json.evaluation.overallScore;
       const nowIso = new Date().toISOString();
-      const refreshDelta = Math.round((nextScore - prevScore) * 10) / 10;
-      const refreshLabel =
-        scope === "delta_rescore"
-          ? refreshDelta === 0
-            ? `Updated score (${nextScore.toFixed(1)}/5) & rewrote resume`
-            : `Updated score ${prevScore.toFixed(1)} → ${nextScore.toFixed(1)}/5 (${
-                refreshDelta > 0
-                  ? `+${refreshDelta.toFixed(1)}`
-                  : refreshDelta.toFixed(1)
-              })`
-          : "Rewrote tailored resume from updated résumé";
+      const refreshLabel = scope === "delta_rescore"
+        ? `Updated job fit · ${jobFitLabel({ job: ws.job, evaluation: json.evaluation })}`
+        : "Updated the tailored resume";
 
       const updatedWs: ApplicationWorkspace = {
         ...ws,
@@ -1485,24 +1474,7 @@ export function YouDoYouStudio() {
       );
 
       if (openDraft && !leavingRef.current) { setActiveId(ws.id); setJobStage("tailor"); }
-      if (scope === "delta_rescore") {
-        const delta = Math.round((nextScore - prevScore) * 10) / 10;
-        const deltaText =
-          delta === 0
-            ? `${nextScore.toFixed(1)}/5`
-            : `${prevScore.toFixed(1)} → ${nextScore.toFixed(1)}/5 (${
-                delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)
-              })`;
-        showToast(
-          "ok",
-          `Updated score (${deltaText}): ${json.changeSummary || "Resume & gaps updated."}`
-        );
-      } else {
-        showToast(
-          "ok",
-          json.changeSummary || "Tailored resume rewritten from your updated résumé."
-        );
-      }
+      showToast("ok", scope === "delta_rescore" ? refreshLabel : json.changeSummary || refreshLabel);
     } catch (err) {
       showToast(
         "error",
@@ -1632,7 +1604,8 @@ export function YouDoYouStudio() {
     handleUpdateWorkspace({
       ...ws,
       tailored:draft,
-      evaluatedMasterHash: computeMasterFingerprint(nextMaster, serializeLiveBoardNotes(nextCards)),
+      // The confirmed facts are new evidence. Keep the assessment tied to
+      // its original input until the applicant refreshes the job review.
       updatedAt: new Date().toISOString(),
     });
     showToast("ok", "Saved your confirmed edits to the master résumé and canvas.");
@@ -2153,8 +2126,10 @@ export function YouDoYouStudio() {
   const morningJobs = workspaces.filter(w => morningIds.includes(w.id));
   const canSend = Boolean(activeWorkspace && activeFlaggedCount === 0 && !activeWorkspace.resumePending && !isRefreshingWorkspace);
   const stage = activeWorkspace?.resumePending ? "scorecard" : jobStage === "apply" && !canSend ? "tailor" : jobStage;
-  const stale = Boolean(activeWorkspace && !activeWorkspace.isDemo && activeWorkspace.evaluatedMasterHash &&
-    activeWorkspace.evaluatedMasterHash !== currentMasterHash);
+  const stale = Boolean(activeWorkspace && !activeWorkspace.isDemo && (
+    activeWorkspace.evaluation.fitModel?.version !== 1 ||
+    (activeWorkspace.evaluatedMasterHash && activeWorkspace.evaluatedMasterHash !== currentMasterHash)
+  ));
 
   return (
     <div className="ydy-studio-shell ydy-workflow flex min-h-screen flex-col">
@@ -2429,7 +2404,7 @@ export function YouDoYouStudio() {
                 {morningJobs.map(w => (
                   <button key={w.id} type="button" className="flow-button" disabled={isRefreshingWorkspace}
                     onClick={() => { setActiveId(w.id); setJobStage("scorecard"); }}>
-                    {w.job.title} at {w.job.company} · {w.evaluation.overallScore}/5
+                    {w.job.title} at {w.job.company} · {jobFitLabel(w)}
                   </button>
                 ))}
               </details>
@@ -2483,7 +2458,7 @@ export function YouDoYouStudio() {
                         }}>
                         {workspaces.map(ws => (
                           <option key={ws.id} value={ws.id}>
-                            {[ws.job.company, ws.job.title, hasFitScore(ws) ? formatFitScore(ws) + "/5" : "Unscored",
+                            {[ws.job.company, ws.job.title, jobFitLabel(ws),
                               TRACKER_STATUS_LABELS[ws.trackerStatus], ws.relationship?.warmth && ws.relationship.warmth !== "cold" &&
                               WARMTH_META[ws.relationship.warmth].shortLabel, ws.isDemo && "Demo"].filter(Boolean).join(" · ")}
                           </option>

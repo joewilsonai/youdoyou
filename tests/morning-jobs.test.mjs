@@ -31,3 +31,27 @@ test("bad or missing morning feeds do not disturb saved jobs or exceed the board
   assert.equal(newAlertJobs([],ready).length,5);
   assert.equal(newAlertJobs(Array.from({length:499},(_,i)=>sample(String(i))),ready).length,1);
 });
+
+test("morning handoff rejects closed, submitted, unready and obsolete scored drafts", () => {
+  const item = sample("fresh");
+  for (const blocked of [
+    ...["sent", "applied", "interviewing", "rejected", "offer", "no_answer", "skipped"].map(trackerStatus => ({...item,trackerStatus})),
+    { ...item, job: { ...item.job, livenessStatus: "closed" } },
+    { ...item, appliedAt: "2025-01-01" },
+    { ...item, resumePending: true },
+    { ...item, evaluatedMasterHash: "old-hash" },
+    { ...item, evaluation: { ...item.evaluation, applyThresholdMet: false } },
+    { ...item, evaluation: { ...item.evaluation, overallScore: 2.9 } },
+    { ...item, evaluation: { ...item.evaluation, blockG_legitimacy: { trustLevel: "high_risk" } } },
+  ]) assert.deepEqual(newAlertJobs([], [blocked]), []);
+});
+
+test("renaming a saved alert or tracking its link cannot revive it", () => {
+  const previous = sample("previous");
+  previous.trackerStatus = "rejected";
+  previous.job.url = "https://www.linkedin.com/jobs/view/123456/?from=saved";
+  const ready = sample("ws-alert-123456");
+  assert.deepEqual(newAlertJobs([previous], [ready]), []);
+  previous.job.url = ready.job.url + "?utm_source=mail";
+  assert.deepEqual(newAlertJobs([previous], [ready]), []);
+});

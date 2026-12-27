@@ -19,7 +19,7 @@ import {
   ACTIVITY_CHANNEL_LABELS,
   formatTimestampFull,
   formatTimestampShort,
-  getEffectiveStatusHistory,
+  visibleStatusHistory,
   WARMTH_META,
 } from "@/lib/workspace-utils";
 import type {
@@ -673,7 +673,7 @@ export function JobRelationshipJournal({
     </section>
   );
 
-  const timeline = getEffectiveStatusHistory(workspace);
+  const timeline = visibleStatusHistory(workspace);
   const timelineCard = (
     <section
       className={`studio-card min-w-0 rounded-[18px] ${cardPadding} ${

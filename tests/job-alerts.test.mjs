@@ -395,3 +395,80 @@ test("wiping the owner clears alert drafts, even if a provider returns late, and
     assert.equal(await files.reserve("2","https://example.test/2"),"limit");
   } finally { delete process.env.YDY_JOB_ALERTS_DIR; }
 });
+
+test("a legacy capped score gets a fresh local review before the threshold even with the same résumé", async () => {
+  const { alertFiles } = await import("../src/lib/job-alerts-files.ts");
+  await write([alert(1)]);
+  const original = (await run()).ready[0];
+  const files = await alertFiles(root, ownerId, true);
+  const url = posting(2).jobUrl;
+  const slot = await files.reserve("2", url);
+  const evaluation = {
+    ...original.evaluation, overallScore: 2.9, applyThresholdMet: false,
+    blockB_matches: [{ requirement: "SQL", status: "missing", sourceRole: "Gap", evidenceQuote: "" }],
+    blockC_gaps: [{ gap: "SQL", severity: "high", canBridge: false, honestStrategy: "Check this." }],
+  };
+  delete evaluation.fitModel;
+  await files.score(slot, async () => ({
+    job: { ...original.job, id: "alert-2", title: "Analyst 2", url, directApplyUrl: url },
+    evaluation, tailored: original.tailored, evaluatedMasterHash: original.evaluatedMasterHash,
+  }));
+  const updated = await run();
+  const promoted = updated.ready.find(w => w.job.id === "alert-2");
+  assert.ok(promoted?.evaluation.applyThresholdMet);
+  assert.equal(promoted.evaluation.fitModel.version, 1);
+  assert.equal(promoted.evaluation.blockB_matches[0].status, "verified");
+  assert.deepEqual((await read()).ready, updated.ready);
+  assert.equal(globalThis.fetch.mock.callCount(), 1);
+  assert.equal(updated.reservedMicros, 2 * 180000);
+});
+
+test("a full immutable batch re-ranks on changed evidence without extra provider calls, slots or stale text", async () => {
+  const { alertFiles } = await import("../src/lib/job-alerts-files.ts");
+  const { computeMasterFingerprint } = await import("../src/lib/workspace-utils.ts");
+  board = list(6).map(id => posting(id, { descriptionPlain: text + " Python" }));
+  await write(list(6).map(id => alert(id)));
+  provider = ({ posting }) => {
+    const n = Number(posting.title.split(" ")[1]);
+    return { evaluation: {
+      overallScore: n === 6 ? 5 : 4.5,
+      blockB_matches: n === 6 || n === 1 ? [{ requirement: n === 1 ? "SQL" : "Python", severity: "high" }] : [],
+    } };
+  };
+  const old = await run();
+  assert.equal(old.ready.length, 5);
+  assert.ok(old.ready.some(w => w.job.id === "alert-1"));
+  assert.ok(!old.ready.some(w => w.job.id === "alert-6"));
+  options.masterResume = {
+    ...masterResume, coreCompetencies: [],
+    experience: [{ ...masterResume.experience[0], bullets: ["Checked weekly dashboards."] }],
+  };
+  options.liveBoardNotes = ["[SKILL] Python"];
+  const hash = computeMasterFingerprint(options.masterResume, options.liveBoardNotes);
+  const current = await read();
+  assert.equal(current.ready.length, 5);
+  assert.equal(current.ready[0].job.id, "alert-6");
+  assert.ok(!current.ready.some(w => w.job.id === "alert-1"));
+  assert.ok(current.ready.every(w => w.evaluatedMasterHash === hash));
+  assert.doesNotMatch(JSON.stringify(current.ready), /eight teams/);
+  assert.deepEqual((await run()).ready, current.ready);
+  assert.deepEqual((await read()).ready, current.ready);
+  const files = await alertFiles(root, ownerId, false);
+  assert.deepEqual(await files.drafts(), old.ready);
+  assert.equal(current.reservedMicros, old.reservedMicros);
+  assert.equal(globalThis.fetch.mock.callCount(), 6);
+  assert.equal(web.connected.length, 1);
+});
+
+test("applied, rejected and skipped decisions cannot be reset by an old alert score", async () => {
+  await write([alert(1)]);
+  const original = (await run()).ready[0];
+  for (const trackerStatus of ["applied", "rejected", "skipped"]) {
+    options.existingWorkspaces = [{
+      ...original, id: "edited-workspace", trackerStatus,
+      job: { ...original.job, id: "renamed-job", url: original.job.url + "?from=feed", directApplyUrl: "" },
+    }];
+    assert.deepEqual((await run()).ready, []);
+  }
+  assert.equal(globalThis.fetch.mock.callCount(), 1);
+});

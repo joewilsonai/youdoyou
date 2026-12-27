@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { assess, evidenceForJob } from "../src/lib/resume-tailor.ts";
+import { runIncrementalWorkspaceRefresh } from "../src/lib/ai-engine.ts";
+
+const requirements = ["Production deployment of autonomous agents", "Monitor system health", "Must run incident reviews"];
+const job = { title: "Operations Engineer", company: "Crest", rawText: requirements.join("\n") };
+const examples = ["Built support agents and took each one into production.", "Tracked service uptime and error trends.", "Assisted in post-incident reviews."];
+const make = (bullets) => ({
+  fullName: "Lark Doe", headline: "Operations Engineer", summary: "", coreCompetencies: [],
+  certifications: [], education: [], projects: [], targetRoles: [],
+  experience: [{ id: "a", company: "Oriole", role: "Engineer", dates: "2021–2025", location: "", bullets }],
+});
+const rate = (master, posting, rows, overallScore=4.5) => assess(evidenceForJob(master, [], posting),
+  { evaluation: { overallScore, blockB_matches: rows } }, "", true).evaluation;
+const linked = requirements.map((requirement, i) => ({
+  requirement, evidenceId: "b0." + i, evidenceQuote: examples[i],
+  severity: "high", status: i === 2 ? "partly" : "yes",
+}));
+
+test("three versions rank by cited meaning even at the same provider estimate", () => {
+  const [weak, medium, strong] = [0,1,2].map(n => rate(make([...examples.slice(0,n), ...Array(2-n).fill("Packed orders."), examples[2]]), job, linked));
+  assert.ok(weak.overallScore < medium.overallScore && medium.overallScore < strong.overallScore);
+  assert.deepEqual(strong.blockB_matches.map(r=>r.status), ["verified","verified","partial"]);
+  assert.equal(strong.applyThresholdMet,true);
+  assert.ok(strong.overallScore<4.5);
+  assert.match(strong.verdictSummary,/Direct matches for 2 of 3/);
+});
+
+test("an ungrounded, negated or stale citation cannot support a direct match", () => {
+  const one = {...job, rawText: requirements[0]};
+  for(const row of [{evidenceId:"b0.8"},{evidenceQuote:"Took it into production."},
+    {status:"no"}, {evidenceQuote:"Never deployed the agents."}, {evidenceQuote:""}]) {
+    const profile=make([row.evidenceQuote?.startsWith("Never") ? row.evidenceQuote : examples[0]]);
+    const report=rate(profile,one,[{...linked[0],...row}]);
+    assert.notEqual(report.blockB_matches[0].status,"verified");
+  }
+  const same=rate(make(examples),job,[{...linked[2],status:"yes"}]);
+  assert.notEqual(same.blockB_matches[0].status,"verified");
+});
+
+test("résumé refresh preserves the correct employer and rechecks changed evidence without repeated discounts",async()=>{
+  const master=make(examples);
+  master.experience.push({...master.experience[0],id:"b",company:"Finch"});
+  const initial=rate(master,job,[{...linked[0],evidenceId:"b1.0"},linked[1],linked[2]]);
+  const refresh=async(existingEvaluation)=>(await runIncrementalWorkspaceRefresh({
+    provider:"openrouter",scope:"resume_only",job,masterResume:master,existingEvaluation
+  })).evaluation;
+  const second=await refresh(initial);
+  assert.equal(second.blockB_matches[0].sourceRole,"Engineer @ Finch");
+  assert.equal(second.overallScore,initial.overallScore);
+  assert.equal((await refresh(second)).overallScore,second.overallScore);
+  master.experience.pop();
+  const changed=await refresh(second);
+  assert.equal(changed.blockB_matches[0].status,"missing");
+  assert.ok(changed.overallScore<second.overallScore);
+});
+
+test("removing a real credential gap lifts the old limit, including a pre-upgrade score",async()=>{
+  const job={title:"Nurse", company:"Loam", rawText:"Nursing license required"};
+  const master=make([]);
+  const initial=rate(master,job,[]);
+  assert.equal(initial.applyThresholdMet,false);
+  master.certifications=["Nursing license"];
+  for(const existingEvaluation of [initial,{...initial,fitModel:undefined,overallScore:2.9}]) {
+    const {evaluation}=await runIncrementalWorkspaceRefresh({job,masterResume:master,scope:"resume_only",provider:"openrouter",existingEvaluation});
+    assert.equal(evaluation.blockB_matches[0].status,"verified");
+    assert.ok(evaluation.applyThresholdMet);
+  }
+});

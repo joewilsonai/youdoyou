@@ -43,7 +43,7 @@ async function render(name, job = workspace, extra = {}) {
 test("the opening question keeps supporting detail and all the job evidence behind the explanation", async () => {
   const html = await render("ScorecardTab", { ...workspace, resumePending: true });
   const opening = html.split('id="score-detail"')[0];
-  for (const phrase of ["Should I apply?", "out of 5", "Make my resume", "Skip it", "Show me why"]) {
+  for (const phrase of ["Should I apply?", "Strong fit.", "Make my resume", "Skip it", "Show me why"]) {
     assert.ok(opening.includes(phrase), phrase);
   }
   assert.ok(opening.includes(workspace.evaluation.blockC_gaps[0].gap));
@@ -53,6 +53,47 @@ test("the opening question keeps supporting detail and all the job evidence behi
   for (const axis of workspace.evaluation.axes) assert.ok(details.includes(axis.note), axis.label);
   for (const match of workspace.evaluation.blockB_matches) assert.ok(details.includes(match.evidenceQuote));
   assert.ok(details.includes(workspace.job.salaryRange));
+});
+
+test("job fit uses a verdict and evidence, including prior scores and the extra drafts gate", async () => {
+  const lower = {
+    ...workspace, previousOverallScore: 4.8,
+    evaluation: { ...workspace.evaluation, overallScore: 2.9, verdict: "stretch", applyThresholdMet: false },
+  };
+  const html = await render("ScorecardTab", lower);
+  const visible = html.replace(/<[^>]*>/g, " ");
+  assert.match(visible, /It’s a stretch/);
+  assert.doesNotMatch(html, /<meter|Previous score|out of 5|\d\s*\/\s*5\b/);
+  assert.doesNotMatch(visible, /2\.9|4\.8/);
+  const prep = (await render("ApplyPrepTab", lower)).replace(/<[^>]*>/g, " ");
+  assert.match(prep, /Show drafts anyway/);
+  assert.doesNotMatch(prep, /2\.9|3\.3|out of 5/);
+  const closed = { ...workspace, job: { ...workspace.job, livenessStatus: "closed" } };
+  assert.match(await render("ScorecardTab", closed), /Likely closed/);
+  const risk = { ...workspace.evaluation.blockG_legitimacy, trustLevel: "high_risk" };
+  assert.match(await render("ScorecardTab", {
+    ...workspace, evaluation: { ...workspace.evaluation, blockG_legitimacy: risk },
+  }), /Check the employer first/);
+});
+
+test("the tracker hides fit numbers in its average, badges, imports and old activity labels", async () => {
+  const old = {
+    ...workspace, trackerStatus: "applied",
+    statusHistory: [{ id: "legacy", type: "rescored", timestamp: workspace.updatedAt,
+      label: "Updated score 2.9 → 4.5/5 (+1.6)", detail: "The new fit estimate is 4.5 out of 5." }],
+  };
+  const imported = { ...workspace, id: "import", imported: { score: null, statusText: "New" } };
+  const html = await render("TrackerTab", workspace, { workspaces: [old, imported] });
+  const text = html.replace(/<[^>]*>/g, " ");
+  assert.match(text, /Average fit\s+Strong fit/);
+  assert.match(text, /Updated job fit/);
+  assert.match(text, /Unscored/);
+  assert.doesNotMatch(text, /4\.5|2\.9|out of 5|\d\s*\/\s*5\b/);
+  assert.match(await render("ImportedJobPanel", imported), /Unscored/);
+  const journal = (await render("JobRelationshipJournal", old)).replace(/<[^>]*>/g, " ");
+  assert.match(journal, /Updated job fit/);
+  assert.doesNotMatch(journal, /4\.5|2\.9|out of 5/);
+  assert.equal(old.statusHistory[0].label, "Updated score 2.9 → 4.5/5 (+1.6)");
 });
 
 test("the reader contains all source sections and original wording, with no export before review", async () => {
@@ -208,6 +249,18 @@ function interact(Component, props, ...steps) {
   assert.equal(steps.length, 0);
   return last;
 }
+
+test("the walkthrough’s fit step shows the job evidence without a numeric rating", async () => {
+  const { ExtensionTour } = await import("../src/components/ExtensionTour.tsx");
+  const nodes = interact(ExtensionTour, {}, first => {
+    first.find(n => n.type === "button" && n.props.children.includes("Check fit")).props.onClick();
+  });
+  const sampleStep = nodes.find(n => n.props.demoId === "clinic");
+  const text = renderToStaticMarkup(sampleStep).replace(/<[^>]*>/g, " ");
+  assert.match(text, /Strong fit/);
+  assert.match(text, /What fits/);
+  assert.doesNotMatch(text, /4\.5|\/ 5\.0/);
+});
 
 test("Add it restores a missing master line in place, with no second confirmation or duplicate", async () => {
   const { TailorDiffTab } = await import("../src/components/TailorDiffTab.tsx");

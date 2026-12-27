@@ -134,6 +134,8 @@ export interface FitAxis {
 }
 
 export interface RequirementMatch {
+  severity?: "low" | "medium" | "high";
+  roleId?: string;
   requirement: string;
   status: "verified" | "partial" | "missing";
   evidenceQuote: string;
@@ -157,6 +159,7 @@ export interface StarStory {
 }
 
 export interface EvaluationReport {
+  fitModel?: { version: 1; estimate: number; evidenceOnly?: boolean };
   overallScore: number; // 1.0 - 5.0
   verdict: VerdictLevel;
   verdictHeadline: string;

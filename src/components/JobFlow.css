@@ -233,24 +233,6 @@
 .ydy-workflow .flow-heading span { font-weight: 430; color: var(--flow-note); }
 .ydy-workflow .flow-verdict {
   margin-top: clamp(1.25rem, 3vw, 3rem);
-  display: grid;
-  grid-template-columns: minmax(12rem, 22%) 1fr;
-  align-items: center;
-}
-.ydy-workflow .flow-score {
-  display: flex;
-  gap: .7rem;
-  align-items: baseline;
-  color: var(--flow-note);
-  font-size: 1rem;
-}
-.ydy-workflow .flow-score strong {
-  font-weight: 540;
-  font-size: clamp(3.5rem, 6vw, 6.5rem);
-  line-height: 1;
-  letter-spacing: -.06em;
-  font-variant-numeric: tabular-nums;
-  color: var(--flow-text);
 }
 .ydy-workflow .flow-reason {
   display: flex;
@@ -290,9 +272,6 @@
 @media (min-width: 74rem) {
   .ydy-workflow #score-detail .flow-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.ydy-workflow .flow-grid meter { width: 100%; height: .8rem; }
-.ydy-workflow .flow-grid meter::-webkit-meter-bar { background: var(--flow-line); border: none; }
-.ydy-workflow .flow-grid meter::-webkit-meter-optimum-value { background: var(--flow-accent); }
 .ydy-workflow .flow-match {
   display: grid;
   gap: 1.5rem;
@@ -337,7 +316,6 @@
   .ydy-workflow .flow-toolbar { flex-wrap: wrap; gap: .5rem; }
   .ydy-workflow .flow-nav { order: 3; flex-basis: 100%; justify-content: center; }
   .ydy-workflow .flow-nav button { flex: 1; }
-  .ydy-workflow .flow-verdict { grid-template-columns: 1fr; gap: 1rem; }
   .ydy-workflow .flow-heading span { display: block; }
 }
 @media (max-width: 42rem) {

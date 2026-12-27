@@ -85,7 +85,9 @@ export async function runIncrementalWorkspaceRefresh(params: EvaluationInput & {
     // today's evidence so removed claims cannot leak through old prose.
     const context = jobContext(params);
     const edits = acceptedEdits(context.source.experience, existingEvaluation.blockE_tailorPlan?.edits, true);
-    const { evaluation, tailored } = assess(context, { evaluation: existingEvaluation, priority: [], edits }, focus);
+    const { evaluation, tailored } = assess(context, {
+      evaluation: existingEvaluation, priority: [], edits,
+    }, focus, false, existingEvaluation);
     Object.assign(evaluation.blockH_application,applicationCopy(params.masterResume,{job:params.job}));
     return {
       scope, evaluation, tailored, providerUsed: params.provider, modelUsed: "local-evidence",
@@ -95,7 +97,7 @@ export async function runIncrementalWorkspaceRefresh(params: EvaluationInput & {
   const { evaluation, tailored, modelUsed, providerUsed } = await evaluate(params, focus);
   return {
     scope, evaluation, tailored, modelUsed, providerUsed,
-    changeSummary: `Updated the evidence and résumé. The new fit estimate is ${evaluation.overallScore.toFixed(1)} out of 5.`,
+    changeSummary: "Updated the evidence, fit review and résumé.",
   };
 }
 
