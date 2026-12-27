@@ -54,4 +54,5 @@
 ## 5. Build, Verification & Auto-Deploy
 
 - **Local/Cloud Check:** Run `npm run build` before pushing any changes.
+- **Checks:** `.github/workflows/checks.yml` runs lint, tests (once there are any) and the build on every pull request, and again before every deploy. If it fails, nothing goes live.
 - **Automatic Production Deployment:** Every push to `main` triggers `.github/workflows/deploy.yml`, which pulls production settings from Vercel, builds, and deploys directly to **`https://youdoyou.joewilson.ai`**. No local Mac is required to ship changes.
