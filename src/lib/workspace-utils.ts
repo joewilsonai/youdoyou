@@ -181,6 +181,8 @@ export const TRACKER_STATUS_LABELS: Record<TrackerStatus, string> = {
   applied: "Applied",
   interviewing: "Interviewing",
   offer: "Offer",
+  rejected: "Rejected",
+  no_answer: "No answer",
   skipped: "Skipped",
 };
 
@@ -414,6 +416,15 @@ export function getEffectiveStatusHistory(
     timestamp: ws.createdAt || ws.job.fetchedAt || ws.updatedAt,
   });
   return fallback.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+/** An imported job whose file had no score: overallScore holds 0, not a verdict. */
+export function hasFitScore(ws: ApplicationWorkspace): boolean {
+  return !ws.imported || ws.imported.score !== null;
+}
+
+export function formatFitScore(ws: ApplicationWorkspace, missing = "—"): string {
+  return hasFitScore(ws) ? ws.evaluation.overallScore.toFixed(1) : missing;
 }
 
 export function formatTimestampShort(iso?: string): string {

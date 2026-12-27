@@ -17,6 +17,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { SOURCE_COUNT } from "@/lib/job-sources";
 import type { JobPosting, MasterResume } from "@/lib/types";
 
 export interface AddJobHubModalProps {
@@ -304,7 +305,7 @@ function AddJobHubModalContent({
               Bring in a role to score honestly
             </h2>
             <p className="mt-0.5 text-xs text-ink-2">
-              Paste any ATS URL or raw job description below, search 17 live
+              Paste any ATS URL or raw job description below, search {SOURCE_COUNT} live
               boards, or import clipped LinkedIn roles.
             </p>
           </div>
@@ -350,7 +351,7 @@ function AddJobHubModalContent({
               </div>
             </div>
 
-            {/* 2. Search 17 Live Boards */}
+            {/* 2. Search live boards */}
             <button
               type="button"
               role="tab"
@@ -366,12 +367,12 @@ function AddJobHubModalContent({
               </div>
               <div className="mt-2.5">
                 <div className="text-xs font-semibold text-ink-1">
-                  Search 17 Live Boards
+                  Search {SOURCE_COUNT} Live Boards
                 </div>
                 <div className="mt-0.5 truncate text-[11px] text-ink-2">
                   {primaryTargetRole
                     ? `Match "${primaryTargetRole}"`
-                    : "Greenhouse, Ashby, Remotive & more"}
+                    : "Greenhouse, Ashby, Lever & remote feeds"}
                 </div>
               </div>
             </button>

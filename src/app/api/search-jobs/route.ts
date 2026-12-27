@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
-import {
-  buildRoleSnippet,
-  decodeHtmlEntities,
-  htmlToCleanText,
-} from "@/lib/html-clean";
+import { buildRoleSnippet, htmlToCleanText } from "@/lib/html-clean";
+import { jobSources, readJobSources, type SourceJob } from "@/lib/job-sources";
 
 export const maxDuration = 25;
 
@@ -78,11 +75,9 @@ function extractSalary(text: string): string {
 function isExplicitlyRemote(
   location: string,
   title: string,
-  explicitRemote?: boolean,
-  isRemoteBoard?: boolean
+  explicitRemote?: boolean
 ): boolean {
   if (explicitRemote) return true;
-  if (isRemoteBoard) return true;
   if (/\b(remote|anywhere|distributed|worldwide|work from home|wfh)\b/i.test(location)) {
     return true;
   }
@@ -143,48 +138,6 @@ function matchesLocationFilter(
   return false;
 }
 
-async function fetchJsonSafe<T>(url: string, timeoutMs = 6500): Promise<T | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "YouDoYouJobSearch/1.0",
-        Accept: "application/json",
-      },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// High-signal direct Greenhouse public boards (zero login, real live employer postings)
-const GREENHOUSE_BOARDS = [
-  { slug: "anthropic", company: "Anthropic" },
-  { slug: "vercel", company: "Vercel" },
-  { slug: "stripe", company: "Stripe" },
-  { slug: "databricks", company: "Databricks" },
-  { slug: "cloudflare", company: "Cloudflare" },
-  { slug: "figma", company: "Figma" },
-  { slug: "scaleai", company: "Scale AI" },
-  { slug: "airtable", company: "Airtable" },
-  { slug: "gleanwork", company: "Glean" },
-  { slug: "brex", company: "Brex" },
-];
-
-const ASHBY_BOARDS = [
-  { slug: "openai", company: "OpenAI" },
-  { slug: "linear", company: "Linear" },
-  { slug: "notion", company: "Notion" },
-  { slug: "ramp", company: "Ramp" },
-  { slug: "vanta", company: "Vanta" },
-];
-
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
@@ -239,94 +192,32 @@ export async function POST(request: Request) {
       rx: buildTermRegex(sk),
     }));
 
-    // Fan out across live public job sources + direct employer ATS APIs in parallel
-    const [remotiveData, jobicyData, ...atsResults] = await Promise.all([
-      fetchJsonSafe<{
-        jobs?: Array<{
-          id: number;
-          url: string;
-          title: string;
-          company_name: string;
-          candidate_required_location?: string;
-          salary?: string;
-          description?: string;
-          publication_date?: string;
-        }>;
-      }>(
-        `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(
-          searchPhrase
-        )}&limit=24`
-      ),
-      fetchJsonSafe<{
-        jobs?: Array<{
-          id: number;
-          url: string;
-          jobTitle: string;
-          companyName: string;
-          jobGeo?: string;
-          annualSalaryMin?: string;
-          annualSalaryMax?: string;
-          jobExcerpt?: string;
-          jobDescription?: string;
-          pubDate?: string;
-        }>;
-      }>(
-        `https://jobicy.com/api/v2/remote-jobs?count=20&tag=${encodeURIComponent(
-          queryTokens[0]?.toLowerCase() || "ai"
-        )}`
-      ),
-      ...GREENHOUSE_BOARDS.map(async (b) => {
-        const data = await fetchJsonSafe<{
-          jobs?: Array<{
-            id: number;
-            title: string;
-            absolute_url: string;
-            location?: { name?: string };
-            updated_at?: string;
-            content?: string;
-          }>;
-        }>(
-          `https://boards-api.greenhouse.io/v1/boards/${b.slug}/jobs?content=true`,
-          5500
-        );
-        return { kind: "greenhouse" as const, company: b.company, data };
-      }),
-      ...ASHBY_BOARDS.map(async (b) => {
-        const data = await fetchJsonSafe<{
-          jobs?: Array<{
-            id: string;
-            title: string;
-            jobUrl: string;
-            location?: string;
-            publishedAt?: string;
-            descriptionPlain?: string;
-            descriptionHtml?: string;
-            isRemote?: boolean;
-          }>;
-        }>(
-          `https://api.ashbyhq.com/posting-api/job-board/${b.slug}`,
-          5500
-        );
-        return { kind: "ashby" as const, company: b.company, data };
-      }),
-    ]);
-
     const rawHits: LiveJobSearchHit[] = [];
 
-    const scoreCandidate = (params: {
-      title: string;
+    // Cleaning a description is the slow part, so jobs that cannot match skip it.
+    const plainQuery = queryTokens.every((t) => /^[a-z0-9]+$/i.test(t));
+    const mentionsQuery = (job: SourceJob) =>
+      queryMatchers.length === 0 ||
+      !plainQuery ||
+      queryMatchers.some((qm) => qm.rx.test(job.title) || qm.rx.test(job.description));
+
+    const scoreCandidate = (
+      job: SourceJob
+    ): {
+      score: number;
+      matchedTerms: string[];
+      isRemote: boolean;
       cleanText: string;
-      loc: string;
-      explicitRemote?: boolean;
-      isRemoteBoard?: boolean;
-    }): { score: number; matchedTerms: string[]; isRemote: boolean } | null => {
-      const { title, cleanText, loc, explicitRemote, isRemoteBoard } = params;
-      const isRemote = isExplicitlyRemote(loc, title, explicitRemote, isRemoteBoard);
+    } | null => {
+      const { title, location: loc } = job;
+      const isRemote = isExplicitlyRemote(loc, title, job.isRemote);
 
       if (remoteOnly && !isRemote) return null;
       if (locationFilter && !matchesLocationFilter(loc, title, locationFilter, isRemote)) {
         return null;
       }
+      if (!mentionsQuery(job)) return null;
+      const cleanText = htmlToCleanText(job.description);
 
       const matchedTerms: string[] = [];
       const seenMatched = new Set<string>();
@@ -409,178 +300,65 @@ export async function POST(request: Request) {
         score: totalScore,
         matchedTerms: matchedTerms.slice(0, 6),
         isRemote,
+        cleanText,
       };
     };
 
     const queryLowerTokens = queryTokens.map((t) => t.toLowerCase());
 
-    // 1. Remotive results
-    for (const j of remotiveData?.jobs || []) {
-      const title = decodeHtmlEntities(j.title || "").trim();
-      const company = decodeHtmlEntities(j.company_name || "").trim();
-      const loc = decodeHtmlEntities(j.candidate_required_location || "Remote").trim();
-      const clean = htmlToCleanText(j.description || "");
-      const scored = scoreCandidate({
-        title,
-        cleanText: clean,
-        loc,
-        isRemoteBoard: true,
-      });
-      if (!scored) continue;
-      rawHits.push({
-        id: `rem-${j.id}`,
-        title,
-        company,
-        location: loc,
-        salaryRange: j.salary?.trim() || extractSalary(clean),
-        url: j.url,
-        sourceAts: "direct",
-        sourceName: "Remotive",
-        isRemote: scored.isRemote,
-        snippet: buildRoleSnippet(clean, company, queryLowerTokens),
-        rawText: clean.slice(0, 16000),
-        publishedAt: (j.publication_date || "").slice(0, 10),
-        matchScoreHint: scored.score,
-        matchedTerms: scored.matchedTerms,
-      });
-    }
-
-    // 2. Jobicy results
-    for (const j of jobicyData?.jobs || []) {
-      const title = decodeHtmlEntities(j.jobTitle || "").trim();
-      const company = decodeHtmlEntities(j.companyName || "").trim();
-      const loc = decodeHtmlEntities(j.jobGeo || "Remote").trim();
-      const clean = htmlToCleanText(j.jobDescription || j.jobExcerpt || "");
-      const scored = scoreCandidate({
-        title,
-        cleanText: clean,
-        loc,
-        isRemoteBoard: true,
-      });
-      if (!scored) continue;
-      const sal =
-        j.annualSalaryMin && j.annualSalaryMax
-          ? `$${Number(j.annualSalaryMin).toLocaleString()} - $${Number(
-              j.annualSalaryMax
-            ).toLocaleString()}`
-          : extractSalary(clean);
-      const excerptClean = htmlToCleanText(j.jobExcerpt || "");
-      rawHits.push({
-        id: `jobicy-${j.id}`,
-        title,
-        company,
-        location: loc,
-        salaryRange: sal,
-        url: j.url,
-        sourceAts: "direct",
-        sourceName: "Jobicy",
-        isRemote: scored.isRemote,
-        snippet: buildRoleSnippet(
-          clean.length >= 120 ? clean : excerptClean,
-          company,
-          queryLowerTokens
-        ),
-        rawText: clean.slice(0, 16000),
-        publishedAt: (j.pubDate || "").slice(0, 10),
-        matchScoreHint: scored.score,
-        matchedTerms: scored.matchedTerms,
-      });
-    }
-
-    // 3. Direct Employer Greenhouse & Ashby ATS Boards
-    for (const board of atsResults) {
-      if (board.kind === "greenhouse") {
-        for (const j of board.data?.jobs || []) {
-          const title = decodeHtmlEntities(j.title || "").trim();
-          const loc = decodeHtmlEntities(j.location?.name || "See posting").trim();
-          const clean = htmlToCleanText(j.content || j.title || "");
-          const scored = scoreCandidate({
-            title,
-            cleanText: clean,
-            loc,
-          });
+    const sourcesChecked = await readJobSources(
+      jobSources(searchPhrase, queryLowerTokens[0] || "ai"),
+      (jobs) => {
+        for (const job of jobs) {
+          const scored = scoreCandidate(job);
           if (!scored) continue;
           rawHits.push({
-            id: `gh-${j.id}`,
-            title,
-            company: board.company,
-            location: loc,
-            salaryRange: extractSalary(clean),
-            url: j.absolute_url,
-            sourceAts: "greenhouse",
-            sourceName: "Greenhouse",
+            id: job.id,
+            title: job.title,
+            company: job.company,
+            location: job.location,
+            salaryRange: job.pay || extractSalary(scored.cleanText),
+            url: job.url,
+            sourceAts: job.sourceAts,
+            sourceName: job.sourceName,
             isRemote: scored.isRemote,
-            snippet: buildRoleSnippet(clean, board.company, queryLowerTokens),
-            rawText: clean.slice(0, 16000),
-            publishedAt: (j.updated_at || "").slice(0, 10),
-            matchScoreHint: scored.score,
-            matchedTerms: scored.matchedTerms,
-          });
-        }
-      } else {
-        for (const j of board.data?.jobs || []) {
-          const title = decodeHtmlEntities(j.title || "").trim();
-          const baseLoc = decodeHtmlEntities(j.location || "").trim();
-          const loc = j.isRemote
-            ? baseLoc
-              ? /^remote/i.test(baseLoc)
-                ? baseLoc
-                : `Remote (${baseLoc})`
-              : "Remote"
-            : baseLoc || "See posting";
-          const clean = htmlToCleanText(
-            j.descriptionPlain || j.descriptionHtml || j.title || ""
-          );
-          const scored = scoreCandidate({
-            title,
-            cleanText: clean,
-            loc,
-            explicitRemote: Boolean(j.isRemote),
-          });
-          if (!scored) continue;
-          rawHits.push({
-            id: `ashby-${j.id}`,
-            title,
-            company: board.company,
-            location: loc,
-            salaryRange: extractSalary(clean),
-            url: j.jobUrl,
-            sourceAts: "ashby",
-            sourceName: "Ashby",
-            isRemote: scored.isRemote,
-            snippet: buildRoleSnippet(clean, board.company, queryLowerTokens),
-            rawText: clean.slice(0, 16000),
-            publishedAt: (j.publishedAt || "").slice(0, 10),
+            snippet: buildRoleSnippet(
+              scored.cleanText,
+              job.company,
+              queryLowerTokens
+            ),
+            rawText: scored.cleanText.slice(0, 16000),
+            publishedAt: job.publishedAt,
             matchScoreHint: scored.score,
             matchedTerms: scored.matchedTerms,
           });
         }
       }
-    }
+    );
 
-    // Deduplicate by company + normalized trimmed title & sort highest relevance first
-    const seen = new Set<string>();
-    const deduped = rawHits
-      .sort((a, b) => {
-        if (b.matchScoreHint !== a.matchScoreHint) {
-          return b.matchScoreHint - a.matchScoreHint;
-        }
-        return (b.publishedAt || "").localeCompare(a.publishedAt || "");
-      })
-      .filter((item) => {
-        const key = `${item.company.trim().toLowerCase()}::${item.title
-          .trim()
-          .toLowerCase()}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .slice(0, 30);
+    // One row per company and title. The employer's own posting wins over a feed's
+    // copy, then the better match, then the newer one.
+    const isFeed = (hit: LiveJobSearchHit) => hit.sourceAts === "direct";
+    const bestFirst = (a: LiveJobSearchHit, b: LiveJobSearchHit) =>
+      b.matchScoreHint - a.matchScoreHint ||
+      b.publishedAt.localeCompare(a.publishedAt);
+    const best = new Map<string, LiveJobSearchHit>();
+    for (const hit of rawHits) {
+      const key = `${hit.company.toLowerCase()}::${hit.title.toLowerCase()}`;
+      const kept = best.get(key);
+      const order = kept
+        ? Number(isFeed(hit)) - Number(isFeed(kept)) || bestFirst(hit, kept)
+        : -1;
+      if (order < 0) best.set(key, hit);
+    }
+    const deduped = Array.from(best.values())
+      .sort(bestFirst)
+      .slice(0, 50);
 
     return NextResponse.json({
       query: searchPhrase,
       totalFound: deduped.length,
-      sourcesChecked: GREENHOUSE_BOARDS.length + ASHBY_BOARDS.length + 2,
+      sourcesChecked,
       jobs: deduped,
     });
   } catch (err) {

@@ -1,4 +1,4 @@
-# YouDoYou — LinkedIn Clipper & ATS Apply Sidekick (v2.0.0)
+# YouDoYou — LinkedIn Clipper & ATS Apply Sidekick
 
 Clip LinkedIn jobs with visible inside-contact capture, autofill ATS job application forms without ever auto-submitting, and send opt-in LinkedIn DMs or job alerts straight into **[YouDoYou](https://youdoyou.joewilson.ai)** for honest 1–5 fit scoring and zero-fabrication resume tailoring.
 

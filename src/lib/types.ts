@@ -5,8 +5,10 @@ export type TrackerStatus =
   | "shortlisted"
   | "applied"
   | "interviewing"
-  | "skipped"
-  | "offer";
+  | "offer"
+  | "rejected"
+  | "no_answer"
+  | "skipped";
 
 export type AiMode = "demo" | "free_hosted" | "byok";
 export type ByokProvider = "openrouter" | "anthropic" | "openai" | "gemini";
@@ -304,6 +306,12 @@ export interface ApplicationWorkspace {
   relationship?: JobRelationship;
   activityLog?: JobActivityEntry[];
   statusHistory?: StatusHistoryEntry[];
+  /** Set on a job brought in from applications.md until its real posting is scored. */
+  imported?: {
+    /** The score in the file, or null when it had none. */
+    score: number | null;
+    statusText: string;
+  };
   aiMeta?: {
     provider: string;
     model: string;

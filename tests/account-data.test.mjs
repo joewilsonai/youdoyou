@@ -170,8 +170,7 @@ test("the extension is not told a job is safe when saving failed", async () => {
   }
 });
 
-// Known bugs. Each fails today and does not block a deploy. Remove `todo` with the fix.
-test("a failed read is an error, not an empty account", { todo: "GET /api/vault ignores read errors, and the page then saves the emptiness" }, async () => {
+test("a failed read is an error, not an empty account", async () => {
   for (const table of [VAULTS, JOBS]) {
     signedIn({ failing: [`${table}.select`] });
     assert.equal((await vault.GET()).status, 500, table);
