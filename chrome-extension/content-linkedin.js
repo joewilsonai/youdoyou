@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.1.1";
+  const VERSION = "2.1.2";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -1304,6 +1304,9 @@
       if (!idMatch) return;
       const jobId = idMatch[1];
       if (seen.has(jobId)) return;
+      // The job tracker also holds a hidden copy of each card for other screen
+      // sizes, whose innerText runs title, company and location together
+      if (link.getClientRects().length === 0) return;
 
       const card =
         link.closest("li") ||

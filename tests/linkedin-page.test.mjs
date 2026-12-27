@@ -8,8 +8,9 @@ const SCRIPT = fs.readFileSync(
   "utf8"
 );
 
-const link = (id, innerText) => ({
+const link = (id, innerText, shown = true) => ({
   innerText,
+  getClientRects: () => (shown ? [{}] : []),
   getAttribute: () => `https://www.linkedin.com/jobs/view/${id}/?trk=x`,
   closest: () => null,
   parentElement: null,
@@ -74,6 +75,13 @@ const TRACKER = "https://www.linkedin.com/jobs-tracker/";
 test("saved jobs are read from LinkedIn's job tracker", () => {
   const { mode, savedList } = openPage(TRACKER, {
     links: [
+      // LinkedIn's hidden copy of the card, which comes first in the page
+      link(
+        1,
+        "AI Lead (Verified job)AI Lead Acme · New York, NY (Hybrid)Reposted 13h ago",
+        false
+      ),
+      link(1, "Apply", false),
       link(
         1,
         "AI Lead (Verified job)\nAI Lead\n\nAcme · New York, NY (Hybrid)\n\nReposted 13h ago"
