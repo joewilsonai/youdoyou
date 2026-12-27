@@ -14,6 +14,31 @@ export interface DirectApplySearchResult {
   searchedVia: string[];
   googleFallbackUrl: string;
   note: string;
+  /** Missing location or pay, read from the employer's posting of the same job. */
+  facts?: { location?: string; salaryRange?: string };
+}
+
+/** Search often returns a Workday page in another language, e.g. /zh-TW/. */
+export function inEnglish(url: string): string {
+  return url.replace(
+    /^(https:\/\/[\w-]+\.wd\d+\.myworkdayjobs\.com)\/[a-z]{2}-[A-Z]{2}\//,
+    "$1/en-US/"
+  );
+}
+
+/** 1 for the same title, less the more words differ. A "(City)" at the end is ignored. */
+export function titleCloseness(wanted: string, found: string): number {
+  const words = (title: string) =>
+    new Set(
+      title
+        .replace(/\s*\([^()]*\)\s*$/, "")
+        .toLowerCase()
+        .match(/[a-z0-9]+/g) || []
+    );
+  const a = words(wanted);
+  const b = words(found);
+  const all = new Set([...a, ...b]).size;
+  return all === 0 ? 0 : [...a].filter((w) => b.has(w)).length / all;
 }
 
 const AGGREGATOR_HOST_PATTERNS = [
@@ -37,6 +62,7 @@ const AGGREGATOR_HOST_PATTERNS = [
   /(^|\.)flexjobs\.com$/i,
   /(^|\.)snagajob\.com$/i,
   /(^|\.)adzuna\.com$/i,
+  /(^|\.)stemhunter\.com$/i,
   /(^|\.)vaia\.com$/i,
   /(^|\.)appcast\.io$/i,
   /(^|\.)clickcast\.io$/i,

@@ -1217,6 +1217,7 @@ export function YouDoYouStudio() {
                     directApplyUrl: json.bestMatch?.url,
                     directApplySource: json.bestMatch?.domain,
                     directApplyCheckedAt: now,
+                    ...json.facts,
                   },
                   updatedAt: now,
                 })

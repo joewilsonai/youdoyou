@@ -1,3 +1,4 @@
+import { extractSalary, isMissingFact } from "./job-facts";
 import type { LinkedInCapturedContact, SavedLinkedInJob } from "./types";
 
 /**
@@ -44,6 +45,10 @@ export function mergeLinkedInQueues(
         ...prev,
         ...item,
         id: prev.id || item.id,
+        location: isMissingFact(item.location) ? prev.location : item.location,
+        salaryRange: isMissingFact(item.salaryRange)
+          ? prev.salaryRange
+          : item.salaryRange,
         rawText:
           item.rawText.length >= prev.rawText.length ? item.rawText : prev.rawText,
         contacts:
@@ -98,6 +103,13 @@ function sanitizeContact(raw: unknown): LinkedInCapturedContact | null {
   return contact;
 }
 
+/** Pay from the description when LinkedIn's own pay field had nothing. */
+export function withPay(job: SavedLinkedInJob): SavedLinkedInJob {
+  if (!isMissingFact(job.salaryRange)) return job;
+  const found = extractSalary(job.rawText);
+  return found ? { ...job, salaryRange: found } : job;
+}
+
 /** Returns null when there is nothing worth keeping (no title and no company). */
 export function sanitizeSavedJob(
   raw: unknown,
@@ -138,5 +150,5 @@ export function sanitizeSavedJob(
   if (importedAt) job.importedAt = importedAt;
   const evaluatedWorkspaceId = text(r.evaluatedWorkspaceId, 200);
   if (evaluatedWorkspaceId) job.evaluatedWorkspaceId = evaluatedWorkspaceId;
-  return job;
+  return withPay(job);
 }

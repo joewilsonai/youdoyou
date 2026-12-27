@@ -1,7 +1,33 @@
 import { NextResponse } from "next/server";
 import { findDirectApplyLinks } from "@/lib/direct-apply";
+import {
+  titleCloseness,
+  type DirectApplySearchResult,
+} from "@/lib/direct-apply-utils";
+import { fetchJobFromUrl } from "@/lib/jd-fetcher";
+import { factsToFill, isMissingFact, type JobFacts } from "@/lib/job-facts";
 
-export const maxDuration = 45;
+export const maxDuration = 60;
+
+/** Reads the postings with this title, only when the job lacks something they may have. */
+async function factsFromPosting(
+  job: JobFacts & { rawText: string },
+  result: DirectApplySearchResult
+): Promise<Partial<JobFacts>> {
+  const best = result.bestMatch;
+  if (!best || best.kind === "careers_page" || best.confidence === "low") return {};
+  if (!isMissingFact(job.location) && !isMissingFact(job.salaryRange)) return {};
+  const sameTitle = result.candidates
+    .filter((c) => titleCloseness(best.title, c.title) === 1)
+    .slice(0, 3);
+  const read = await Promise.allSettled(
+    sameTitle.map((c) => fetchJobFromUrl(c.url))
+  );
+  return factsToFill(
+    job,
+    read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))
+  );
+}
 
 export async function POST(request: Request) {
   try {
@@ -38,7 +64,15 @@ export async function POST(request: Request) {
       openRouterApiKey: byokOpenRouter || process.env.OPENROUTER_API_KEY || "",
     });
 
-    return NextResponse.json(result);
+    const facts = await factsFromPosting(
+      {
+        location: body.location || "",
+        salaryRange: body.salaryRange || "",
+        rawText: body.rawText || "",
+      },
+      result
+    );
+    return NextResponse.json({ ...result, facts });
   } catch (err) {
     const message =
       err instanceof Error

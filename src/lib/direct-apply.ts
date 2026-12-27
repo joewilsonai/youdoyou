@@ -1,7 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
 import {
+  inEnglish,
   isAggregatorOrSocialUrl,
   needsDirectApplyLookup,
+  titleCloseness,
   type DirectApplyCandidate,
   type DirectApplySearchResult,
 } from "./direct-apply-utils";
@@ -368,7 +370,10 @@ async function probeDirectAtsBoards(
   ]);
 
   await Promise.allSettled(probes);
-  return found.slice(0, 4);
+  // The exact title first, or a big company's board crowds it out
+  return found
+    .sort((a, b) => titleCloseness(title, b.title) - titleCloseness(title, a.title))
+    .slice(0, 4);
 }
 
 interface RawSearchHit {
@@ -758,7 +763,7 @@ async function resolveAndVerifyCandidate(
   }
 
   return {
-    url: finalUrl,
+    url: inEnglish(finalUrl),
     title: pageTitle || `${title} — ${company}`,
     domain,
     kind,
@@ -896,8 +901,10 @@ export async function findDirectApplyLinks(params: {
     }
   }
 
+  const rank = (c: DirectApplyCandidate) =>
+    candidateRank(c) + 10 * titleCloseness(title, c.title);
   const candidates = Array.from(byFinalUrl.values())
-    .sort((a, b) => candidateRank(b) - candidateRank(a))
+    .sort((a, b) => rank(b) - rank(a))
     .slice(0, 5);
 
   const bestMatch = candidates[0] || null;

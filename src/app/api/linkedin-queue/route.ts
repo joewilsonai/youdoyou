@@ -6,6 +6,7 @@ import {
   MAX_JOBS_PER_SYNC,
   mergeLinkedInQueues,
   sanitizeSavedJob,
+  withPay,
 } from "@/lib/linkedin-queue";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { SavedLinkedInJob } from "@/lib/types";
@@ -44,7 +45,7 @@ export async function GET() {
     if (error) throw new Error(error.message);
     const jobs = mergeLinkedInQueues(
       [],
-      (data || []).map((r) => r.payload as SavedLinkedInJob)
+      (data || []).map((r) => withPay(r.payload as SavedLinkedInJob))
     );
     return NextResponse.json({ ok: true, jobs });
   } catch (err) {

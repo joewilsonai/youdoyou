@@ -218,14 +218,18 @@ test("saved jobs are never treated as scored workspaces", () => {
   assert.ok(!isReservedRowId("ws-1"));
 });
 
-test("saving a job again keeps its score and its longer text", () => {
+test("saving a job again keeps its score, its facts and its longer text", () => {
   const now = "2026-12-26T00:00:00.000Z";
   const scored = {
     ...sanitizeSavedJob(job(1, { rawText: "a long description" }), now),
     evaluatedWorkspaceId: "ws-1",
   };
   const again = sanitizeSavedJob(job(1, { rawText: "short" }), now);
+  scored.salaryRange = "$90K - $95K";
+  scored.location = "Remote";
   const [merged] = mergeLinkedInQueues([scored], [again]);
+  assert.equal(merged.salaryRange, "$90K - $95K");
+  assert.equal(merged.location, "Remote");
   assert.equal(merged.evaluatedWorkspaceId, "ws-1");
   assert.equal(merged.rawText, "a long description");
 });
