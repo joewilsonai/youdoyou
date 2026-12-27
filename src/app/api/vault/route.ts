@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { BrainDumpCard } from "@/lib/board-sync";
+import { deleteCareerData } from "@/lib/career-data";
 import { isReservedRowId, LIZ_MEMORY_ROW_ID } from "@/lib/linkedin-queue";
 import { sanitizeLizMemory } from "@/lib/storage";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -21,7 +22,7 @@ export async function GET() {
       return NextResponse.json({ authenticated: false, user: null });
     }
 
-    const [{ data: vault }, { data: wsRows }] = await Promise.all([
+    const [vaultRead, jobsRead] = await Promise.all([
       supabase
         .from("youdoyou_vaults")
         .select("onboarding_completed, master_resume, board_cards, updated_at")
@@ -34,7 +35,22 @@ export async function GET() {
         .order("updated_at", { ascending: false }),
     ]);
 
-    const allRows = wsRows || [];
+    // Never answer a failed read with an empty account: the page saves what it
+    // loaded, so the emptiness would replace the person's jobs and resume.
+    const readError = vaultRead.error || jobsRead.error;
+    if (readError) {
+      console.error("Vault read failed:", readError.code, readError.message);
+      return NextResponse.json(
+        {
+          authenticated: true,
+          error: "We couldn't load your saved career data.",
+        },
+        { status: 500 }
+      );
+    }
+
+    const vault = vaultRead.data;
+    const allRows = jobsRead.data || [];
     const lizRow = allRows.find((r) => r.id === LIZ_MEMORY_ROW_ID);
     const lizPayload = lizRow?.payload as { entries?: LizMemoryEntry[] } | undefined;
     const lizMemory = Array.isArray(lizPayload?.entries)
@@ -210,11 +226,7 @@ export async function DELETE() {
       return NextResponse.json({ error: "Not signed in." }, { status: 401 });
     }
 
-    await Promise.all([
-      supabase.from("youdoyou_workspaces").delete().eq("user_id", user.id),
-      supabase.from("youdoyou_vaults").delete().eq("user_id", user.id),
-      supabase.from("youdoyou_usage").delete().eq("user_id", user.id),
-    ]);
+    await deleteCareerData(supabase, user.id);
 
     return NextResponse.json({ ok: true, wiped: true });
   } catch (err) {

@@ -20,6 +20,9 @@
 # production
 /build
 
+# packed from chrome-extension/ by every dev start and build
+/public/youdoyou-linkedin-clipper.zip
+
 # misc
 .DS_Store
 *.pem

@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "npm run pack:extension && next dev",
+    "build": "npm run pack:extension && next build",
     "start": "next start",
     "lint": "eslint",
     "test": "node --import ./tests/ts-paths.mjs --test tests/*.test.mjs",
-    "pack:extension": "node scripts/pack-extension.mjs"
+    "pack:extension": "node scripts/pack-extension.mjs",
+    "check:extension-version": "node scripts/check-extension-version.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
