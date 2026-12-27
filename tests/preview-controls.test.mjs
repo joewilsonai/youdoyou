@@ -60,6 +60,10 @@ test("work history opens first and notes remain one click away", async () => {
   assert.match(markup, /aria-selected="true"[^>]*>[^]*?My résumé/i);
   assert.match(markup, /Notes board/i);
   assert.match(markup, /Work experience/i);
+  assert.match(markup, /What recruiters look for/);
+  assert.match(markup, /Britt Peeples/);
+  assert.match(markup, /href="https:\/\/www\.aboutamazon\.com\/news\/workplace\/amazon-job-application-resume-writing-tips"/);
+  assert.doesNotMatch(markup, /Jump &amp; add numbers|target: 60%/i);
   assert.doesNotMatch(markup, /Career Vault|YouDoYouCanvas|zero.fabrication|verified (history|skills|experience)|career-ops|highest.leverage/i);
   const notes = await render("BrainDumpCanvas", { cards: [] });
   assert.match(notes, /Add note/i);

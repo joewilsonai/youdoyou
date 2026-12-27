@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Script } from "node:vm";
 import ts from "typescript";
+import * as recruiter from "../src/lib/recruiter-guidance.ts";
 import * as interview from "../src/lib/liz-session.ts";
 
 const start = (id, source) => ({ event_type: "output.transcript.start", transcript_id: id, source });
@@ -114,6 +115,7 @@ test("end and review keeps only answers from this call and releases audio immedi
       if (path === "react/jsx-runtime") return { jsx: capture, jsxs: capture };
       if (path === "lucide-react") return {};
       if (path === "@google/genai") return provider;
+      if (path === "@/lib/recruiter-guidance") return recruiter;
       if (path === "@/lib/liz-session") return interview;
       assert.fail(path);
     },
@@ -133,6 +135,8 @@ test("end and review keeps only answers from this call and releases audio immedi
   assert.equal(requests.length, 1);
   assert.equal(requests[0].recentHistory, undefined);
   assert.equal(sent.length, 1);
+  assert.ok(sent[0].content[0].text.startsWith(recruiter.coachingBrief("board")));
+  assert.doesNotMatch(JSON.stringify(requests), /Coaching guidance|ukg\.com|recruiter-guidance/);
   render();
   elements.find(el => el.onClick?.name === "reviewAnswers").onClick();
   assert.equal(stopped, 1);

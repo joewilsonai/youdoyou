@@ -1,3 +1,4 @@
+import { siteOrigin } from "@/lib/site-origin";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
@@ -23,7 +24,7 @@ const jetbrainsMono = JetBrains_Mono({
 const title="YouDoYou | A résumé built from your real work";
 const description="Compare a job with your experience. Find the strongest examples, review every change and save your résumé as Word or PDF.";
 export const metadata: Metadata = {
-  metadataBase:new URL("https://youdoyou.joewilson.ai"),
+  metadataBase:new URL(siteOrigin()),
   title,description,
   openGraph:{title,description,type:"website",siteName:"YouDoYou"},
   twitter:{card:"summary_large_image",title,description},

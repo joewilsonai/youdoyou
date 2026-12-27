@@ -1,3 +1,4 @@
+import { guidance } from "./recruiter-guidance";
 import { isUserNote, isVoiceTranscriptNote, type BrainDumpCard } from "./board-sync";
 import type { MasterResume } from "./types";
 
@@ -159,12 +160,28 @@ export function bulletHasMetric(text: string): boolean {
   return false;
 }
 
+// A coaching hint only. This never verifies a claim or changes job fit.
+export function hasOutcomeDetail(text: string): boolean {
+  if (bulletHasMetric(text)) return true;
+  if (/\b(?:plan(?:ned)? to|aim(?:ed)? to|hop(?:e|ed) to|goal|did not|never|failed to|would|could)\b/i.test(text)) return false;
+  return /\b(?:eliminated|replaced|prevented|removed|resolved|restored|enabled|automated|retired|launched|delivered|deployed|shipped|published|approved|adopted|passed)\s+\S+\s+\S+/i.test(text);
+}
+
 /**
  * Returns a short, crisp coaching prompt tailored to the bullet's domain so
  * candidates know what real-world proof to add without fabricating numbers.
  */
 export function suggestMetricPrompt(text: string): string {
   const raw = (text || "").trim();
+
+  if (/\b(?:no (?:numbers?|metrics?|data)|can[’']t (?:remember|verify|share)|don[’']t (?:know|remember|have)|confidential)\b/i.test(raw)) {
+    return "What change did you see firsthand that you can describe without sharing numbers?";
+  }
+  if (/\b(?:coursework|class project|capstone|internship)\b/i.test(raw)) return guidance.fidelity.question;
+  if (/\b(?:generative ai|ai|llms?|prototype|proof of concept|rag)\b/i.test(raw)) return guidance.wtw.question;
+  if (/\b(?:trained|training|taught|mentored)\b/i.test(raw)) {
+    return "What could someone do after your training that they couldn’t do before?";
+  }
 
   if (/\b(?:clinic|patient|care|intake|referral|insurance|appointment|scheduling|billing)s?\b/i.test(raw)) {
     return "How many people did you serve, or what changed in wait times, missed visits or billing accuracy?";
@@ -175,7 +192,7 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add commercial impact? e.g. ARR, win rate, accounts, or cycle time";
+    return "What did a customer do differently after working with you?";
   }
 
   if (
@@ -183,7 +200,7 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add scale or speed? e.g. latency cut, deploy frequency, or traffic volume";
+    return "How did you check whether the system worked better?";
   }
 
   if (
@@ -191,7 +208,7 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add cost or migration scope? e.g. dollars saved, systems moved, or zero downtime";
+    return "What had to change or stay working during that transition?";
   }
 
   if (
@@ -199,7 +216,7 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add reliability proof? e.g. uptime %, MTTR cut, or audit scope";
+    return "Which risk did you address, and what showed whether the fix worked?";
   }
 
   if (
@@ -207,7 +224,7 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add team scope? e.g. team size, orgs aligned, or delivery timeline";
+    return guidance.ukg.question;
   }
 
   if (
@@ -215,7 +232,7 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add time or volume saved? e.g. hours saved/wk, tickets cut, or error drop";
+    return "Which step in the process changed, if any?";
   }
 
   if (
@@ -223,7 +240,7 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add adoption or funnel proof? e.g. active users, conversion lift, or rollout speed";
+    return "What did you observe when people tried the change?";
   }
 
   if (
@@ -231,10 +248,10 @@ export function suggestMetricPrompt(text: string): string {
       raw
     )
   ) {
-    return "Add data or model proof? e.g. record volume, accuracy gain, or review time cut";
+    return "What decision did this work help someone make, if any?";
   }
 
-  return "What changed because of your work? Give a specific example or a number you can verify.";
+  return "What changed, and what example or record could you use to show it?";
 }
 
 function getDimensionStatus(
@@ -359,6 +376,7 @@ export function analyzeMasterResumeHealth(
   const weakBulletsByExp: Record<string, number[]> = Object.create(null);
   let totalBullets = 0;
   let quantifiedBullets = 0;
+  let outcomeBullets = 0;
 
   for (const exp of experience) {
     const expId = exp.id || formatRoleLabel(exp.role || "", exp.company || "");
@@ -371,8 +389,10 @@ export function analyzeMasterResumeHealth(
 
       const hasMetric = bulletHasMetric(text);
       totalBullets += 1;
-      if (hasMetric) {
-        quantifiedBullets += 1;
+      if (hasMetric) quantifiedBullets += 1;
+      const hasDetail = hasOutcomeDetail(text);
+      if (hasDetail) {
+        outcomeBullets += 1;
       } else if (text.length > 15) {
         if (!weakBulletsByExp[expId]) {
           weakBulletsByExp[expId] = [];
@@ -386,7 +406,7 @@ export function analyzeMasterResumeHealth(
         bulletIdx,
         text,
         hasMetric,
-        suggestion: hasMetric ? "" : suggestMetricPrompt(text),
+        suggestion: hasDetail ? "" : suggestMetricPrompt(text),
       });
     });
   }
@@ -408,14 +428,9 @@ export function analyzeMasterResumeHealth(
           : totalBullets === 1
             ? 1
             : 0;
-  const volumeFactor = Math.min(1, totalBullets / 3);
-  const ratioPts =
-    totalBullets > 0
-      ? Math.round(Math.min(1, quantifiedRatio / 0.6) * volumeFactor * 24)
-      : 0;
-  const impactScore = Math.min(35, rolePts + bulletDepthPts + ratioPts);
+  const outcomePts = Math.min(24, outcomeBullets * 8);
+  const impactScore = Math.min(35, rolePts + bulletDepthPts + outcomePts);
 
-  const quantifiedPct = Math.round(quantifiedRatio * 100);
   const impactDetail =
     validExperience.length === 0
       ? "No verified roles added yet—add your experience to unlock honest tailoring."
@@ -423,7 +438,7 @@ export function analyzeMasterResumeHealth(
         ? `${validExperience.length} ${
             validExperience.length === 1 ? "role" : "roles"
           } logged, but no impact bullets yet.`
-        : `${quantifiedBullets}/${totalBullets} bullets (${quantifiedPct}%) carry concrete numbers or scale (target: 60%+).`;
+        : `${outcomeBullets}/${totalBullets} lines mention a result or scale. A concrete example can work without a number.`;
 
   // 4. Skills & Proof Depth (max 25)
   const cleanSkills = (master.coreCompetencies || [])
@@ -559,7 +574,7 @@ export function analyzeMasterResumeHealth(
       expId: firstExp?.id,
     });
   } else {
-    // Pick the single role with the most metric-free bullets (most recent breaks ties)
+    // Pick the single role with the most lines worth reviewing (most recent breaks ties)
     let topWeakExp: (typeof experience)[number] | undefined;
     let topWeakCount = 0;
     let otherWeakCount = 0;
@@ -583,26 +598,24 @@ export function analyzeMasterResumeHealth(
         topWeakExp.id ||
         formatRoleLabel(topWeakExp.role || "", topWeakExp.company || "");
       const firstWeakCheck = bulletChecks.find(
-        (c) => c.expId === targetExpId && !c.hasMetric && c.text.length > 15
+        (c) => c.expId === targetExpId && c.suggestion && c.text.length > 15
       );
       const priority: CoachActionItem["priority"] =
-        quantifiedRatio < 0.6 || topWeakCount >= 3 ? "high" : "medium";
+        outcomeBullets === 0 || topWeakCount >= 3 ? "high" : "medium";
 
       candidateFixes.push({
         id: `weak-bullets-${targetExpId}`,
         priority,
-        title: `${topWeakCount} ${
-          topWeakCount === 1 ? "bullet" : "bullets"
-        } at ${place} ${topWeakCount === 1 ? "lacks" : "lack"} measurable outcomes`,
+        title: `Review ${topWeakCount} ${topWeakCount === 1 ? "line" : "lines"} at ${place}`,
         detail: `${
           firstWeakCheck?.suggestion ||
-          "Add real scale, time saved, revenue, or reliability numbers."
+          "Describe a concrete change you can explain."
         }${
           otherWeakCount > 0
             ? ` (${otherWeakCount} more across other roles.)`
             : ""
         }`,
-        ctaLabel: "Jump & add numbers",
+        ctaLabel: "Review examples",
         targetAnchor: `vault-role-${targetExpId}`,
         targetView: "cv",
         expId: targetExpId,
@@ -790,7 +803,7 @@ export function buildMasterResumeCoachSummaryForLiz(
     .sort((a, b) => b.count - a.count)
     .slice(0, 3);
   for (const { position, count } of priorities) {
-    lines.push(`Role ${position} has ${count} bullets without a measured outcome.`);
+    lines.push(`Role ${position} has ${count} lines to review for a specific result.`);
   }
   const needs = report.dimensions.filter(dim => dim.status !== "strong").map(dim => dim.id);
   if (needs.length) lines.push("Focus on " + needs.join(", ") + ". Ask for concrete examples or a result the candidate can confirm.");

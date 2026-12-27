@@ -1,3 +1,5 @@
+import { siteOrigin } from "./site-origin";
+
 // The route reserves $0.18 before this one attempt. These are USD per million
 // tokens, so each token costs at most 2 or 10 microdollars at these rates.
 // https://openrouter.ai/docs/guides/routing/provider-selection#max-price
@@ -94,7 +96,7 @@ export async function sendHosted(
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
-      "HTTP-Referer": "https://youdoyou.joewilson.ai",
+      "HTTP-Referer": siteOrigin(),
       "X-Title": "YouDoYou Career Studio",
     },
     body,

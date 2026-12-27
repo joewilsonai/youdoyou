@@ -19,6 +19,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { coachingBrief, type CoachingTopic } from "@/lib/recruiter-guidance";
 import type { StoredAiSettings } from "@/lib/storage";
 import {
   answersForReview,
@@ -54,7 +55,7 @@ interface NebulaVoiceInterviewProps {
 
 const STARTER_PROMPTS = {
   board: [
-    "Pull metrics out of my last role",
+    "Find a result I can stand behind",
     "Spot what's missing from my Master Resume",
     "Turn a messy win into a strong bullet",
   ],
@@ -80,45 +81,45 @@ const STARTER_PROMPTS = {
   ],
 } as const;
 
-function getStarterPromptsForScreen(
+function topicForScreen(
   activeRoom: NebulaVoiceInterviewProps["activeRoom"],
   activeJobStage: NebulaVoiceInterviewProps["activeJobStage"],
   activeScreenLabel: string
-): readonly string[] {
-  if (activeRoom === "board") return STARTER_PROMPTS.board;
-  if (activeRoom === "pipeline") return STARTER_PROMPTS.pipeline;
+): CoachingTopic {
+  if (activeRoom === "board") return "board";
+  if (activeRoom === "pipeline") return "pipeline";
   if (activeRoom === "jobs") {
-    if (activeJobStage === "tailor") return STARTER_PROMPTS.tailor;
-    if (activeJobStage === "apply") return STARTER_PROMPTS.apply;
-    if (activeJobStage === "scorecard") return STARTER_PROMPTS.scorecard;
+    if (activeJobStage === "tailor") return "tailor";
+    if (activeJobStage === "apply") return "apply";
+    if (activeJobStage === "scorecard") return "scorecard";
     const lower = activeScreenLabel.toLowerCase();
     if (lower.includes("tailor") || lower.includes("diff")) {
-      return STARTER_PROMPTS.tailor;
+      return "tailor";
     }
     if (lower.includes("interview") || lower.includes("submit")) {
-      return STARTER_PROMPTS.apply;
+      return "apply";
     }
-    return STARTER_PROMPTS.scorecard;
+    return "scorecard";
   }
 
   const lower = activeScreenLabel.toLowerCase();
   if (lower.includes("pipeline") || lower.includes("tracker")) {
-    return STARTER_PROMPTS.pipeline;
+    return "pipeline";
   }
   if (lower.includes("tailor") || lower.includes("diff")) {
-    return STARTER_PROMPTS.tailor;
+    return "tailor";
   }
   if (lower.includes("interview") || lower.includes("submit")) {
-    return STARTER_PROMPTS.apply;
+    return "apply";
   }
   if (
     lower.includes("fit score") ||
     lower.includes("scorecard") ||
     lower.includes("jobs room")
   ) {
-    return STARTER_PROMPTS.scorecard;
+    return "scorecard";
   }
-  return STARTER_PROMPTS.board;
+  return "board";
 }
 
 interface Particle {
@@ -153,7 +154,7 @@ function createParticles(count: number): Particle[] {
 }
 
 /**
- * Non-blocking floating Real-Talk Liz voice companion panel.
+ * Non-blocking floating Liz Live voice companion panel.
  * Stays docked over the bottom-right corner so the user can view and edit their
  * YouDoYouCanvas, Master Resume, Fit Scorecard, or Diff live while talking!
  */
@@ -222,20 +223,14 @@ function InterviewPanel({
     return activeJobLabel.trim();
   }, [selectedJobOverrideId, selectedOverrideJob, activeJobLabel]);
 
+  const topic = topicForScreen(activeRoom, activeJobStage, activeScreenLabel);
+  const starterPrompts = STARTER_PROMPTS[topic];
+  const coaching = coachingBrief(topic);
+
   const contextSignature = useMemo(
     () =>
-      JSON.stringify([activeScreenLabel, activeScreenContext.trim().slice(0, 3500), effectiveJobLabel, effectiveJobDescription.slice(0, 6000)]),
-    [activeScreenLabel, activeScreenContext, effectiveJobLabel, effectiveJobDescription]
-  );
-
-  const starterPrompts = useMemo(
-    () =>
-      getStarterPromptsForScreen(
-        activeRoom,
-        activeJobStage,
-        activeScreenLabel
-      ),
-    [activeRoom, activeJobStage, activeScreenLabel]
+      JSON.stringify([topic, activeScreenLabel, activeScreenContext.trim().slice(0, 3500), effectiveJobLabel, effectiveJobDescription.slice(0, 6000)]),
+    [topic, activeScreenLabel, activeScreenContext, effectiveJobLabel, effectiveJobDescription]
   );
 
   const trimmedFocusPrompt = initialFocusPrompt.trim();
@@ -294,7 +289,7 @@ function InterviewPanel({
           content: [
             {
               type: "text",
-              text: `[Screen / JD updated] Active screen: ${activeScreenLabel}.${
+              text: `${coaching}\n[Screen / JD updated] Active screen: ${activeScreenLabel}.${
                 effectiveJobLabel ? ` Attached role: ${effectiveJobLabel}.` : ""
               }${snippet ? `\nScreen details:\n${snippet}` : ""}${
                 jdSnippet
@@ -312,6 +307,7 @@ function InterviewPanel({
   }, [
     status,
     contextSignature,
+    coaching,
     activeScreenLabel,
     activeScreenContext,
     effectiveJobDescription,
@@ -670,43 +666,15 @@ function InterviewPanel({
       setStatus("connected");
 
       const pending = pendingStarterPromptRef.current.trim();
-      if (pending) {
-        pendingStarterPromptRef.current = "";
-        setQueuedPrompt("");
-        void session
-          .send({
-            event_type: "input",
-            content: [
-              {
-                type: "text",
-                text: pending,
-              },
-            ],
-            mode: "immediate",
-          })
-          .catch(() => {});
-      } else {
-        const jdMention = effectiveJobDescription
-          ? ` and that you have the job description${
-              effectiveJobLabel ? ` for ${effectiveJobLabel}` : ""
-            } pulled up right alongside their resume`
-          : "";
-
-        const openingPrompt = `Greet me warmly and candidly as Real-Talk Liz in two short sentences referencing that we're looking at ${activeScreenLabel}${jdMention}, and ask how you can help or kick off with one sharp, practical question.`;
-
-        void session
-          .send({
-            event_type: "input",
-            content: [
-              {
-                type: "text",
-                text: openingPrompt,
-              },
-            ],
-            mode: "immediate",
-          })
-          .catch(() => {});
-      }
+      pendingStarterPromptRef.current = "";
+      setQueuedPrompt("");
+      const focus = pending || "Ask one practical question about the work on this screen.";
+      await session.send({
+        event_type: "input",
+        content: [{ type: "text", text: coaching + "\nFocus for this conversation: " + focus }],
+        mode: "immediate",
+      });
+      if (signal.aborted) return;
 
       for await (const event of session.receive()) {
         if (signal.aborted) return;
@@ -733,8 +701,8 @@ function InterviewPanel({
     activeScreenLabel,
     activeScreenContext,
     effectiveJobDescription,
-    effectiveJobLabel,
     contextSignature,
+    coaching,
     cleanupSession,
     onQuotaRefresh,
   ]);
@@ -893,14 +861,14 @@ function InterviewPanel({
           type="button"
           onClick={() => setMinimized(false)}
           className="flex min-w-0 items-center gap-2 rounded-full pr-1 text-left transition-opacity hover:opacity-90"
-          title="Expand Real-Talk Liz panel"
+          title="Expand Liz Live panel"
         >
           <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full">
             <canvas ref={canvasRef} className="h-full w-full" />
           </div>
           <div className="min-w-0 text-[11px] leading-tight">
             <div className="font-display truncate font-bold text-ink-1">
-              Real-Talk Liz
+              Liz Live
             </div>
             <div className="truncate text-[10px] text-tone-info-ink tabular-nums">
               {status === "connected"
@@ -945,7 +913,7 @@ function InterviewPanel({
   return (
     <aside
       data-theme="obsidian"
-      aria-label="Real-Talk Liz live voice coach"
+      aria-label="Liz Live AI voice coach"
       className="ydy-nebula-hud modal-enter fixed right-4 bottom-4 z-40 flex max-h-[min(86dvh,700px)] w-[calc(100vw-2rem)] max-w-[392px] flex-col overflow-y-auto rounded-[20px] text-ink-1"
     >
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
@@ -956,7 +924,7 @@ function InterviewPanel({
           <span className="nebula-dot h-2.5 w-2.5 shrink-0 rounded-full" />
           <div className="min-w-0">
             <div className="font-display text-xs font-bold text-ink-1">
-              Real-Talk Liz
+              Liz Live
             </div>
             <div className="flex min-w-0 items-center gap-1 text-[10px] text-tone-info-ink">
               <Eye className="h-3 w-3 shrink-0" />
@@ -983,7 +951,7 @@ function InterviewPanel({
             type="button"
             onClick={closePanel}
             className="rounded-[10px] p-1.5 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
-            title="Close Real-Talk Liz"
+            title="Close Liz Live"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1159,7 +1127,7 @@ function InterviewPanel({
               <span className="truncate">
                 {queuedPrompt
                   ? `Starting with: “${queuedPrompt}”`
-                  : "Connecting to Real-Talk Liz..."}
+                  : "Connecting to Liz Live..."}
               </span>
             </span>
           )}
@@ -1198,7 +1166,7 @@ function InterviewPanel({
           <canvas
             ref={canvasRef}
             className="h-full w-full"
-            aria-label="Audio-reactive Real-Talk Liz voice orb"
+            aria-label="Audio-reactive Liz Live voice orb"
           />
         </div>
 

@@ -17,7 +17,7 @@ import { canvasPatch, fact, roleIndex } from "./resume-evidence";
 import { ASSESSMENT_PROMPT, assess, evidenceForJob, type Assessment } from "./resume-tailor";
 
 import { IMPORT_PROMPT, importLines, importSource } from "./resume-import";
-import { bulletHasMetric, suggestMetricPrompt } from "./master-coach";
+import { hasOutcomeDetail, suggestMetricPrompt } from "./master-coach";
 
 export { callStructuredJson };
 
@@ -849,7 +849,7 @@ export async function buildMasterResumeWithAi(params: {
   for (const exp of masterResume.experience) {
     for (const bullet of exp.bullets) {
       if (tips.length >= 4) break;
-      if (bulletHasMetric(bullet) || !fact(bullet) || tips.some(t => t.original === bullet)) continue;
+      if (hasOutcomeDetail(bullet) || !fact(bullet) || tips.some(t => t.original === bullet)) continue;
       tips.push({ role: [exp.role, exp.company].filter(Boolean).join(" @ "), original: bullet, question: suggestMetricPrompt(bullet) });
     }
   }

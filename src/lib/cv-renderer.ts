@@ -1,3 +1,4 @@
+import { experienceLayout } from "./resume-layout";
 import { cleanText, proofUrl } from "./resume-evidence";
 import type {
   CvTemplateId,
@@ -136,7 +137,8 @@ export function renderAtsCvHtml(
   if (master.github) contacts.push(escapeHtml(master.github));
   if (master.website) contacts.push(escapeHtml(master.website));
 
-  const experienceHtml = tailored.experience.map(exp => {
+  const { workFirst, emphasizeLead } = experienceLayout(tailored);
+  const experienceHtml = tailored.experience.map((exp, i) => {
     const meta = [tenure(exp), exp.location].filter(Boolean).map(renderText).join(" | ");
     const title = exp.role ? `<span class="role-title">${renderText(exp.role)}</span>` : "";
     const company = exp.company ? `<span class="role-company">${renderText(exp.company)}</span>` : "";
@@ -146,7 +148,10 @@ export function renderAtsCvHtml(
         <div class="role-title-line">${[title, company].filter(Boolean).join(" | ")}</div>
         ${meta ? `<div class="role-meta">${meta}</div>` : ""}
       </div>
-      ${exp.bullets.length ? `<ul>${exp.bullets.map(b => `<li>${renderText(b)}</li>`).join("\n")}</ul>` : ""}
+      ${exp.bullets.length ? `<ul>${exp.bullets.map((b, j) => {
+        const text = renderText(b);
+        return emphasizeLead && i === 0 && j === 0 ? `<li><strong>${text}</strong></li>` : `<li>${text}</li>`;
+      }).join("\n")}</ul>` : ""}
     </article>`;
   }).join("\n");
 
@@ -379,11 +384,12 @@ export function renderAtsCvHtml(
     <h2>Professional Summary</h2>
     <p class="summary">${renderText(tailored.summary)}</p>
   </section>` : ""}
-  ${competenciesHtml}
+  ${workFirst ? "" : competenciesHtml}
   ${experienceHtml ? `<section class="section">
     <h2>Work Experience</h2>
     ${experienceHtml}
   </section>` : ""}
+  ${workFirst ? competenciesHtml : ""}
   ${projectsHtml}
   ${educationHtml}
   ${certsHtml}

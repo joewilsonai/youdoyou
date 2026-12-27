@@ -3,6 +3,7 @@ import { test } from "node:test";
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy, inspectPages } from "unpdf";
+import { renderAtsCvHtml } from "../src/lib/cv-renderer.ts";
 import { resumeDocument } from "../src/lib/resume-documents.ts";
 
 function example() {
@@ -146,4 +147,37 @@ test("long jobs can break between accomplishments without displacing the entire 
   assert.match(text[0], /First action\./);
   assert.match(text[1], /Fourth/);
   checkText(text.join(" "), master, tailored);
+});
+
+test("a short work history shows the first achievement with its employer ahead of the skill list", async () => {
+  const { master, tailored } = example();
+  tailored.experience = tailored.experience.slice(0, 2);
+  const lead = "Reduced intake time from 21 minutes to 8 minutes.";
+  master.experience[0].bullets[0] = tailored.experience[0].bullets[0] = lead;
+  const original = structuredClone(tailored);
+  const preview = renderAtsCvHtml(master, tailored);
+  const { text: pdf } = await extractText(await resumeDocument(master, tailored, "pdf"), { mergePages: true });
+  const { value: word } = await mammoth.extractRawText({
+    buffer: Buffer.from(await (await resumeDocument(master, tailored, "docx")).arrayBuffer()),
+  });
+  for (const text of [preview.replaceAll("&amp;", "&"), pdf, word]) {
+    const clean = text.replace(/\s+/gu, " ");
+    let index = -1;
+    for (const part of [tailored.summary, "Work Experience", "Bell & Finch", "2023", lead, "Northlake Clinics", "Core Competencies", "Projects"]) {
+      const next = clean.indexOf(part, index + 1);
+      assert.ok(next > index, part);
+      index = next;
+    }
+    assert.equal(clean.split(lead).length, 2);
+  }
+  assert.match(preview, /<strong>Reduced intake time from 21 minutes to 8 minutes\.<\/strong>/);
+  assert.deepEqual(tailored, original);
+});
+
+test("a sparse or long career keeps skills near the top without promoting an empty first role", () => {
+  const { master, tailored } = example();
+  for (const history of [tailored.experience, [{ ...tailored.experience[0], bullets: [] }]]) {
+    const html = renderAtsCvHtml(master, { ...tailored, experience: history });
+    assert.ok(html.indexOf("Core Competencies") < html.indexOf("Work Experience"));
+  }
 });

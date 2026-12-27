@@ -1,3 +1,4 @@
+import { siteOrigin } from "./site-origin";
 import { defaultModel } from "./provider-models";
 import { sendHosted } from "./hosted-request";
 import type { ByokProvider, ReasoningEffort } from "./types";
@@ -84,7 +85,7 @@ export async function callStructuredJson<T>(
       url = router ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
       headers.Authorization = "Bearer " + apiKey;
       if (router) {
-        headers["HTTP-Referer"] = "https://youdoyou.joewilson.ai";
+        headers["HTTP-Referer"] = siteOrigin();
         headers["X-Title"] = "YouDoYou Career Studio";
       }
       payload = {

@@ -1,3 +1,4 @@
+import { siteOrigin } from "./site-origin";
 import { htmlToCleanText as stripHtml, readHtmlMetadata } from "./html-clean";
 import { fetchBounded, InputError, parseBoundedJson, validatePublicUrl, withDeadline } from "./bounded-fetch";
 import { extractSalary, locationFromJsonLd, payFromJsonLd } from "./job-facts";
@@ -45,7 +46,7 @@ async function readPosting(url: URL, signal: AbortSignal): Promise<JobPosting> {
   const read = (href: string) => fetchBounded(href, {
     signal,
     headers: {
-      "User-Agent": "Mozilla/5.0 (compatible; YouDoYouJobFetcher/1.0; +https://youdoyou.app)",
+      "User-Agent": `Mozilla/5.0 (compatible; YouDoYouJobFetcher/1.0; +${siteOrigin()})`,
       Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
     },
   });

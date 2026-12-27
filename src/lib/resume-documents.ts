@@ -1,4 +1,5 @@
 import type { Content } from "pdfmake/interfaces";
+import { experienceLayout } from "./resume-layout";
 import { assessResumeEvidence } from "./resume-evidence";
 import type { MasterResume, TailoredResumeResult } from "./types";
 
@@ -14,6 +15,7 @@ const styles = {
   title:    { size: 11.5, before: 10, color: "142B42", bold: true },
   detail:   { size: 9.5,  before: 1,  color: "41566A", bold: false },
   body:     { size: 10.5, before: 6,  color: "203449", bold: false },
+  lead:     { size: 10.5, before: 3,  color: "203449", bold: true },
   bullet:   { size: 10.5, before: 3,  color: "203449", bold: false },
 };
 
@@ -54,9 +56,12 @@ function paragraphs(master: MasterResume, tailored: TailoredResumeResult): Group
   if (header.length) groups.push(header);
 
   section("Professional Summary", [[row("body", clean(tailored.summary))]]);
-  section("Core Competencies", [[row("body", join(tailored.coreCompetencies))]]);
-  section("Work Experience", tailored.experience.flatMap(job => {
-    const bullets = job.bullets.map(clean).filter(Boolean).map(text => row("bullet", "•   " + text));
+  const { workFirst, emphasizeLead } = experienceLayout(tailored);
+  const skills = () => section("Core Competencies", [[row("body", join(tailored.coreCompetencies))]]);
+  if (!workFirst) skills();
+  section("Work Experience", tailored.experience.flatMap((job, i) => {
+    const bullets = job.bullets.map(clean).filter(Boolean).map((text, j) =>
+      row(emphasizeLead && i === 0 && j === 0 ? "lead" : "bullet", "•   " + text));
     // Keep short roles together. Let longer ones flow between accomplishments.
     const keep = bullets.length <= 4 && bullets.reduce((n, item) => n + item.text.length, 0) <= 600 ? bullets.length : 1;
     return [[
@@ -65,6 +70,7 @@ function paragraphs(master: MasterResume, tailored: TailoredResumeResult): Group
       ...bullets.slice(0, keep),
     ], ...bullets.slice(keep).map(bullet => [bullet])];
   }));
+  if (workFirst) skills();
   section("Projects", tailored.projects.map(project => [
     row("title", clean(project.name)),
     row("detail", join([join(project.tech, ", "), project.link])),
@@ -86,7 +92,7 @@ async function wordDocument(groups: Group[]) {
       heading: section ? HeadingLevel.HEADING_1 : undefined,
       border: section ? { bottom: { style: BorderStyle.SINGLE, size: 5, space: 2, color: rule } } : undefined,
       spacing: { before: before * 20, after: 0, line: Math.round(size * 27), lineRule: LineRuleType.AT_LEAST },
-      indent: kind === "bullet" ? { left: indent * 20, hanging: indent * 20 } : undefined,
+      indent: kind === "bullet" || kind === "lead" ? { left: indent * 20, hanging: indent * 20 } : undefined,
       keepNext: index < group.length - 1,
       keepLines: true,
       widowControl: true,
@@ -111,7 +117,7 @@ async function wordDocument(groups: Group[]) {
 
 function pdfParagraph({ kind, text }: Row): Content {
   const { size, before, bold, color } = styles[kind];
-  const left = kind === "bullet" ? indent : 0;
+  const left = kind === "bullet" || kind === "lead" ? indent : 0;
   const paragraph: Content = {
     text, fontSize: size, bold, color: "#" + color,
     margin: [left, before, 0, 0], leadingIndent: -left,

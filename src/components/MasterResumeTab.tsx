@@ -45,11 +45,12 @@ import {
 } from "@/lib/cv-renderer";
 import {
   analyzeMasterResumeHealth,
-  bulletHasMetric,
+  hasOutcomeDetail,
   suggestMetricPrompt,
   type CoachActionItem,
   type MasterHealthReport,
 } from "@/lib/master-coach";
+import { guidance } from "@/lib/recruiter-guidance";
 import type { StoredAiSettings } from "@/lib/storage";
 import type { ExperienceItem, MasterResume, ProjectItem } from "@/lib/types";
 import { BrainDumpCanvas } from "./BrainDumpCanvas";
@@ -1500,15 +1501,15 @@ export function MasterResumeTab({
                               Accomplishments
                             </span>
                             <span className="tabular-nums text-sm text-ink-3">
-                              {bullets.filter((b) => bulletHasMetric(b)).length}
+                              {bullets.filter((b) => hasOutcomeDetail(b)).length}
                               /{bullets.filter((b) => b.trim()).length}{" "}
-                              quantified
+                              with results or scale
                             </span>
                           </div>
 
                           {bullets.map((b, bi) => {
                             const showMetricNudge =
-                              b.trim().length > 15 && !bulletHasMetric(b);
+                              b.trim().length > 15 && !hasOutcomeDetail(b);
                             const refKey = `${exp.id}:${bi}`;
 
                             return (
@@ -2050,6 +2051,24 @@ export function MasterResumeTab({
                   This score reflects how much detail you’ve added. It can’t verify facts or predict an interview.
                 </span>
               </div>
+
+              <details className="mt-3 text-sm leading-relaxed text-ink-2">
+                <summary className="cursor-pointer font-semibold text-tone-info-ink">
+                  What recruiters look for
+                </summary>
+                <p className="mt-2">These are suggestions. Follow the instructions for your opening.</p>
+                <ul className="mt-3 space-y-3">
+                  {[guidance.ukg, guidance.coxbase, guidance.amazon, guidance.fidelity, guidance.wtw].map(item => (
+                    <li key={item.url}>
+                      <p>{item.advice}</p>
+                      <a href={item.url} target="_blank" rel="noopener noreferrer"
+                        className="break-words font-medium text-tone-info-ink underline underline-offset-2">
+                        {item.by} · {item.employer}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
 
               {/* 4 Clickable Readiness Dimensions */}
               <div className="mt-4 space-y-2">
