@@ -3,7 +3,7 @@
 import { ArrowUpRight, CircleCheck, Clock3, LockKeyhole, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { readPreviewAccess, signOutPreview, type PreviewAccess } from "@/lib/preview-client";
+import { ownerSignInPath, readPreviewAccess, signOutPreview, type PreviewAccess } from "@/lib/preview-client";
 
 type Access = PreviewAccess | "checking" | "unavailable";
 
@@ -36,7 +36,17 @@ export function PreviewView({ access, children }: { access: Access; children: Re
   if (access.status === "waiting" || access.status === "closed") {
     return <AccessMessage reason={access.status} />;
   }
-  if (access.status === "guest") return children;
+  if (access.status === "guest") return (
+    <main className="grid min-h-dvh place-items-center p-6">
+      <section className="ydy-glass-bar max-w-md rounded-3xl p-9">
+        <h1 className="font-display text-3xl font-bold">Private workspace</h1>
+        <p className="mt-3 text-ink-2">Only the owner can open YouDoYou. Registration is closed.</p>
+        <Link className="mt-5 inline-flex min-h-11 items-center font-semibold text-tone-info-ink underline" href={ownerSignInPath()} prefetch={false}>
+          Owner sign-in
+        </Link>
+      </section>
+    </main>
+  );
 
   return (
     <>
@@ -44,7 +54,7 @@ export function PreviewView({ access, children }: { access: Access; children: Re
         <div className="border-b border-hairline bg-surface-panel">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-4 px-4 text-sm sm:px-6">
             <p className="py-3 text-ink-2">
-              {access.enabled ? "Preview access" : "AI is paused. You can still view your saved work."}
+              {access.enabled ? (access.owner ? "Owner access" : "Preview access") : "AI is paused. You can still view your saved work."}
             </p>
             {access.owner && (
               <Link href="/owner" prefetch={false} target="_blank" rel="noopener noreferrer"
@@ -68,7 +78,7 @@ const messages = {
   },
   closed: {
     title: "The preview is closed",
-    body: "We’re not admitting new accounts right now. Check back here when the preview reopens.",
+    body: "Only the owner has access. Sign out to switch accounts.",
     icon: LockKeyhole,
   },
   unavailable: {

@@ -95,10 +95,10 @@ test("a waiting account sees how to check again and sign out, never the studio",
   for (const status of ["waiting", "closed"]) {
     assert.doesNotMatch(render(status), /studio-content|href="\/owner"/);
   }
-  for (const status of ["guest", "active"]) {
-    assert.match(render(status), /studio-content/);
-    assert.doesNotMatch(render(status), /href="\/owner"/);
-  }
+  assert.match(render("guest"), /Private workspace/);
+  assert.doesNotMatch(render("guest"), /studio-content|href="\/owner"|sign up|try a sample/i);
+  assert.match(render("active"), /studio-content/);
+  assert.doesNotMatch(render("active"), /href="\/owner"/);
   assert.match(render("active", true), /href="\/owner"/);
 });
 
@@ -147,4 +147,15 @@ test("owner metrics require server authorization and show reserved USD in Centra
   assert.match(reduced.html, /\$0\.00 of \$0\.36/);
   assert.match(reduced.html, /\$0\.54/);
   assert.match(reduced.html, /<progress[^>]*value="0\.36"/);
+});
+
+test("owner sign-in restores the intended Studio handoff with only recognized parameters", async () => {
+  const {ownerLanding} = await import("../src/lib/preview-client.ts");
+  const destination = raw => ownerLanding(new URL(raw, "https://app.example.test"));
+  assert.equal(destination("/?import=linkedin&jobId=li%3A1234&other=x"),"/studio?import=linkedin&jobId=li%3A1234");
+  assert.equal(destination("/studio?import=inbox&jobId=j"),"/studio?import=inbox");
+  assert.equal(destination("/?view=studio"),"/studio");
+  assert.equal(destination("/?view=extension"),"/extension");
+  assert.equal(destination("/?view=//example.test&import=something"),"/");
+  assert.equal(destination("/?next=https://example.test"),"/");
 });

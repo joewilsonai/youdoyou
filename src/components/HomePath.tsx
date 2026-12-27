@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { OnePath as Workspace } from './OnePath'
-import { readPreviewAccess, type PreviewAccess } from '@/lib/preview-client'
+import { readPreviewAccess, rememberOwnerLanding, resumeOwnerLanding, type PreviewAccess } from '@/lib/preview-client'
 import { PreviewView } from './PreviewAccess'
 import './home-path.css'
 import { Wordmark, NightArt, Bottom as PathFooter } from './PathBrand'
@@ -14,6 +14,7 @@ function Welcome() {
       const { getSupabaseBrowserClient } = await import('@/lib/supabase/browser')
       const client = getSupabaseBrowserClient()
       if (!client) throw Error()
+      rememberOwnerLanding()
       const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: location.origin + '/auth/callback' },
@@ -27,27 +28,16 @@ function Welcome() {
     <div className="path-shell">
       <header className="path-bar path-signin">
         <Wordmark />
-        <a href="/extension">Chrome extension</a>
+        <span>Owner access</span>
       </header>
       <main className="path-main path-guest">
         <div>
-          <p className="path-kicker">Spill it. Sleep on it. Send it.</p>
-          <h1>
-            You do you.
-            <br />
-            We do the <em>paperwork.</em>
-          </h1>
-          <p>
-            Bring the résumé you have. Talk through what’s missing. We’ll put your own words to work for the
-            jobs you want.
-          </p>
+          <h1>Private <em>workspace.</em></h1>
+          <p>Only the owner can open this workspace. Registration is closed.</p>
           <button className="path-action" disabled={state === 'signing'} onClick={join}>
             {state === 'signing' ? 'Opening Google…' : 'Sign in with Google'}
           </button>
           {state === 'error' && <p role="alert">Google didn’t open. Check your connection and try again.</p>}
-          <a className="path-quiet" href="/studio">
-            Try a sample first
-          </a>
         </div>
         <NightArt />
       </main>
@@ -61,7 +51,8 @@ export function HomePath() {
     let mounted = true
     readPreviewAccess().then(
       (value) => {
-        if (mounted) setAccess(value)
+        if (!mounted || (value.status === 'active' && resumeOwnerLanding())) return
+        setAccess(value)
       },
       () => {
         if (mounted) setAccess('unavailable')

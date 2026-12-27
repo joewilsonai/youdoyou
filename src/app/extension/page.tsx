@@ -1,3 +1,4 @@
+import { PreviewBoundary } from "@/components/PreviewAccess";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 
 export default function ExtensionGuide() {
   return (
+    <PreviewBoundary>
     <div className={styles.document} id="top">
       <a href="#content" className={styles.skip}>Skip to guide</a>
       <nav aria-label="YouDoYou">
@@ -148,5 +150,6 @@ export default function ExtensionGuide() {
         <a href="#top">Back to top <ArrowUp size={17} aria-hidden="true" /></a>
       </footer>
     </div>
+    </PreviewBoundary>
   );
 }

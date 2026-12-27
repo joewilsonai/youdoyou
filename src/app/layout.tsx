@@ -21,10 +21,11 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600"],
 });
 
-const title="YouDoYou | You do you. We do the paperwork.";
-const description="Tell us what you left off your résumé. Check the writing and get a Word file tailored to one job. You decide when to send it.";
+const title="YouDoYou | Private workspace";
+const description="Personal workspace for résumés and job applications.";
 export const metadata: Metadata = {
   metadataBase:new URL(siteOrigin()),
+  robots: { index: false, follow: false },
   title,description,
   openGraph:{title,description,type:"website",siteName:"YouDoYou"},
   twitter:{card:"summary_large_image",title,description},

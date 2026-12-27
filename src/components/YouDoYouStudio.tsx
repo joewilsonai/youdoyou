@@ -681,7 +681,7 @@ export function YouDoYouStudio() {
         window.history.replaceState(
           {},
           "",
-          nextSearch ? `/?${nextSearch}` : "/"
+          nextSearch ? `/studio?${nextSearch}` : "/studio"
         );
       }
 

@@ -660,7 +660,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   }
   const bundle = {
     app: "YouDoYou: Job Application Helper",
-    version: "2.4.1",
+    version: "2.4.2",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };

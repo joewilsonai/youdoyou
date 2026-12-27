@@ -243,18 +243,38 @@ async function injectScriptSafe(tabId, files) {
   }
 }
 
-async function sendToTabWithAutoInject(tabId, files, payload) {
-  if (!tabId) return false;
+// Host permissions cover the whole site, but only Studio handles imports.
+// Chrome match patterns also match path prefixes, so check the actual URL.
+function isStudioTab(tab, origin) {
+  const site = normalizeAppUrl(tab?.url);
+  return Boolean(tab?.id && !tab.pendingUrl && site && (!origin || origin === site) &&
+    new URL(tab.url).pathname === "/studio");
+}
+
+async function studioTabs(origin) {
+  const tabs = await chrome.tabs.query({ url: [`${origin}/studio*`] });
+  return tabs.filter(tab => isStudioTab(tab, origin));
+}
+
+async function stillStudio(tabId, origin) {
   try {
-    await chrome.tabs.sendMessage(tabId, payload);
-    return true;
+    return isStudioTab(await chrome.tabs.get(tabId), origin);
   } catch {
-    const injected = await injectScriptSafe(tabId, files);
-    if (!injected) return false;
+    return false;
+  }
+}
+
+async function sendToStudio(tabId, origin, payload) {
+  if (!await stillStudio(tabId, origin)) return false;
+  try {
+    return (await chrome.tabs.sendMessage(tabId, payload))?.ok === true;
+  } catch {
+    // The tab may have navigated or closed while the bridge was waking up.
+    if (!await stillStudio(tabId, origin) || !await injectScriptSafe(tabId, ["content-youdoyou.js"])) return false;
     await new Promise((r) => setTimeout(r, 180));
+    if (!await stillStudio(tabId, origin)) return false;
     try {
-      await chrome.tabs.sendMessage(tabId, payload);
-      return true;
+      return (await chrome.tabs.sendMessage(tabId, payload))?.ok === true;
     } catch {
       return false;
     }
@@ -270,7 +290,7 @@ async function injectIntoExistingTabs() {
 
     await Promise.all([
       ...liTabs.map((t) => injectScriptSafe(t.id, ["content-linkedin.js"])),
-      ...ydyTabs.map((t) => injectScriptSafe(t.id, ["content-youdoyou.js"])),
+      ...ydyTabs.filter(tab => isStudioTab(tab)).map(t => injectScriptSafe(t.id, ["content-youdoyou.js"])),
     ]);
   } catch {
     // Ignore tab injection issues on restricted pages
@@ -281,14 +301,8 @@ async function broadcastToYouDoYouTabs(payload) {
   try {
     const { ownerId, appUrl } = await getState();
     if (!ownerId) return;
-    const tabs = await chrome.tabs.query({ url: [`${appUrl}/*`] });
-    await Promise.all(
-      tabs.map((tab) =>
-        tab.id
-          ? sendToTabWithAutoInject(tab.id, ["content-youdoyou.js"], { ...payload, ownerId })
-          : Promise.resolve()
-      )
-    );
+    const tabs = await studioTabs(appUrl);
+    await Promise.all(tabs.map(tab => sendToStudio(tab.id, appUrl, { ...payload, ownerId })));
   } catch {
     // Ignore tab query issues
   }
@@ -688,6 +702,31 @@ async function saveInboxCapture(incoming) {
   };
 }
 
+async function openStudioImport(origin, kind, payload) {
+  const query = new URLSearchParams({ import: kind });
+  if (payload.evaluateJobId) query.set("jobId", payload.evaluateJobId);
+  const url = `${origin}/studio?${query}`;
+  const tabs = await studioTabs(origin);
+  const tab = tabs.find(t => t.active) || tabs[0];
+  if (tab && await stillStudio(tab.id, origin)) {
+    try {
+      await chrome.tabs.update(tab.id, { active: true });
+      if (tab.windowId) {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      }
+      if (await sendToStudio(tab.id, origin, payload)) return { opened: "existing", tabId: tab.id };
+      if (await stillStudio(tab.id, origin)) {
+        await chrome.tabs.update(tab.id, { url });
+        return { opened: "existing", tabId: tab.id };
+      }
+    } catch {
+      // A closed Studio tab cannot receive the import. Keep the pending item.
+    }
+  }
+  const created = await chrome.tabs.create({ url });
+  return { opened: "new", tabId: created.id };
+}
+
 async function openOrFocusYouDoYou(evaluateJobId = null) {
   const { appUrl, jobs, ownerId } = await getState();
 
@@ -699,42 +738,9 @@ async function openOrFocusYouDoYou(evaluateJobId = null) {
     await chrome.storage.local.remove(STORAGE_PENDING_EVAL_KEY);
   }
 
-  const targetOrigin = normalizeAppUrl(appUrl);
-  const tabs = await chrome.tabs.query({ url: [`${targetOrigin}/*`] });
-
-  if (tabs.length > 0 && tabs[0].id) {
-    const tab = tabs[0];
-    await chrome.tabs.update(tab.id, { active: true });
-    if (tab.windowId) {
-      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    }
-    const delivered = await sendToTabWithAutoInject(
-      tab.id,
-      ["content-youdoyou.js"],
-      {
-        type: "YDY_OPEN_IMPORT_MODAL",
-        ownerId,
-        jobs,
-        evaluateJobId,
-      }
-    );
-    if (!delivered) {
-      // Fallback: reload existing tab with import query param
-      const query = new URLSearchParams({ import: "linkedin" });
-      if (evaluateJobId) query.set("jobId", evaluateJobId);
-      await chrome.tabs.update(tab.id, {
-        url: `${targetOrigin}/?${query.toString()}`,
-      });
-    }
-    return { opened: "existing", tabId: tab.id };
-  }
-
-  const query = new URLSearchParams({ import: "linkedin" });
-  if (evaluateJobId) query.set("jobId", evaluateJobId);
-  const created = await chrome.tabs.create({
-    url: `${targetOrigin}/?${query.toString()}`,
+  return openStudioImport(appUrl, "linkedin", {
+    type: "YDY_OPEN_IMPORT_MODAL", ownerId, jobs, evaluateJobId,
   });
-  return { opened: "new", tabId: created.id };
 }
 
 async function openOrFocusInboxAgent(inboxItemsOverride = null) {
@@ -745,36 +751,9 @@ async function openOrFocusInboxAgent(inboxItemsOverride = null) {
 
   await chrome.storage.local.set({ [STORAGE_PENDING_OPEN_INBOX_KEY]: "1" });
 
-  const targetOrigin = normalizeAppUrl(state.appUrl);
-  const tabs = await chrome.tabs.query({ url: [`${targetOrigin}/*`] });
-
-  if (tabs.length > 0 && tabs[0].id) {
-    const tab = tabs[0];
-    await chrome.tabs.update(tab.id, { active: true });
-    if (tab.windowId) {
-      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    }
-    const delivered = await sendToTabWithAutoInject(
-      tab.id,
-      ["content-youdoyou.js"],
-      {
-        type: "YDY_OPEN_INBOX_MODAL",
-        ownerId: state.ownerId,
-        inboxItems,
-      }
-    );
-    if (!delivered) {
-      await chrome.tabs.update(tab.id, {
-        url: `${targetOrigin}/?import=inbox`,
-      });
-    }
-    return { opened: "existing", tabId: tab.id };
-  }
-
-  const created = await chrome.tabs.create({
-    url: `${targetOrigin}/?import=inbox`,
+  return openStudioImport(state.appUrl, "inbox", {
+    type: "YDY_OPEN_INBOX_MODAL", ownerId: state.ownerId, inboxItems,
   });
-  return { opened: "new", tabId: created.id };
 }
 
 // The application content script has no messaging or storage interface.

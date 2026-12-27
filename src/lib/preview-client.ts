@@ -50,3 +50,46 @@ export async function setPreviewAI(enabled: boolean): Promise<boolean> {
   }
   return enabled;
 }
+
+// Return to the extension handoff after Google redirects to the normal
+// callback. Keep job IDs in this tab, out of the provider redirect URL.
+const returnKey = "ydy.owner-return";
+export function ownerLanding(url: URL) {
+  const params = new URLSearchParams();
+  const mode = url.searchParams.get("import");
+  if (mode === "linkedin" || mode === "inbox") {
+    params.set("import", mode);
+    const jobId = url.searchParams.get("jobId");
+    if (mode === "linkedin" && jobId && jobId.length <= 256 && !/[\u0000-\u001f]/.test(jobId))
+      params.set("jobId", jobId);
+    return "/studio?" + params.toString();
+  }
+  const path = url.pathname === "/" ? url.searchParams.get("view") : url.pathname.slice(1);
+  return path === "studio" || path === "extension" ? "/" + path : "/";
+}
+
+export function ownerSignInPath() {
+  if (typeof window === "undefined") return "/";
+  const destination = new URL(ownerLanding(new URL(window.location.href)), window.location.origin);
+  if (destination.pathname === "/") return "/";
+  destination.searchParams.set("view", destination.pathname.slice(1));
+  return "/" + destination.search;
+}
+
+export function rememberOwnerLanding() {
+  try {
+    sessionStorage.setItem(returnKey, ownerLanding(new URL(location.href)));
+  } catch { /* Without session storage, sign-in can still finish at home. */ }
+}
+
+export function resumeOwnerLanding() {
+  let path = ownerLanding(new URL(location.href));
+  try {
+    const saved = sessionStorage.getItem(returnKey);
+    sessionStorage.removeItem(returnKey);
+    if (saved && path === "/") path = ownerLanding(new URL(saved, location.origin));
+  } catch { /* Ignore unreadable state. */ }
+  if (path === "/") return false;
+  location.replace(path);
+  return true;
+}
