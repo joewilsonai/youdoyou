@@ -441,6 +441,19 @@ async function changeJobs(change) {
   return nextJobs;
 }
 
+// Marks of jobs that moved to the account. Same line as the jobs, for the same reason.
+async function changeMarks(change) {
+  const write = jobsWriteChain.then(async () => {
+    const stored = await chrome.storage.local.get([STORAGE_SYNCED_KEY]);
+    const marks = Array.isArray(stored[STORAGE_SYNCED_KEY])
+      ? stored[STORAGE_SYNCED_KEY]
+      : [];
+    await chrome.storage.local.set({ [STORAGE_SYNCED_KEY]: change(marks) });
+  });
+  jobsWriteChain = write.catch(() => {});
+  await write;
+}
+
 async function saveJob(incoming) {
   const now = new Date().toISOString();
   const cleanJob = sanitizeIncomingJob(incoming, now);
@@ -526,10 +539,6 @@ async function syncOnce() {
   if (sent.size === 0) return;
 
   // Marks first, so LinkedIn never shows a job as unsaved in between.
-  const stored = await chrome.storage.local.get([STORAGE_SYNCED_KEY]);
-  const marks = Array.isArray(stored[STORAGE_SYNCED_KEY])
-    ? stored[STORAGE_SYNCED_KEY]
-    : [];
   const at = Date.now();
   const newMarks = jobs
     .filter((j) => sent.has(makeDedupeKey(j)))
@@ -540,12 +549,12 @@ async function syncOnce() {
       contacts: (j.contacts || []).filter((c) => c.linkedinUrl).length,
       hasSummary: Boolean(j.connectionsSummary),
     }));
-  await chrome.storage.local.set({
-    [STORAGE_SYNCED_KEY]: [
-      ...newMarks,
-      ...marks.filter((m) => !sent.has(m.key)),
-    ].slice(0, MAX_SYNCED_MARKS),
-  });
+  await changeMarks((marks) =>
+    [...newMarks, ...marks.filter((m) => !sent.has(m.key))].slice(
+      0,
+      MAX_SYNCED_MARKS
+    )
+  );
 
   // A job that changed while it was on its way stays and goes up again.
   let changedMeanwhile = false;
@@ -882,6 +891,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "REMOVE_JOB": {
           const targetId = String(message.id || "");
+          if (message.key) {
+            await changeMarks((marks) =>
+              marks.filter((m) => m.key !== message.key)
+            );
+          }
           const nextJobs = await changeJobs((jobs) =>
             jobs.filter(
               (j) => j.id !== targetId && j.linkedinJobId !== targetId
@@ -922,6 +936,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "CLEAR_ALL_JOBS": {
           await changeJobs(() => []);
+          if (message.accountWiped) await changeMarks(() => []);
           sendResponse({ ok: true, jobs: [] });
           return;
         }

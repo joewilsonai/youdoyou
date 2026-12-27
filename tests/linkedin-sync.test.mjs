@@ -165,6 +165,24 @@ test("a job saved while another is on its way is not lost", async () => {
   assert.ok(arrived.includes("Role 1") && arrived.includes("Role 2"));
 });
 
+test("a job removed on the site no longer counts as being there", async () => {
+  const ext = startWorker(confirmAll);
+  await ext.send({ type: "SAVE_JOBS_BATCH", jobs: [job(1), job(2)] });
+  await until(() => ext.waiting().length === 0);
+  await ext.send({ type: "REMOVE_JOB", id: "li-1", key: "li:1" });
+  assert.deepEqual(ext.marks(), ["li:2"]);
+});
+
+test("wiping the account clears the extension, clearing the list does not forget", async () => {
+  const ext = startWorker(confirmAll);
+  await ext.save(job(1));
+  await until(() => ext.waiting().length === 0);
+  await ext.send({ type: "CLEAR_ALL_JOBS" });
+  assert.deepEqual(ext.marks(), ["li:1"]);
+  await ext.send({ type: "CLEAR_ALL_JOBS", accountWiped: true });
+  assert.deepEqual(ext.marks(), []);
+});
+
 test("two jobs saved in the same moment are both kept", async () => {
   const ext = startWorker(() => answer(401));
   await Promise.all([ext.save(job(1)), ext.save(job(2)), ext.save(job(3))]);

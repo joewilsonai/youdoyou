@@ -869,6 +869,7 @@ export function YouDoYouStudio() {
     window.localStorage.removeItem("youdoyou.workspaces.v1");
     window.localStorage.removeItem("youdoyou.linkedinQueue.v1");
     window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    postToExtension("YOUDOYOU_WEB_CLEAR_ALL");
     saveInboxCaptures([]);
     clearLizMemory(user?.id || null);
     clearLizMemory(null);
@@ -903,6 +904,9 @@ export function YouDoYouStudio() {
     }
     window.localStorage.clear();
     window.sessionStorage.clear();
+    postToExtension("YOUDOYOU_WEB_CLEAR_ALL");
+    cloudReadyRef.current = false;
+    setLinkedInQueue([]);
     setUser(null);
     setDemoBypass(false);
     setAccountModalOpen(false);
@@ -2003,8 +2007,12 @@ export function YouDoYouStudio() {
   };
 
   const handleRemoveSavedLinkedInJob = (id: string) => {
-    void dropSavedJobs(linkedInQueue.filter((item) => item.id === id));
-    postToExtension("YOUDOYOU_WEB_REMOVE_JOB", { id });
+    const gone = linkedInQueue.filter((item) => item.id === id);
+    void dropSavedJobs(gone);
+    postToExtension("YOUDOYOU_WEB_REMOVE_JOB", {
+      id,
+      key: gone[0] ? linkedInJobKey(gone[0]) : undefined,
+    });
   };
 
   const handleClearEvaluatedLinkedIn = () => {
