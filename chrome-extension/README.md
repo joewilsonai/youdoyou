@@ -15,7 +15,7 @@ Clip LinkedIn jobs with visible inside-contact capture, autofill ATS job applica
 ### 1. LinkedIn Job Clipper + Inside-Connections & Hiring Team Capture
 - **Floating YouDoYou Clipper pill** on LinkedIn Jobs: Click **+ Save Job** to queue or **Evaluate →** to jump straight into YouDoYou.
 - **Native LinkedIn Save mirroring:** Clicking LinkedIn's own **Save** button automatically mirrors that role into your YouDoYou queue.
-- **Batch import Saved Jobs:** Visit `https://www.linkedin.com/my-items/saved-jobs/` and click **Import Saved Jobs → YouDoYou**.
+- **Batch import Saved Jobs:** Visit `https://www.linkedin.com/my-items/saved-jobs/` (LinkedIn opens its job tracker) and click **Import Saved Jobs → YouDoYou**. LinkedIn shows ten jobs a page, so repeat it on each page.
 - **DOM-Only Inside Contacts & Hiring Team:** Automatically reads visible **Meet the hiring team / Job poster** cards and visible inside-connection/alumni counts already rendered on the job page (zero background requests) so YouDoYou knows who you can reach out to for a warm intro.
 
 ### 2. ATS Apply Sidekick (13 Major ATS Boards + Any Application Page)
