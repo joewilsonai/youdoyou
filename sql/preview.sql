@@ -14,6 +14,10 @@ create table if not exists ydy_preview.control (
 -- Enabling AI never sets or raises the cap. Reapplying preserves the chosen amount.
 alter table ydy_preview.control add column if not exists
   budget_micros integer not null default 0 check (budget_micros >= 0);
+-- An operator may opt into six calls for checked writing and checked notes.
+-- Existing and fresh installations retain the three-call limit by default.
+alter table ydy_preview.control add column if not exists
+  member_calls integer not null default 3 check (member_calls in (3,6));
 insert into ydy_preview.control (singleton) values (true) on conflict do nothing;
 
 create table if not exists ydy_preview.members (
@@ -34,8 +38,8 @@ create table if not exists ydy_preview.usage (
   spent_micros integer not null default 0
 );
 
--- Ordinary accounts still get three hosted runs. Only the verified site
--- owner can reserve more, and those runs consume the same shared budget.
+-- Members default to three hosted calls and can receive six. The owner
+-- can use thirty. All of them consume the same shared budget.
 alter table ydy_preview.usage
   drop constraint if exists usage_hosted_check,
   add constraint usage_hosted_check check (hosted between 0 and 30);
@@ -76,6 +80,8 @@ declare
   today date;
   is_enabled boolean;
   daily_budget integer;
+  member_limit integer;
+  requested_limit integer := case when p_action in ('status6','hosted6') then 6 else 3 end;
   state text := 'active';
   people_count integer;
   wait_count integer;
@@ -88,6 +94,10 @@ declare
   result jsonb;
   closed constant jsonb := '{"status":"closed","enabled":false,"owner":false,"people":0,"waiting":0,"used":0,"limit":0,"spentMicros":0,"budgetMicros":0,"runs":0}';
 begin
+  -- Both controls must opt in. Normalize before any checks or accounting.
+  if p_action = 'hosted6' then p_action := 'hosted';
+  elsif p_action = 'status6' then p_action := 'status';
+  end if;
   if p_user is null or p_owner is null or p_action is null or p_micros is null
     or p_action not in ('status','hosted','byok','search','external','metrics','enable','disable')
     or (not p_owner and p_action in ('metrics','enable','disable'))
@@ -103,7 +113,8 @@ begin
   -- Writing it also prevents a stale repeatable-read snapshot from succeeding.
   update ydy_preview.control
     set enabled = case p_action when 'enable' then true when 'disable' then false else enabled end
-    where singleton returning enabled, budget_micros into strict is_enabled, daily_budget;
+    where singleton returning enabled, budget_micros, member_calls into strict is_enabled, daily_budget, member_limit;
+  if not p_owner and p_action in ('status','hosted') then allowance := least(member_limit, requested_limit); end if;
   today := (clock_timestamp() at time zone 'America/Chicago')::date;
 
   if p_owner then

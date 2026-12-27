@@ -1,4 +1,5 @@
 import { deleteCareerData } from "@/lib/career-data";
+import { cancelSpillVoice } from "@/lib/spill-voice-server";
 import { membershipDenial,routeError } from "@/lib/rate-limit";
 import { createSupabaseAdminClient,createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -14,6 +15,7 @@ export async function POST(request:Request) {
     const denial=await membershipDenial(user,request,"close");
     if(denial) return denial;
     const admin=createSupabaseAdminClient();
+    await cancelSpillVoice(user.id);
     await deleteCareerData(admin,user.id);
     const result=await admin.auth.admin.deleteUser(user.id);
     if(result.error) return Response.json({error:"Your career data was cleared but your login is still active. Retry account deletion."},{status:503});

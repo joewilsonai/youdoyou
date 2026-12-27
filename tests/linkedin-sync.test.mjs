@@ -30,6 +30,7 @@ const stored = (v) =>
         )
       : v;
 
+const manifest = JSON.parse(fs.readFileSync(new URL("../chrome-extension/manifest.json", import.meta.url), "utf8"));
 const studioUrl = "https://youdoyou.joewilson.ai";
 function startWorker(account, data = { ydy_owner_id: "a" }) {
   let onMessage;
@@ -59,6 +60,9 @@ function startWorker(account, data = { ydy_owner_id: "a" }) {
     },
     tabs: { query: async () => [] },
     runtime: {
+      id: "test",
+      getURL: file => "chrome-extension://test/" + file,
+      getManifest: () => manifest,
       onInstalled: event,
       onStartup: event,
       onMessage: { addListener: (fn) => (onMessage = fn) },
@@ -74,11 +78,11 @@ function startWorker(account, data = { ydy_owner_id: "a" }) {
     console,
     setTimeout,
   });
-  const send = (message, sender = {}) =>
+  const send = (message, sender = { id: "test", url: "chrome-extension://test/popup.html" }) =>
     new Promise((resolve) => onMessage(message, sender, resolve));
   return {
     data,
-    fromWeb: (message, url = studioUrl) => send(message, { url, tab: { id: 42, url } }),
+    fromWeb: (message, url = studioUrl) => send(message, { id:"test", frameId:0, url, tab: { id: 42, url } }),
     save: (job) => send({ type: "SAVE_JOB", job }),
     send,
     waiting: () => Array.from(data.ydy_saved_jobs || [], (j) => j.title),
@@ -270,8 +274,9 @@ test("only private builds accept an extension sync for the matching owner", asyn
 test("a different Studio destination cannot inherit the other installation's data", async () => {
   const ext = startWorker(confirmAll, privateState());
   assert.equal((await ext.send({ type: "SET_APP_URL", appUrl: "https://other.test/" })).ok, false);
-  assert.equal((await ext.send({ type: "SET_APP_URL", appUrl: "http://localhost:3000" })).ok, true);
-  assert.deepEqual(ext.data, { ydy_app_url: "http://localhost:3000" });
+  assert.equal((await ext.send({ type: "SET_APP_URL", appUrl: "http://localhost:3000" })).ok, false);
+  assert.equal((await ext.send({ type: "SET_APP_URL", appUrl: "https://getyoudoyou.com" })).ok, true);
+  assert.deepEqual(ext.data, { ydy_app_url: "https://getyoudoyou.com" });
 });
 
 for (const status of [401, 409]) {
@@ -351,4 +356,31 @@ test("what arrives is cleaned", () => {
   assert.equal(clean.url, "");
   assert.equal(clean.rawText, "");
   assert.ok(!("extra" in clean));
+});
+
+test("first pairing is pinned, and changing sites requires a deliberate action in the popup", async () => {
+  const site = "https://getyoudoyou.com";
+  const ext = startWorker(confirmAll, {});
+  const connect = { type: "CONNECT_STUDIO", ownerId: "new" };
+  assert.equal((await ext.send({ type: "GET_SAVED_JOBS" })).appUrl, site);
+  assert.equal((await ext.fromWeb(connect, site + "/dashboard")).ok, true);
+  assert.equal(ext.data.ydy_app_url, site);
+  for (const url of [studioUrl, site + ".example", "https://sub.getyoudoyou.com", "blob:" + site + "/file", site + ":123"]) {
+    assert.equal((await ext.fromWeb(connect, url)).ok, false, url);
+  }
+  assert.equal((await ext.send({ type: "SET_APP_URL", appUrl: studioUrl },{ id:"test",url:"chrome-extension://test/panel.html" })).ok,false);
+  assert.equal((await ext.send({ type: "SET_APP_URL", appUrl: studioUrl })).ok, true);
+  assert.deepEqual(ext.data, {ydy_app_url:studioUrl});
+  assert.equal((await ext.fromWeb(connect, studioUrl)).ok, true);
+  assert.equal((await ext.fromWeb(connect, site)).ok, false);
+});
+
+test("a retired development pairing never syncs its data to either Studio", async () => {
+  let calls = 0;
+  const ext = startWorker(() => {calls++; return answer(500);}, {...privateState(), ydy_app_url:"http://localhost:3000"});
+  const reply = await ext.send({type:"GET_SAVED_JOBS"});
+  await new Promise(r=>setImmediate(r));
+  assert.equal(calls,0);
+  assert.equal(reply.ownerId,null);
+  assert.deepEqual(Array.from(reply.jobs),[]);
 });

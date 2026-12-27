@@ -39,12 +39,13 @@ export default function ExtensionGuide() {
           <h2>Getting started</h2>
           <div className="space-y-3">
             <p>
-              The public preview offers <strong>a demo only</strong>. With private
-              access, sign in to Studio in Chrome and open <strong>Add posting</strong>{" "}
+              <strong>The Chrome helper is on its way.</strong> You can use YouDoYou
+              without it today. If you have private access, sign in to Studio in
+              Chrome and open <strong>Add posting</strong>{" "}
               → <strong>Private setup and troubleshooting</strong>.
             </p>
             <p>
-              <strong>On a phone or another browser?</strong> Paste the job description
+              <strong>Applying without the helper?</strong> Paste the job description
               into <strong>Add posting</strong>, download your reviewed résumé and
               attach it on the employer’s site.
             </p>
@@ -79,9 +80,13 @@ export default function ExtensionGuide() {
             </p>
             <p>
               Select <strong>Preview this page</strong>. Check the employer, account
-              and selected values before choosing <strong>Fill selected fields</strong>.
-              Replacements and résumé files start unchecked. <strong>The site may
-              upload a file immediately.</strong>
+              and selected answers. If there’s one empty résumé field, the résumé
+              you approved for this job starts selected. <strong>Uncheck it to skip
+              the upload.</strong> Replacements start unchecked.
+            </p>
+            <p>
+              When you choose <strong>Fill selected fields</strong>, the employer’s
+              site may upload your selected résumé immediately.
             </p>
             <p>
               The panel flags cover letter fields for you to complete. You handle

@@ -11,7 +11,7 @@
   function restricted(text) {
     const raw = String(text).normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ");
     const s = key(raw) + " " + words(raw);
-    if (/\b(?:itar|typed? (?:your )?(?:full |legal )?name|sms opt in)\b/.test(s)) return true;
+    if (/\b(?:itar|signoff|signed|signing|certification of accuracy|certification statement|typed? (?:your )?(?:full |legal )?name|sms opt in)\b/.test(s)) return true;
     return /\b(pass\w*|pwd|pin\d*|otp|mfa|2fa|login|log in|sign in|sign up|register|create (an )?account|username|user name|credentials?|secrets?|api key|bearer|security|account|security (answer|question|code)|verification|one time|auth\w* code|token|captcha|cvv|cvc|credit card|bank account|ssn|social security|national id|tax id|license number|driver'?s license|birth\w*|dob|signature\w*|e ?sign\w*|sign|initials|consent\w*|agree\w*|certify|attest\w*|acknowledg\w*|terms|privacy|accept\w*|opt in|subscribe|marketing|declaration|waiver|authorization to (contact|release)|submit\w*|disclos\w*|voluntary|self ident\w*|demograph\w*|equal (employment|opportunity)|eeo\w*|gender\w*|pronouns?|sex\w*|lgbt\w*|transgender|male|female|race|racial|ethnic\w*|hispanic|veteran\w*|military|disab\w*|health|medical|religio\w*|nationality|national origin|citizen\w*|marital|pregnan\w*|age|criminal|convict\w*|felon\w*|accommodation\w*|diversity|protected status)\b/i.test(s) ||
       /\b(?:pin|otp|pwd|passcode|password|verificationcode|securitycode|ssn|signature|disability|gender|ethnicity|veteran|consent|terms|disclosure)(?:number|field|input|code|confirm|status|answer|check|box|\d+)\b/.test(s) ||
       /\b(?:cc|one-time|new-password|current-password)-/.test(key(text));
@@ -29,6 +29,36 @@
     if (!question || !answer || !workQuestion(question) || restricted(all) ||
         /[\p{Cc}\p{Cf}]|\d{3}-\d{2}-\d{4}|\d{9,}|:\/\//u.test(all)) return null;
     return { question, answer, source: "user" };
+  }
+
+  // These suggestions belong only to this approved posting. Never write them
+  // into the reusable answer list or infer eligibility from a résumé.
+  function formAnswer(entry, packet) {
+    const question = clean(entry?.question, 300);
+    const answer = clean(entry?.answer, 2000);
+    const all = question + " " + answer;
+    if (!question || !answer || restricted(all) ||
+        /[\p{Cc}\p{Cf}]|\d{3}-\d{2}-\d{4}|\d{9,}|:\/\//u.test(all)) return null;
+    const source = entry.source;
+    const label = key(question).replace(/[?.]$/, "").trim();
+    if (source === "resume") {
+      const evidence = clean(entry.evidence, 1500);
+      const tool = label.match(/^(?:have you used|do you have experience (?:using|with)) (excel|python|sql|jira|tableau|salesforce|javascript|typescript|kubernetes|power bi)$/)?.[1];
+      if (key(answer) !== "yes" || !tool || !evidence ||
+          !packet.experience.some(job => job.bullets.includes(evidence)) ||
+          !new RegExp("^(?:Used |Built (?:a |an )?)" + tool + "\\b", "i").test(evidence) ||
+          /\b(?:never|not|failed|unsuccessful|example|hypothetical|training|learning|class|attempted)\b/i.test(evidence)) return null;
+      return { question, answer, source, evidence };
+    }
+    if (source !== "user") return null;
+    if (/^(?:(?:what is )?your (?:earliest |available |preferred )?start date|(?:earliest |available )?start date|when (?:would|could|can) you (?:be available to )?start|when are you available to start)$/.test(label)) {
+      return { question, answer, source };
+    }
+    const scope = label.replace(/\b(?:united states(?: of america)?|u\.?s\.?a?)\b\.?/g, "usa");
+    if (!/^(?:yes|no)$/i.test(answer) || (packet.workCountry !== "US" && !/\busa\b/.test(scope))) return null;
+    const eligibility = /^are you (?:currently )?(?:legally )?(?:authorized|permitted) to work(?: lawfully)?(?: in (?:the )?(?:usa|country in which you are applying|country where this role is based))?(?: for our company)?$/.test(scope);
+    const visa = /^(?:will you now or in the future|do you now or will you in the future) (?:need|require) (?:visa |immigration |employment )?sponsorship(?: for (?:a visa|employment visa status))?(?: (?:to (?:legally )?work )?in (?:the )?(?:usa|country in which you are applying))?$/.test(scope.replace(/,/g, ""));
+    return eligibility || visa ? { question, answer, source } : null;
   }
 
   function posting(value) {
@@ -80,7 +110,8 @@
     const company = clean(raw.company, 300), title = clean(raw.title, 300);
     if (!workspaceId || !company || !title || !destination) return null;
     const packet = { approved: true, workspaceId, company, title, directApplyUrl: destination.url };
-    for (const name of ["fullName", "firstName", "lastName", "email", "phone", "location", "currentRole", "currentCompany"]) {
+    for (const name of ["fullName", "firstName", "lastName", "email", "phone", "location", "currentRole", "currentCompany",
+      "preferredFirstName", "preferredLastName", "city", "state", "country", "postalCode"]) {
       packet[name] = clean(raw[name]);
     }
     for (const name of ["linkedin", "github", "website"]) {
@@ -101,6 +132,8 @@
     })).filter(item => item.school);
     packet.coreCompetencies = list(raw.coreCompetencies, 150).map(skill => clean(skill, 160)).filter(Boolean);
     packet.savedAnswers = list(raw.savedAnswers, 100).map(savedAnswer).filter(Boolean);
+    packet.workCountry = raw.workCountry === "US" ? "US" : "";
+    packet.formAnswers = list(raw.formAnswers, 100).map(item => formAnswer(item, packet)).filter(Boolean);
     packet.resumeFile = resumeFile(raw.resumeFile);
     if (raw.resumeFile != null && !packet.resumeFile) return null;
     return packet;

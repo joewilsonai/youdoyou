@@ -72,8 +72,8 @@ test("work history opens first and notes remain one click away", async () => {
 test("job tracker describes saving messages and following up without an agent", async () => {
   const markup = await render("TrackerTab", { workspaces: [], onOpenInboxAgent() {} });
   assert.match(markup, /Add messages/i);
-  assert.match(markup, /xl:hidden/);
-  assert.match(markup, /xl:block/);
+  // An empty tracker has one empty state and no duplicate mobile/desktop lists.
+  assert.doesNotMatch(markup, /<article|<table/);
   assert.match(markup, /No saved jobs/i);
   assert.doesNotMatch(markup, /Inbox Agent|in your Pipeline|Ingest recruiter/i);
 });

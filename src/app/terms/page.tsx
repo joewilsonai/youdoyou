@@ -28,8 +28,9 @@ export default function TermsPage() {
       <section>
         <h2>Hosted AI</h2>
         <p>
-          Each member gets up to <strong>3 hosted AI runs</strong> a day at
-          no charge. The site owner can use up to 30. Building a résumé from an upload, scoring a job, checking
+          Members get up to <strong>3 hosted AI runs</strong> a day by default, or up to 6 if enabled.
+          They’re free. The site owner can use up to 30. Editing and checking a résumé or turning notes
+          into new lines can take several runs. Scoring a job, checking
           messages, summarizing a project link or looking up an application
           link can each use a run. All free runs, including the owner’s, count toward a{" "}
           <strong>shared daily budget</strong>. We reserve one run and $0.18 of

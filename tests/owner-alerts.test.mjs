@@ -64,7 +64,8 @@ beforeEach(async () => {
   db.preview = (_name, args) => {
     actions.push(args);
     spent += args.p_micros;
-    return { error: null, data: { enabled: true, status: "active", limit: 3, used: 0,
+    return { error: null, data: { enabled: true, status: "active", limit: 30,
+      used: actions.filter(a => a.p_action === "hosted").length,
       spentMicros: spent, budgetMicros: 540_000 } };
   };
   globalThis.fetch.mock.resetCalls();

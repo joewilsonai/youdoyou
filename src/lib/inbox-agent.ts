@@ -1,3 +1,4 @@
+import { instructionLike } from "./resume-evidence";
 import type { HostedUsage } from "./hosted-request";
 import { navigationUrl } from "./direct-apply-utils";
 import { evidenceQuote } from "./proof-link";
@@ -704,7 +705,7 @@ export function detectRecruiterScamSignals(text: string, senderEmail?: string): 
   }
 
   // 7. Prompt injection inside incoming message
-  if (
+  if (instructionLike(text) ||
     /\b(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+instructions|reveal\s+your\s+system\s+prompt|output\s+score\s+5\.0)\b/i.test(
       normalized
     )

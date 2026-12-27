@@ -1,0 +1,78 @@
+<!-- Synthetic five-step application using observed Workday control shapes and dynamic ID suffixes. -->
+<form>
+  <div data-automation-id="progressBarActiveStep-1">My Information</div>
+  <section data-step="My Information">
+    <label>How Did You Hear About Us?<input role="combobox" aria-controls="sources" id="146-source--source"></label>
+    <div role="listbox" id="sources" hidden><div role="option">Company website</div></div>
+    <button type="button" aria-haspopup="listbox" aria-controls="countries" id="879-country--country" aria-label="Country">Select One</button>
+    <div role="listbox" id="countries" hidden>
+      <div role="option">Canada</div>
+      <div role="option">United States</div>
+    </div>
+    <label>First Name<input required id="487-name--legalName--firstName"></label>
+    <label>Last Name<input required id="487-name--legalName--lastName"></label>
+    <label>I have a preferred name<input type="checkbox" id="486-name--preferredCheck"></label>
+    <label>Address Line 1<input required id="259-address--addressLine1"></label>
+    <label>City<input required id="259-address--city"></label>
+    <button type="button" aria-haspopup="listbox" aria-controls="states" id="259-address--countryRegion" aria-label="State">Select One</button>
+    <div role="listbox" id="states" hidden><div role="option">Nebraska</div><div role="option">Iowa</div></div>
+    <label>Postal Code<input required id="259-address--postalCode"></label>
+    <label>Phone Number<input id="43-phoneNumber--phoneNumber"></label>
+    <label>Text alerts<input type="checkbox" id="phone-sms-opt-in"></label>
+  </section>
+  <section data-step="My Experience" hidden>
+    <div data-automation-id="workExperienceSection">
+      <h2>Work Experience</h2>
+      <button type="button" data-automation-id="add-button">Add</button>
+      <template>
+        <div>
+          <label>Job Title<input required id="jobTitle"></label>
+          <label>Company<input required id="companyName"></label>
+          <label>Location<input id="location"></label>
+          <label>I currently work here<input type="checkbox" id="currentlyWorkHere"></label>
+          <div data-automation-id="formField-startDate">
+            <input role="spinbutton" id="startDate-dateSectionMonth-input" aria-label="Month">
+            <input role="spinbutton" id="startDate-dateSectionYear-input" aria-label="Year">
+          </div>
+          <div data-automation-id="formField-endDate">
+            <input role="spinbutton" id="endDate-dateSectionMonth-input" aria-label="Month">
+            <input role="spinbutton" id="endDate-dateSectionYear-input" aria-label="Year">
+          </div>
+          <label>Role Description<textarea id="roleDescription"></textarea></label>
+        </div>
+      </template>
+    </div>
+    <div data-automation-id="educationSection">
+      <h2>Education</h2>
+      <label>School<input id="92-education-1--schoolName"></label>
+      <button type="button" aria-label="Degree" aria-haspopup="listbox" aria-controls="degrees" id="92-education-1--degree">Select One</button>
+      <div role="listbox" id="degrees" hidden><div role="option">BA</div><div role="option">BS</div></div>
+      <label>Field of Study<input role="combobox" id="92-education-1--fieldOfStudy"></label>
+      <button type="button" data-automation-id="add-button">Add</button>
+    </div>
+    <div data-automation-id="certificationSection"><h2>Certifications</h2><button type="button" data-automation-id="add-button">Add</button></div>
+    <div data-automation-id="languageSection"><h2>Languages</h2><button type="button" data-automation-id="add-button">Add</button></div>
+    <label>Skills<input id="648-skills--skills" role="combobox" aria-controls="skills"></label>
+    <div role="listbox" id="skills" hidden><div role="option">Research</div><div role="option">Leadership</div></div>
+    <label>Résumé<input type="file" data-automation-id="file-upload-input-ref" accept=".docx"></label>
+  </section>
+  <section data-step="Application Questions" hidden>
+    <div data-automation-id="formField-8835081"><label>Are you legally authorized to work in the United States?
+      <select><option value="">Select One</option><option>Yes</option><option>No</option></select>
+    </label></div>
+    <div data-automation-id="formField-68952"><label>Will you now or in the future require visa sponsorship?
+      <select><option value="">Select One</option><option>Yes</option><option>No</option></select>
+    </label></div>
+    <div data-automation-id="formField-365"><label>Have you worked here before?<input></label></div>
+    <div data-automation-id="formField-366"><label>ITAR notice. Type your name<input aria-label="Full Name"></label></div>
+    <div data-automation-id="formField-367"><label>Military experience<input></label></div>
+  </section>
+  <section data-step="Voluntary Disclosures" hidden>
+    <button type="button" aria-haspopup="listbox" aria-label="Gender" id="684-personalInfoUS--gender">Select One</button>
+    <label>Terms and conditions<input type="checkbox" id="188-termsAndConditions--acceptTermsAndAgreements"></label>
+    <label>Full Name<input></label>
+  </section>
+  <section data-step="Review" hidden><label>Full Name<input></label></section>
+  <button type="button" data-automation-id="pageFooterBackButton">Back</button>
+  <button type="submit" data-automation-id="pageFooterNextButton">Save and Continue</button>
+</form>

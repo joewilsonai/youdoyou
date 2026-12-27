@@ -1,0 +1,37 @@
+{
+  "id": "finance",
+  "name": "Ruth Vega",
+  "email": "ruth.vega@example.test",
+  "phone": "2145550171",
+  "city": "Dallas, TX",
+  "role": "Director of Finance, Fabrication & Manufacturing",
+  "style": "A 61-year-old finance director who gets testy about being asked the same question twice. Wants plain language and no inflated savings claims.",
+  "employer": "Mesquite Lantern Fabrication",
+  "title": "Finance Director",
+  "start": "2015-04",
+  "end": "Present",
+  "resume": "Ruth Vega\nDallas, TX   |  ruth.vega@example.test | 2145550171\n\nwork / manufacturing finance\nFinance Director  - Mesquite Lantern Fabrication\n2015-04 to Present\n  budgets, manufacturing finance and monthly close. report to CFO\n* FP&A, operating reviews / team supervision\n\nLakehill Press Works   2003-08 to 2015-03\nPlant Controller\nCost accounting. Supervised payroll. inventory reconciliations, annual audit prep\n\ntools - SAP, Excel (advanced)\nBBA in Accounting, University of North Texas",
+  "facts": [
+    "Separated fabrication revenue and expenses from installation work to produce a standalone profit and loss statement.",
+    "Allocated shared shop overhead by machine hours and reported idle capacity separately.",
+    "Built a cash forecast around material deposits and customer payments at project milestones.",
+    "Traced margin losses on custom orders to rework omitted from original estimates.",
+    "Compared lease and purchase costs for a cutting line before the capital review.",
+    "Taught plant managers to reconcile labor variances against shift records."
+  ],
+  "guesses": [
+    "I think the shop ran about 784 overtime hours that quarter, but that is a guess.",
+    "The scrap credit might have been $6350, and I cannot verify that amount."
+  ],
+  "failure": "The barcode project failed its shop trial and was abandoned before rollout.",
+  "privateName": "Nettle Ridge Turbine Works",
+  "job": {
+    "title": "Director of Finance, Fabrication & Manufacturing",
+    "company": "Loenbro",
+    "location": "Dallas, TX",
+    "url": "https://job-boards.greenhouse.io/loenbro/jobs/4464588009",
+    "description": "Set up separate financial reporting for a fabrication business. Work with plant leaders on project costs, shop capacity, cash forecasts and capital decisions. Dallas onboarding and travel to facilities are expected.",
+    "checked": "2026-12-27",
+    "evidence": "Loenbro's public Greenhouse page displayed this Dallas position, responsibilities, qualifications and an Apply button. No closing date was confirmed."
+  }
+}

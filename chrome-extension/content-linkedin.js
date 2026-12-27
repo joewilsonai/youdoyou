@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.3.2";
+  const VERSION = "2.4.1";
   if (window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ === VERSION) return;
   window.__YOUDOYOU_LINKEDIN_CLIPPER_VERSION__ = VERSION;
 
@@ -1362,7 +1362,7 @@
           : "",
         salaryRange: extractSalary(card?.innerText || "") || "Not listed",
         url: `https://www.linkedin.com/jobs/view/${jobId}/`,
-        rawText: `${title} at ${company}\nLocation: ${jobLoc}\nSaved from LinkedIn My Jobs: https://www.linkedin.com/jobs/view/${jobId}/\n\n(Tip: Open this posting on LinkedIn and click + Save Job to capture the full job description if you want a deeper A–H scorecard.)`,
+        rawText: `${title} at ${company}\nLocation: ${jobLoc}\nSaved from LinkedIn My Jobs: https://www.linkedin.com/jobs/view/${jobId}/\n\n(Tip: Open this posting on LinkedIn and click + Save Job to include the full description.)`,
         savedAt: new Date().toISOString(),
       });
     });
@@ -1861,16 +1861,13 @@
         button { transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease, filter 150ms ease; }
         button:active { transform: scale(0.97); }
         .pill {
-          background: linear-gradient(165deg, rgba(10, 17, 36, 0.84) 0%, rgba(5, 9, 22, 0.90) 100%);
+          background: #101A33;
           color: #f8fafc;
           border: 1px solid rgba(255, 255, 255, 0.16);
           border-radius: 22px;
-          box-shadow:
-            0 24px 56px -14px rgba(2, 6, 23, 0.78),
-            0 0 0 1px rgba(56, 189, 248, 0.18),
-            inset 0 1px 0 rgba(255, 255, 255, 0.24);
-          backdrop-filter: blur(28px) saturate(190%);
-          -webkit-backdrop-filter: blur(28px) saturate(190%);
+
+
+
           width: 336px;
           overflow: hidden;
         }
@@ -1878,7 +1875,7 @@
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          background: linear-gradient(165deg, rgba(10, 17, 36, 0.86) 0%, rgba(5, 9, 22, 0.92) 100%);
+          background: #101A33;
           color: #f8fafc;
           border: 1px solid rgba(255, 255, 255, 0.18);
           border-radius: 999px;
@@ -1886,12 +1883,9 @@
           font-size: 12px;
           font-weight: 650;
           cursor: pointer;
-          box-shadow:
-            0 16px 38px -10px rgba(2, 6, 23, 0.76),
-            0 0 0 1px rgba(56, 189, 248, 0.22),
-            inset 0 1px 0 rgba(255, 255, 255, 0.26);
-          backdrop-filter: blur(26px) saturate(190%);
-          -webkit-backdrop-filter: blur(26px) saturate(190%);
+
+
+
         }
         .mini:hover { border-color: rgba(125, 211, 252, 0.45); }
         .head {
@@ -1901,7 +1895,7 @@
           gap: 8px;
           padding: 11px 13px 9px;
           border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-          background: radial-gradient(circle at top left, rgba(37, 99, 235, 0.22), transparent 65%);
+          background: #101A33;
         }
         .brand {
           display: flex;
@@ -1912,27 +1906,12 @@
           font-weight: 700;
           letter-spacing: -0.02em;
         }
-        .logo {
-          width: 24px;
-          height: 24px;
-          border-radius: 8px;
-          background: linear-gradient(145deg, #2563EB 0%, #4F46E5 55%, #06B6D4 100%);
-          box-shadow:
-            0 4px 12px -2px rgba(37, 99, 235, 0.55),
-            inset 0 1px 0.5px rgba(255, 255, 255, 0.5);
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: -0.02em;
-          color: #fff;
-        }
+        .logo { width: 24px; height: 24px; flex-shrink: 0; }
         .head-actions { display: flex; align-items: center; gap: 6px; }
         .queue-btn {
           border: 1px solid rgba(45, 212, 191, 0.38);
           background: rgba(15, 118, 110, 0.24);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
           color: #99f6e4;
           border-radius: 999px;
           padding: 3px 9px;
@@ -1985,7 +1964,7 @@
           padding: 7px 9px;
           background: rgba(15, 118, 110, 0.22);
           border: 1px solid rgba(45, 212, 191, 0.34);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
           color: #5eead4;
           font-size: 10.5px;
           line-height: 1.3;
@@ -2007,7 +1986,7 @@
           flex-shrink: 0;
           border: 1px solid rgba(94, 234, 212, 0.55);
           background: rgba(15, 118, 110, 0.45);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+
           color: #f0fdfa;
           border-radius: 999px;
           padding: 2px 8px;
@@ -2056,21 +2035,19 @@
           background: rgba(255, 255, 255, 0.08);
           color: #f8fafc;
           border: 1px solid rgba(255, 255, 255, 0.15);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
         }
         .btn-save:hover { background: rgba(255, 255, 255, 0.15); }
         .btn-saved {
           background: rgba(15, 118, 110, 0.26);
           color: #5eead4;
           border: 1px solid rgba(45, 212, 191, 0.42);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
         }
         .btn-eval {
-          background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-          color: #ffffff;
-          box-shadow:
-            0 8px 20px -6px rgba(37, 99, 235, 0.72),
-            inset 0 1px 0 rgba(255, 255, 255, 0.32);
+          background: #FFC629;
+          color: #101A33;
+
         }
         .btn-eval:hover { filter: brightness(1.08); }
         .flash {
@@ -2094,8 +2071,8 @@
     if (minimized) {
       shadowRoot.innerHTML = `
         ${styles}
-        <button class="mini" id="ydy-expand" title="Expand YouDoYou Sidekick">
-          <span class="logo">YDY</span>
+        <button class="mini" id="ydy-expand" title="Expand YouDoYou">
+          <svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="10 10 108 108"><path d="M38 12H76L106 42V100a16 16 0 0 1-16 16H38a16 16 0 0 1-16-16V28a16 16 0 0 1 16-16Z" fill="#FFC629"/><path d="M76 12L106 42H88a12 12 0 0 1-12-12Z" fill="#E59A00"/><path d="M37 56v8a10 10 0 0 0 20 0v-8M71 56v8a10 10 0 0 0 20 0v-8" fill="none" stroke="#101A33" stroke-width="10.5" stroke-linecap="round"/><path d="M54 90q10 8 20 0" fill="none" stroke="#101A33" stroke-width="10.5" stroke-linecap="round"/></svg>
           <span>YouDoYou${badgeCount > 0 ? ` (${badgeCount})` : ""}</span>
         </button>
       `;
@@ -2180,7 +2157,7 @@
             ${inYouDoYou ? "✓ In YouDoYou" : alreadySaved ? "✓ Saved" : "+ Save Job"}
           </button>
           <button class="btn btn-eval" id="ydy-eval">
-            Evaluate →
+            Save &amp; open →
           </button>
         </div>
       `;
@@ -2207,7 +2184,7 @@
       <div class="pill">
         <div class="head">
           <div class="brand">
-            <span class="logo">YDY</span>
+            <svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="10 10 108 108"><path d="M38 12H76L106 42V100a16 16 0 0 1-16 16H38a16 16 0 0 1-16-16V28a16 16 0 0 1 16-16Z" fill="#FFC629"/><path d="M76 12L106 42H88a12 12 0 0 1-12-12Z" fill="#E59A00"/><path d="M37 56v8a10 10 0 0 0 20 0v-8M71 56v8a10 10 0 0 0 20 0v-8" fill="none" stroke="#101A33" stroke-width="10.5" stroke-linecap="round"/><path d="M54 90q10 8 20 0" fill="none" stroke="#101A33" stroke-width="10.5" stroke-linecap="round"/></svg>
             <span>${brandLabel}</span>
           </div>
           <div class="head-actions">

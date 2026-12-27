@@ -46,10 +46,14 @@ test("a saved LinkedIn edit stays queued until the account confirms it", { timeo
     document.getElementById("youdoyou-linkedin-clipper-host").shadowRoot.getElementById("ydy-save").textContent.trim()
   ]`);
   assert.deepEqual(await labels(), ["+ Save Job", "+ Save Job"]);
+  assert.equal(await page.run('document.querySelector("#job-queue").hidden'), true);
+  assert.equal(await page.run('document.querySelector("#btn-import-all").hidden'), true);
   await page.press("#btn-save-active");
+  assert.equal(await page.run('document.querySelector("#job-queue").hidden'), false);
+  assert.equal(await page.run('document.querySelector("#btn-export-json").closest("details").open'), false);
   assert.match(await page.run('document.getElementById("status-banner").textContent'), /Saved in Chrome/);
   await page.run('notify({ydy_saved_jobs:{newValue:[job]},ydy_sync_status:{newValue:{state:"offline"}}})');
-  assert.match(await page.run('document.getElementById("queue-list").textContent'), /Sync failed/);
+  assert.match(await page.run('document.getElementById("queue-list").textContent'), /Reopen this window/);
   await page.run('notify({ydy_synced_jobs:{newValue:[{key:"li:12345"}]}})');
   assert.deepEqual(await labels(), ["✓ Saved in Queue", "✓ Saved"]);
   await page.run('notify({ydy_saved_jobs:{newValue:[]}})');
@@ -283,6 +287,25 @@ test("offline Chrome exercises the four synthetic applications and stale-page de
       assert.equal(plan(view, packet, "Workday").proposed.length, 0, html);
     }
   });
+  await t.test("explicit work history groups support form array names and signed declarations stay manual", async () => {
+    await setup(page, `
+      <label>Company<input name="application[work_experience][0][employer]"></label>
+      <label>Job title<input name="application[work_experience][0][job_title]"></label>
+      <label>Company<input name="application[work_experience][1][employer]"></label>
+      <label>Job title<input name="application[work_experience][1][job_title]"></label>
+      <section><h3>Applicant signoff</h3><label>Full Name<input></label></section>
+      <div><h3>Electronic signature</h3><label>Full Name<input></label></div>
+      <label>Full Name<input name="esignature"></label>
+      <label>Full Name<input name="attestation"></label>
+      <label>Full Name<input name="certificationOfAccuracy"></label>
+      <label>Phone<input name="smsConsent"></label>
+    `);
+    const view = await inspect(page, "Greenhouse");
+    const result = plan(view, packet, "Greenhouse");
+    assert.deepEqual(toPlain(result.proposed.map(f => f.label)), ["Job 1 · Company","Job 1 · Job title","Job 2 · Company","Job 2 · Job title"]);
+    assert.deepEqual(toPlain(result.proposed.map(f => f.value)), ["Northwind Lab", "Team Lead", "Tern Studio", "Designer"]);
+  });
+
   await t.test("cover letters distinguish text, attachments and explicit requirements without filling either", async () => {
     await setup(page, `
       <label>Resume<input type="file" id="resume"></label>
@@ -402,6 +425,7 @@ function worker() {
       async sendMessage(id, message, target) { outgoing.push({ id, message, target }); return { ok: true }; },
     },
     runtime: {
+      getManifest: () => JSON.parse(read("manifest.json")),
       id: "private", getURL: filename => "chrome-extension://private/" + filename,
       onInstalled: event, onStartup: event, onMessage: { addListener(fn) { receive = fn; } },
     },
@@ -482,7 +506,7 @@ test("progress and user answers return to the exact Studio document, and logout 
   await w.send({ type: "CONNECT_STUDIO", ownerId: "a" }, w.studio);
   await w.share(sample);
   await w.send({ type: "CLEAR_ALL_JOBS", accountWiped: true, ownerId: "a" }, w.studio);
-  assert.deepEqual(w.local, {});
+  assert.deepEqual(w.local, { ydy_app_url: w.studio.origin });
   assert.deepEqual(w.session, {});
 });
 
@@ -492,13 +516,14 @@ test("Chrome panel requires separate trusted clicks, scopes the document and sen
   const html = read("panel.html").replace(/<script[^>]*><\/script>|<link[^>]+>|<img[^>]+>/g, "");
   await page.load(html.replace("</head>", "<style>" + read("panel.css") + "</style></head>"));
   const data = {
-    packet: { ...packet, fullName: '<img onerror="ignored">', directApplyUrl: links.Lever },
+    packet: { ...packet, formAnswers: [personalInfo.formAnswers[3]], fullName: '<img onerror="ignored">', directApplyUrl: links.Lever },
     url: links.Lever, fields: [
       { index: 0, kind: "text", label: "Full name", current: "" },
       { index: 1, kind: "text", label: "Email", current: "other@example.test" },
       { index: 2, kind: "file", label: "Resume", accept: ".docx", current: "" },
       { index: 3, kind: "text", label: "Salary?", current: "" },
       { index: 4, kind: "file", label: "Cover letter", letter: { status: "Required" }, current: "" },
+      { index: 5, kind: "text", label: personalInfo.formAnswers[3].question, current: "" },
     ],
   };
   await page.run('globalThis.data=' + JSON.stringify(data));
@@ -516,7 +541,9 @@ test("Chrome panel requires separate trusted clicks, scopes the document and sen
   assert.equal(await page.run('document.querySelectorAll("#details img").length'), 0);
   assert.match(await page.run('document.querySelector("#details").textContent'), /<img onerror/);
   assert.match(await page.run('document.querySelector("#details").textContent'), /Cover letter · File upload · Required/);
-  assert.deepEqual(await page.run('[...document.querySelectorAll("input[type=checkbox]")].map(e=>e.checked)'), [true, false, false]);
+  assert.deepEqual(await page.run('[...document.querySelectorAll("input[type=checkbox]")].map(e=>e.checked)'), [true, false, true, false]);
+  assert.match(await page.run('document.querySelector("#details").textContent'), /Used Excel to track invoices/);
+  await page.run('document.querySelectorAll("input[type=checkbox]")[2].click()');
   await page.run('document.getElementById("fill").click();document.querySelector("#details button").click()');
   assert.equal(await page.run("injections.length"), 2);
   assert.deepEqual(await page.run("commands.map(m=>m.type)"), ["PANEL_REVIEW", "PANEL_VALIDATE", "PANEL_PROGRESS"]);
@@ -586,4 +613,153 @@ test("prefilled experience and school rows require a unique match on every popul
   const onlySchool = school({});
   assert.deepEqual(toPlain(onlySchool.proposed.map(row => row.value)), ["BA", "2016"]);
   assert.equal(onlySchool.manual.length, 0);
+});
+
+const eligible = "Are you legally authorized to work in the United States?";
+const sponsor = "Will you now or in the future require visa sponsorship?";
+const personalInfo = {
+  preferredFirstName: "Lex", city: "Lincoln", state: "Nebraska", postalCode: "68508",
+  country: "United States", workCountry: "US",
+  formAnswers: [
+    { source: "user", question: eligible, answer: "Yes" },
+    { source: "user", question: sponsor, answer: "No" },
+    { source: "user", question: "When could you start?", answer: "June 1" },
+    { source: "resume", question: "Have you used Excel?", answer: "Yes", evidence: "Used Excel to track invoices." },
+  ],
+};
+
+test("only the exact question and supplied facts can suggest an answer for this posting", () => {
+  const answers = personalInfo.formAnswers;
+  const invalid = [
+    "Are you authorized to work in Canada?", "Are you a US citizen?",
+    "Are you authorized to work in the US without restriction?", "Do you need an H-1B visa?",
+    "Will you require sponsorship and sign this consent?", "Are you authorized to work or need sponsorship?",
+    "Do you have experience leading training?", "Will you require sponsorship only after graduation?",
+  ].map(question => ({ source: "user", question, answer: "Yes" }));
+  const approved = policy.approvedPacket({ ...sample, ...personalInfo,
+    experience: [{ ...sample.experience[0], bullets: ["Used Excel to track invoices.", "Used Python only in training."] }],
+    formAnswers: [
+    ...answers, ...invalid,
+    { ...answers[0], source: "ai" }, { ...answers[1], answer: "Probably not" },
+    { ...answers[3], evidence: "I trained 90 people." }, { ...answers[3], answer: "No" },
+    { ...answers[3], question: "Do you have military experience?" },
+    { ...answers[3], question: "Have you used SQL?" },
+    { ...answers[3], question: "Have you used Python?", evidence: "Used Python only in training." },
+  ] });
+  assert.deepEqual(toPlain(approved.formAnswers), answers);
+  assert.equal(policy.approvedPacket({ ...sample, formAnswers: [answers[1]] }).formAnswers.length, 0);
+  const labels = ["Preferred First Name", "Preferred Last Name", "Most Recent Employer",
+    "What is your current or previous job title?", "What is your current country of residence?",
+    "If located in the US, in what city and state do you reside?", "City", "Postal Code", ...answers.map(a => a.question),
+    "When could you start work?", "Are you legally authorized to work in Canada?",
+    "City where you want to work", "How do you pronounce your name?", "Full name for signature"];
+  const fields = labels.map((label,index) => ({ label, index, kind: "text", current: "" }));
+  const suggestions = plan({ fields }, approved, "Greenhouse").proposed;
+  assert.deepEqual(toPlain(suggestions.map(x => x.value)), ["Lex", "Northwind Lab", "Team Lead", "United States",
+    "Lincoln, Nebraska", "Lincoln", "68508", "Yes", "No", "June 1", "Yes"]);
+  assert.equal(suggestions.at(-1).evidence, answers.at(-1).evidence);
+  const choice = (label, choices, profile = approved) => plan({ fields: [
+    { index: 0, kind: "combo", label, choices, current: "" },
+  ] }, profile, "Greenhouse").proposed[0]?.value;
+  assert.equal(choice("Please select the country where you currently reside.", ["US", "UK"]), "US");
+  assert.equal(choice("Country", ["Canada", "United States of America"]), "United States of America");
+  assert.equal(choice("Country", ["United States", "US"]), undefined);
+  assert.equal(choice("State", ["(US) Iowa", "(US) Nebraska"]), "(US) Nebraska");
+  assert.equal(choice("What U.S State do you currently reside in?", ["Iowa", "Nebraska"]), "Nebraska");
+  assert.equal(choice("State", ["(US) Nebraska"], { ...approved, country: "Canada" }), undefined);
+  assert.equal(choice("State", ["(US) Nebraska", "Nebraska"]), undefined);
+  const conflict = policy.approvedPacket({ ...sample, ...personalInfo,
+    savedAnswers: [{ ...answers[1], answer: "Yes" }] });
+  assert.equal(plan({ fields }, conflict, "Greenhouse").proposed.some(x => x.label === sponsor), false);
+});
+
+test("five Workday steps use visible lists, added rows and separate approvals", { timeout: 20000 }, async t => {
+  const page = await offlineDOM(t);
+  if (!page) return;
+  await setup(page, fixture("workday-steps"));
+  const approved = policy.approvedPacket({ ...sample, ...personalInfo });
+  await page.run(`
+    globalThis.showStep = name => {
+      for (const el of document.querySelectorAll("[data-step]")) el.hidden = el.dataset.step !== name;
+      document.querySelector("[data-automation-id*=progressBarActiveStep]").textContent = name;
+      if (name === "Review") document.querySelector("[type=submit]").textContent = "Submit";
+    };
+    for (const el of document.querySelectorAll("[aria-controls]")) {
+      const list = document.getElementById(el.getAttribute("aria-controls"));
+      el.addEventListener("click", () => { list.hidden = false; });
+      list.addEventListener("click", event => {
+        if (el.tagName === "BUTTON") el.textContent = event.target.textContent;
+        else el.value = event.target.textContent;
+        list.hidden = true;
+      });
+    }
+    const add = document.querySelector('[data-automation-id=workExperienceSection] button');
+    let row = 0;
+    add.addEventListener("click", () => {
+      const item = document.querySelector('template').content.firstElementChild.cloneNode(true);
+      item.dataset.automationId = 'workExperience-' + (++row);
+      for (const control of item.querySelectorAll("[id]")) control.id = '479-' + item.dataset.automationId + '--' + control.id;
+      item.querySelector('[type=checkbox]').addEventListener("change", event => {
+        item.querySelector('[data-automation-id=formField-endDate]').hidden = event.target.checked;
+      });
+      add.before(item);
+    });
+    true`);
+  const preview = async () => {
+    const view = await inspect(page, "Workday");
+    return { view, ...toPlain(plan(view, approved, "Workday")) };
+  };
+  const write = async (review, fields = review.proposed) => {
+    const result = await apply(page, review.view, sendActions(fields));
+    assert.equal(result.stale, false, JSON.stringify(result));
+    assert.equal(result.results.filter(x => x.status === "filled").length, fields.length);
+  };
+  const info = await preview();
+  assert.equal(info.view.step, "My Information");
+  assert.deepEqual(info.proposed.map(x => x.value), ["Alex", "Morgan", "Lincoln", "68508", sample.phone]);
+  await write(info);
+  for (const [id, expected] of [["countries", "United States"], ["states", "Nebraska"]]) {
+    await page.press('[aria-controls="' + id + '"]');
+    const review = await preview();
+    assert.deepEqual(review.proposed.map(x => x.value), [expected]);
+    await write(review);
+  }
+  assert.equal(await page.run('document.querySelector("[id$=addressLine1]").value'), "");
+  assert.equal(await page.run('document.querySelector("#phone-sms-opt-in").checked'), false);
+  await page.run('showStep("My Experience")');
+  for (let i=0; i<2; i++) {
+    const review = await preview();
+    assert.equal(review.view.step, "My Experience");
+    assert.equal(review.add.length, 1);
+    assert.equal(review.add[0].missing, 2-i);
+    const result = await apply(page, review.view, [{index: review.add[0].index}]);
+    assert.equal(result.results[0].status, "requested");
+  }
+  const experience = await preview();
+  assert.equal(experience.add.length, 0);
+  await write(experience);
+  assert.deepEqual(await page.run('[...document.querySelectorAll("[id$=companyName]")].map(e=>e.value)'), ["Northwind Lab", "Tern Studio"]);
+  assert.deepEqual(await page.run('[...document.querySelectorAll("[id$=roleDescription]")].map(e=>e.value)'), ["• Led training.\n• Wrote guides.", "• Designed reports."]);
+  assert.equal(await page.run('document.querySelector("[type=file]").files[0].name'), "Alex.docx");
+  for (const [id, value] of [["degrees","BA"],["skills","Research"]]) {
+    await page.press('[aria-controls="' + id + '"]');
+    const review = await preview();
+    const selected = review.proposed.filter(entry => entry.value === value);
+    assert.equal(selected.length, 1, JSON.stringify(review));
+    await write(review, selected);
+  }
+  await page.run('showStep("Application Questions")');
+  const questions = await preview();
+  assert.equal(questions.view.step, "Application Questions");
+  assert.deepEqual(questions.proposed.map(x => x.value), ["Yes", "No"]);
+  await write(questions);
+  assert.deepEqual(await page.run('[...document.querySelectorAll("[data-step^=Application] input")].map(e=>e.value)'), ["", "", ""]);
+  for (const step of ["Voluntary Disclosures","Review"]) {
+    await page.run("showStep(" + JSON.stringify(step) + ")");
+    const review = await preview();
+    assert.equal(review.view.step, step);
+    assert.deepEqual(review.view.fields, []);
+  }
+  assert.equal(await page.run("submissions"), 0);
+  assert.doesNotMatch((await page.run("clicks")).join(" "), /Submit|Continue|Back/i);
 });

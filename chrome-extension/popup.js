@@ -12,7 +12,7 @@ let activeJob = null;
 let activeSavedList = [];
 let activeTabId = null;
 let activeTabInfo = { isLinkedIn: false, job: null };
-let currentAppUrl = "https://youdoyou.joewilson.ai";
+let currentAppUrl = "";
 
 const elBanner = document.getElementById("status-banner");
 const elApplySection = document.getElementById("apply-packet-section");
@@ -86,22 +86,15 @@ function isJobSynced(job) {
   );
 }
 
-// What the list under the active job says when jobs wait here, or when none do.
+// Only shown when jobs are still waiting in Chrome.
 function queueNote() {
-  const waiting = savedJobs.length;
-  if (waiting > 0) {
-    if (syncStatus?.state === "signed_out") {
-      return "Waiting for sync. Check your Studio sign-in in this browser.";
-    }
-    if (syncStatus?.state === "offline" || syncStatus?.state === "error") {
-      return "Sync failed. Jobs are still in Chrome. Reopen this popup to retry.";
-    }
-    return "Saved in Chrome. Waiting for account confirmation.";
+  if (syncStatus?.state === "signed_out") {
+    return "Sign in to YouDoYou to save these jobs to your account.";
   }
-  if (syncedJobs.length > 0) {
-    return "No jobs waiting to sync.";
+  if (syncStatus?.state === "offline" || syncStatus?.state === "error") {
+    return "Your jobs are still here. Reopen this window to try again.";
   }
-  return "";
+  return "These jobs are waiting to appear in your account.";
 }
 
 // Title and company only decide when one of the two has no LinkedIn id: one
@@ -410,7 +403,7 @@ function renderActiveCard(info) {
         ${inYouDoYou ? "✓ In YouDoYou" : alreadySaved ? "✓ Saved in Queue" : "+ Save Job"}
       </button>
       <button id="btn-eval-active" class="btn-primary">
-        Save &amp; Evaluate →
+        Save &amp; open →
       </button>
     </div>
   `;
@@ -438,8 +431,10 @@ function renderActiveCard(info) {
 }
 
 function renderQueue() {
+  document.getElementById("job-queue").hidden = savedJobs.length === 0;
   elQueueCount.textContent = String(savedJobs.length);
   elImportAll.disabled = savedJobs.length === 0 && syncedJobs.length === 0;
+  elImportAll.hidden = elImportAll.disabled;
   elImportAll.textContent =
     savedJobs.length > 0
       ? `Import ${savedJobs.length} Saved Job${savedJobs.length === 1 ? "" : "s"} to YouDoYou`
@@ -448,14 +443,7 @@ function renderQueue() {
       : "Import Saved Jobs to YouDoYou";
 
   if (savedJobs.length === 0) {
-    const note = queueNote();
-    elQueueList.innerHTML = note
-      ? `<div class="empty-state">${escapeHtml(note)}</div>`
-      : `
-      <div class="empty-state">
-        No LinkedIn jobs saved yet. Browse <strong>linkedin.com/jobs</strong> and click <strong>+ Save Job</strong> (or LinkedIn's native <strong>Save</strong> button) to queue roles.
-      </div>
-    `;
+    elQueueList.replaceChildren?.();
     return;
   }
 
@@ -469,13 +457,13 @@ function renderQueue() {
             <div class="queue-title" title="${escapeHtml(job.title)}">${escapeHtml(job.title)}</div>
             <div class="queue-sub">
               ${escapeHtml(job.company)} · ${escapeHtml(job.location)}
-              ${evaluated ? " · ✓ Scored" : ""}
+              ${evaluated ? " · ✓ Reviewed" : ""}
             </div>
             ${contactsBadge ? `<div class="queue-badges">${contactsBadge}</div>` : ""}
           </div>
           <div class="queue-actions">
-            <button class="mini-btn" data-action="eval" data-id="${escapeHtml(job.id)}" title="Open in YouDoYou to evaluate fit">
-              Score
+            <button class="mini-btn" data-action="eval" data-id="${escapeHtml(job.id)}" title="Open this job in YouDoYou">
+              Open
             </button>
             <button class="mini-del" data-action="del" data-id="${escapeHtml(job.id)}" title="Remove from queue">
               ×
@@ -583,6 +571,7 @@ async function init() {
     syncedJobs = state.syncedJobs || [];
     syncStatus = state.syncStatus || null;
     inboxItems = state.inboxItems || [];
+    for (const site of state.sites || []) elInputAppUrl.add(new Option(new URL(site).hostname, site));
     currentAppUrl = state.appUrl || currentAppUrl;
     elInputAppUrl.value = currentAppUrl;
   }
@@ -590,11 +579,14 @@ async function init() {
   renderInboxPill();
   renderQueue();
   if (!ownerId) {
-    elActiveCard.textContent = "Open Studio and sign in to connect. Sidekick is off during the public preview.";
+    elActiveCard.textContent = "Sign in to a Studio account with extension access. If you’re already signed in, check the site in Settings.";
     return;
   }
   await detectActiveTabJob();
-  if (activeTabId && !activeTabInfo.isLinkedIn) elApplySection.classList.remove("hidden");
+  if (activeTabId && !activeTabInfo.isLinkedIn) {
+    elApplySection.classList.remove("hidden");
+    elActiveCard.closest?.("section")?.classList.add("hidden");
+  }
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -626,7 +618,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 document.getElementById("btn-settings")?.addEventListener("click", () => {
-  elSettingsPanel.classList.toggle("hidden");
+  const hidden = elSettingsPanel.classList.toggle("hidden");
+  document.getElementById("btn-settings").setAttribute("aria-expanded", String(!hidden));
 });
 
 document.getElementById("btn-save-url")?.addEventListener("click", async () => {
@@ -638,27 +631,11 @@ document.getElementById("btn-save-url")?.addEventListener("click", async () => {
     currentAppUrl = res.appUrl;
     elInputAppUrl.value = currentAppUrl;
     elSettingsPanel.classList.add("hidden");
-    showBanner(`Target set to ${currentAppUrl}`);
+    document.getElementById("btn-settings").setAttribute("aria-expanded", "false");
+    showBanner(`Selected ${currentAppUrl}`);
   } else {
-    showBanner(res?.error || "Select a supported Studio URL.", true);
+    showBanner(res?.error || "Choose a Studio site.", true);
   }
-});
-
-document.querySelectorAll(".preset-link").forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    const url = btn.getAttribute("data-url");
-    if (!url) return;
-    const res = await sendToWorker({
-      type: "SET_APP_URL",
-      appUrl: url,
-    });
-    if (res?.ok) {
-      currentAppUrl = res.appUrl;
-      elInputAppUrl.value = currentAppUrl;
-      elSettingsPanel.classList.add("hidden");
-      showBanner(`Target set to ${currentAppUrl}`);
-    }
-  });
 });
 
 document.getElementById("btn-open-app")?.addEventListener("click", async () => {
@@ -682,8 +659,8 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
     return;
   }
   const bundle = {
-    app: "YouDoYou LinkedIn Clipper & ATS Apply Sidekick",
-    version: "2.3.2",
+    app: "YouDoYou: Job Application Helper",
+    version: "2.4.1",
     exportedAt: new Date().toISOString(),
     jobs: savedJobs,
   };
@@ -696,7 +673,7 @@ document.getElementById("btn-export-json")?.addEventListener("click", () => {
   a.download = `youdoyou-linkedin-jobs-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  showBanner(`Exported ${savedJobs.length} job(s) as JSON.`);
+  showBanner("Saved a backup of your jobs.");
 });
 
 document.getElementById("btn-clear-all")?.addEventListener("click", async () => {

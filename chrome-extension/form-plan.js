@@ -153,17 +153,35 @@
     fullName: /^(?:your |legal )?(?:full name|name|first and last name|full legal name)$/,
     firstName: /^(?:legal |your )?(?:first name|given name|given name \(western script\))$/,
     lastName: /^(?:legal |your )?(?:last name|family name|surname|family name \(western script\))$/,
+    preferredFirstName: /^(?:your )?preferred (?:first|given) name$/,
+    preferredLastName: /^(?:your )?preferred (?:last|family) name$/,
+    city: /^(?:(?:your |current |home )?city|city of residence|what city do you (?:currently )?live in\??)$/,
+    state: /^(?:(?:your |current |home )?state(?: or province)?|state of residence|which state or province do you (?:currently )?live in\??)$/,
+    country: /^(?:(?:your |current |home )?country(?: of residence)?|what is your current country of residence\??|please select the country where you currently reside)$/,
+    postalCode: /^(?:(?:your |current |home )?(?:zip|postal)(?: code)?|what is the zip code of your primary residence\??)$/,
     email: /^(?:your |personal |primary |contact )?(?:email|e mail)(?: address)?$/,
     phone: /^(?:your |primary |mobile |cell |contact )?(?:phone|telephone|mobile|cell)(?: number)?$/,
-    location: /^(?:your |current |home )?location(?: \(city\))?$/,
+    location: /^(?:(?:your |current |home )?location(?: \(city\))?|(?:pls|please) share your current location\s*\??)$/,
     linkedin: /^linked ?in(?: profile)?(?: url| link)?$/,
     github: /^git ?hub(?: profile)?(?: url| link)?$/,
     website: /^(?:personal |portfolio )?(?:website|web site|portfolio|homepage)(?: url| link)?$/,
-    currentCompany: /^(?:current (?:company|employer)|company name)$/,
-    currentRole: /^current (?:job title|position|role|title)$/,
+    currentCompany: /^(?:(?:current|most recent) (?:company|employer)(?: name)?|company name|who is your current or previous employer\??|please provide the name of your current \(or most recent\) company)$/,
+    currentRole: /^(?:(?:current|most recent) (?:job title|position|role|title)|what is your current or previous job title\??)$/,
     summary: /^(?:(?:professional|personal|resume) )?summary$/,
     coreCompetencies: /^(?:skills|key skills|core competencies|list your skills|skills and competencies)$/,
   };
+
+  const usCountry = value => /^(?:u\.?s\.?(?:a\.?)?|united states(?: of america)?)$/i.test(key(value));
+
+  // A board may label the same country "US" or put "(US)" before a
+  // state. Only resolve a single, exact equivalent from the visible list.
+  function addressChoice(field, property, packet, value) {
+    if (!value || !usCountry(packet.country) || !["select", "combo"].includes(field.kind)) return value;
+    const candidates = field.choices.filter(option => property === "country"
+      ? usCountry(option)
+      : key(option).replace(/^\(us\) /, "") === key(value));
+    return candidates.length === 1 ? candidates[0] : undefined;
+  }
 
   function personal(field, packet) {
     const label = words(field.label).replace(/ \((?:required|optional)\)$/, "");
@@ -175,9 +193,17 @@
       return {};
     }
     if (field.kind === "checkbox") return {};
-    const property = Object.keys(aliases).find(name => aliases[name].test(label));
+    if (restricted(field.label) || restricted(field.hints)) return {};
+    if (/^(?:city and state|city, state|what is your current place of residence \(city and state\)\??|in which city and state do you currently reside in\??)$/.test(label) ||
+        (/^if located in the us, in what city and state do you reside\??$/.test(label) && usCountry(packet.country))) {
+      return { value: packet.city && packet.state && packet.city + ", " + packet.state };
+    }
+    const usState = /^what u ?s state do you currently reside in\??$/.test(label);
+    const property = usState && usCountry(packet.country) ? "state" :
+      Object.keys(aliases).find(name => aliases[name].test(label));
     if (property) {
       let value = packet[property];
+      if (["country", "state"].includes(property)) value = addressChoice(field, property, packet, value);
       if (property === "coreCompetencies") {
         value = field.kind === "combo" ? field.choices.find(choice => value.some(v => key(v) === key(choice))) : value.join(", ");
       }
@@ -187,10 +213,13 @@
       }
       return { value };
     }
-    const answer = packet.savedAnswers.find(a => a.source === "user" && key(a.question) === key(field.label));
+    const matches = [...packet.savedAnswers, ...(packet.formAnswers || [])].filter(a => key(a.question) === key(field.label));
+    const answer = matches[0];
+    if (matches.some(a => key(a.answer) !== key(answer.answer))) return {};
+    if (answer?.source === "resume" && !["radio", "combo", "select", "text"].includes(field.kind)) return {};
     const canSave = !answer && ["text", "textarea", "number", "select", "radio", "combo"].includes(field.kind) &&
       YDYForms.workQuestion(field.label) && !restricted(field.label) && field.label.length <= 300 && /[a-z]{3,}/i.test(field.label);
-    return { value: answer?.answer, canSave, saved: !!answer };
+    return { value: answer?.answer, canSave, saved: answer?.source === "user", evidence: answer?.evidence };
   }
 
   function plan(view, packet, board) {
@@ -215,6 +244,15 @@
 
     const attachments = view.fields.filter(f => f.kind === "file" && !f.letter && personal(f, packet).file);
     const asked = new Set();
+    // A form can use zero-based array keys or nonconsecutive row IDs.
+    // Number rows as they appear to the applicant, keeping raw IDs for matching.
+    const displayRows = new Map();
+    function rowNumber(field) {
+      if (!displayRows.has(field.group)) displayRows.set(field.group, new Map());
+      const numbers = displayRows.get(field.group);
+      if (!numbers.has(field.row)) numbers.set(field.row, numbers.size + 1);
+      return numbers.get(field.row);
+    }
     const addManual = (field, label, reason, canSave) => {
       if (asked.has(label)) return;
       asked.add(label);
@@ -244,7 +282,7 @@
         continue;
       }
       const record = rows[field.group]?.get(field);
-      const prefix = field.group ? ({ experience: "Job", education: "School", links: "Link" }[field.group] + " " + (field.row || 1) + " · ") : "";
+      const prefix = field.group ? ({ experience: "Job", education: "School", links: "Link" }[field.group] + " " + rowNumber(field) + " · ") : "";
       const part = field.group === "experience" && rowKey(field);
       const direction = /^(month|year|mm|yyyy)$/i.test(key(field.label))
         ? part === "start" ? "From · " : part === "end" ? "To · " : "" : "";
@@ -303,7 +341,7 @@
         continue;
       }
       proposed.push({
-        index: field.index, label, value, choice, file, saved, original, requiresYear,
+        index: field.index, label, value, choice, file, saved, original, requiresYear, evidence: data.evidence,
         display: field.kind === "radio" ? field.option : typeof value === "boolean" ? value ? "Checked" : "Unchecked" : value,
         previous: field.kind === "radio" ? field.selected : typeof field.current === "boolean" ? field.current ? "Checked" : "" : field.current,
       });
@@ -312,7 +350,13 @@
     // month before its year. Never supply an unselected year implicitly.
     const ordered = new Set();
     const byIndex = new Map(proposed.map(item => [item.index, item]));
-    for (const item of proposed) {
+    // Workday removes the end date immediately when "currently work here"
+    // is checked. Finish the other fields before that row changes shape.
+    const closesRow = item => {
+      const field = view.fields[item.index];
+      return board === "Workday" && field?.group === "experience" && rowKey(field) === "current";
+    };
+    for (const item of proposed.sort((a, b) => Number(closesRow(a)) - Number(closesRow(b)))) {
       if (item.requiresYear !== undefined) {
         const year = byIndex.get(item.requiresYear);
         if (!year) {

@@ -1,4 +1,5 @@
 import { membershipDenial } from "@/lib/rate-limit";
+import { cancelSpillVoice } from "@/lib/spill-voice-server";
 import { NextResponse } from "next/server";
 import { careerFailure, deleteCareerData, readCareerBody } from "@/lib/career-data";
 import { isReservedRowId } from "@/lib/linkedin-queue";
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       authenticated: true,
       extensionAllowed: process.env.NEXT_PUBLIC_ENABLE_EXTENSION === "true" &&
-        user.id === process.env.YDY_OWNER_ID?.trim(),
+        (user.id === process.env.YDY_OWNER_ID?.trim() || /^[a-p]{32}$/.test(process.env.YDY_CHROME_STORE_ID?.trim() || "")),
       morning,
       user: {
         id: user.id,
@@ -186,6 +187,7 @@ export async function DELETE(request: Request) {
     const denial=await membershipDenial(user,request);
     if(denial) return denial;
     const version = checkOwner(await readCareerBody(request, 1024), user.id);
+    await cancelSpillVoice(user.id);
     await deleteCareerData(createSupabaseAdminClient(), user.id, version);
     return NextResponse.json({ ok: true, wiped: true });
   } catch (err) {

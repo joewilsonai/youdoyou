@@ -1,0 +1,37 @@
+{
+  "id": "nurse",
+  "name": "Maya Ellis",
+  "email": "maya.ellis@example.test",
+  "phone": "8635550123",
+  "city": "Okeechobee, FL",
+  "role": "ICU RN",
+  "style": "ICU nurse returning after five years home with her children. Worries about the gap and wants her clinical experience to speak for itself.",
+  "employer": "Juniper Key Medical Center",
+  "title": "ICU Registered Nurse",
+  "start": "2015-09",
+  "end": "2021-12",
+  "resume": "Maya Ellis\nOkeechobee, FL | maya.ellis@example.test | 8635550123\n\nRN   Florida license active  /  BLS renewed Nov 2026\n2022 through now - family break, raising my kids\n\nJuniper Key Medical Center   Okeechobee, FL\nICU Registered Nurse  2015-09 - 2021-12\nadult icu, nights. Took care of ventilated patients.\nassessments, meds, charting. Reported changes to attending\n\n2012-06 - 2015-08    Palm Ferry Hospital | Fort Pierce, FL\nMedical-Surgical Registered Nurse\nadmissions and wound care\n\nNursing diploma  2012",
+  "facts": [
+    "Coordinated bedside rounds with respiratory therapists.",
+    "Prepared transfer summaries for the step-down unit.",
+    "Used teach-back to review home care instructions with families.",
+    "Paired newly hired nurses with experienced staff during orientation shifts.",
+    "Reconciled medication histories with the hospital pharmacist.",
+    "Organized interpreter calls for family meetings."
+  ],
+  "guesses": [
+    "I might have handled 618 admissions, but I never counted.",
+    "Maybe 347 transfers in my last year, just a guess."
+  ],
+  "failure": "I tried a paper family update log, but it duplicated the chart and the unit dropped it.",
+  "privateName": "Fern Lantern Home Care",
+  "job": {
+    "title": "ICU RN",
+    "company": "HCA Florida Raulerson Hospital",
+    "location": "Okeechobee, FL",
+    "url": "https://careers.hcahealthcare.com/jobs/18537389-icu-rn",
+    "description": "Coordinate intensive care with the clinical team, assess patients and help families understand the care plan. The hospital seeks an RN with ICU experience and specifies timing for life support credentials.",
+    "checked": "2026-12-27",
+    "evidence": "The HCA careers page showed job 5050448, ICU RN in Okeechobee, and an Apply control. No closing date was confirmed."
+  }
+}

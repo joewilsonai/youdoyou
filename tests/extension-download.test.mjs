@@ -94,3 +94,40 @@ test("every version written in the extension matches its manifest", () => {
     assert.equal(read(name).match(pattern)?.[1], version, `chrome-extension/${name}`);
   }
 });
+
+test("the store zip is deterministic and includes only declared runtime files at the root", async t => {
+  const dir = fixture(t);
+  const file = path.join(dir, ".next/private/youdoyou-store.zip");
+  for (const junk of ["credential.txt", "secret.js", "icons/unrelated.png"]) {
+    fs.writeFileSync(path.join(dir, "chrome-extension", junk), "private fixture");
+  }
+  pack(dir, "--store");
+  const first = fs.readFileSync(file);
+  pack(dir, "--store");
+  assert.deepEqual(first, fs.readFileSync(file));
+  const zip = await JSZip.loadAsync(first, { checkCRC32: true });
+  const manifest = JSON.parse(await zip.file("manifest.json").async("string"));
+  assert.deepEqual(manifest, JSON.parse(read("manifest.json")));
+  assert.equal(manifest.action.default_icon["32"], "icons/icon32.png");
+  for (const [size, icon] of Object.entries(manifest.icons)) {
+    const data = await zip.file(icon).async("nodebuffer");
+    assert.equal(data.readUInt32BE(16), Number(size));
+    assert.equal(data.readUInt32BE(20), Number(size));
+  }
+  assert.equal(zip.file("background.js")?.name, "background.js");
+  assert.doesNotMatch(Object.keys(zip.files).join(" "), /credential|secret|unrelated|README|tests/);
+  assert.equal(fs.existsSync(path.join(dir, "public/youdoyou-store.zip")), false);
+});
+
+test("store permissions cover only the two exact Studio sites and LinkedIn, with temporary access to other pages", () => {
+  const manifest = JSON.parse(read("manifest.json"));
+  assert.deepEqual(manifest.permissions.sort(), ["activeTab", "scripting", "sidePanel", "storage"]);
+  const studios = manifest.content_scripts.find(script => script.js.includes("content-youdoyou.js"));
+  assert.deepEqual(studios.matches, ["https://getyoudoyou.com/*", "https://youdoyou.joewilson.ai/*"]);
+  assert.deepEqual(manifest.host_permissions.sort(),
+    [...studios.matches, "https://linkedin.com/*", "https://www.linkedin.com/*"].sort());
+  assert.deepEqual(manifest.content_scripts.flatMap(s => s.matches).sort(), manifest.host_permissions);
+  for (const file of ["popup.html", "popup.js", "background.js", "content-youdoyou.js"]) {
+    assert.doesNotMatch(read(file), /localhost|getyoudoyou\.com|youdoyou\.joewilson\.ai/);
+  }
+});

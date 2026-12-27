@@ -146,7 +146,7 @@
     review = current;
     details.replaceChildren();
     status.textContent = stepInstructions[step] || (plan.proposed.length ?
-      "Check each value. Existing answers and attachments need your explicit selection." :
+      "Uncheck anything you want to skip. Your approved résumé starts selected if there’s an empty spot for it." :
       "No changes selected. Check your answers and continue on the application.");
     for (const action of plan.add) {
       const button = node(details, "button", action.label + " · " + action.missing + " missing");
@@ -158,7 +158,7 @@
       const row = node(details, "label", undefined, "item");
       const box = node(row, "input");
       box.type = "checkbox";
-      box.checked = !item.previous && !item.file && !item.original;
+      box.checked = !item.previous && !item.original && !item.evidence;
       box.addEventListener("change", refresh);
       item.box = box;
       const section = node(row, "span");
@@ -171,6 +171,10 @@
       if (item.requiresYear !== undefined) node(section, "small", "Select the year first.");
       node(section, "p", item.display, "value");
       if (item.saved) node(section, "small", "Your saved answer");
+      if (item.evidence) {
+        node(section, "small", "Check this résumé line before selecting the answer.");
+        node(section, "p", item.evidence, "value");
+      }
       if (item.file) {
         const size = Math.ceil(item.file.base64.length * .75 / 1024);
         node(section, "small", size + " KB · " + (item.file.mime === "application/pdf" ? "PDF" : "Word") +

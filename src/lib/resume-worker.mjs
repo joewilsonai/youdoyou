@@ -6,6 +6,60 @@ const MB = 1024 * 1024;
 
 class Limit extends Error {}
 
+// PDF content streams may paint interleaved columns or even paint a whole
+// sidebar last. Rebuild visual rows before interpreting any heading.
+function pageText(items) {
+  const rows = [];
+  items.sort((a, b) => b.y - a.y);
+  for (const item of items) {
+    let row = rows.at(-1);
+    if (!row || row.y - item.y > 2) {
+      row = { y: item.y, runs: [] };
+      rows.push(row);
+    }
+    row.runs.push(item);
+  }
+  const lines = rows.map(({runs}) => {
+    const cells = [];
+    let edge;
+    for (const run of runs.sort((a, b) => a.x - b.x)) {
+      const gap = run.x - edge;
+      if (!cells.length || gap > Math.max(12, run.height * 1.5)) {
+        cells.push({ x: run.x, text: run.str });
+      } else {
+        cells.at(-1).text += (gap > run.height * 0.17 ? " " : "") + run.str;
+      }
+      edge = run.x + run.width;
+    }
+    for (const cell of cells) cell.text = cell.text.replace(/\s+/g, " ").trim();
+    return cells;
+  });
+  // Require independent headings. Right-aligned dates and ordinary tables
+  // should stay alongside their rows.
+  const section = /^(?:(?:work |professional )?(?:experience|history|summary)|education|(?:technical )?skills|certifications|projects|contact):?$/i;
+  // Sidebars can sit a few points higher or lower than the main column.
+  let split = -1, boundary;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.every(cell => section.test(cell.text))) continue;
+    const pair = line.length === 1 && lines[i+1]?.length === 1 &&
+      rows[i].y - rows[i+1].y < 24 && section.test(lines[i+1][0].text)
+      ? [line[0], lines[i+1][0]] : line;
+    if (pair.length !== 2 || Math.abs(pair[1].x - pair[0].x) < 80) continue;
+    split = i;
+    boundary = Math.max(pair[1].x, pair[0].x) - 8;
+    break;
+  }
+  const text = row => row.map(cell => cell.text).join("\t");
+  if (split < 0) return lines.map(text).join("\n");
+  const below = lines.slice(split);
+  return [
+    ...lines.slice(0, split).map(text),
+    ...below.map(row => text(row.filter(cell => cell.x < boundary))).filter(Boolean),
+    ...below.map(row => text(row.filter(cell => cell.x >= boundary))).filter(Boolean),
+  ].join("\n");
+}
+
 async function pdfText() {
   const { getDocumentProxy } = await import("unpdf");
   const pdf = await getDocumentProxy(new Uint8Array(bytes), {
@@ -18,6 +72,7 @@ async function pdfText() {
     let length = 0, items = 0;
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
+      const runs = [];
       const reader = page.streamTextContent().getReader();
       try {
         for (;;) {
@@ -29,19 +84,21 @@ async function pdfText() {
           }
           for (const item of value.items) {
             if (typeof item.str !== "string") continue;
-            const part = item.str + (item.hasEOL ? "\n" : "");
-            length += part.length;
+            length += item.str.length;
             if (length > remainingChars) throw new Limit("Shorten the resume to 30,000 characters in total.");
-            parts.push(part);
+            if (item.str.trim()) runs.push({
+              str: item.str, x: item.transform[4], y: item.transform[5],
+              width: item.width, height: item.height,
+            });
           }
         }
       } finally {
         reader.releaseLock();
         page.cleanup();
       }
-      parts.push("\n");
+      parts.push(pageText(runs));
     }
-    const text = parts.join("").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    const text = parts.join("\n\n").trim();
     return { text, pages: pdf.numPages, unpacked: 0 };
   } finally {
     await pdf.loadingTask.destroy();
@@ -80,8 +137,30 @@ async function docxText() {
     });
   }
   const { default: mammoth } = await import("mammoth");
-  const result = await mammoth.extractRawText({ buffer: data });
-  return { text: result.value.trim(), pages: 0, unpacked };
+  // extractRawText loses both empty cells and row boundaries. Read Mammoth's
+  // text nodes before rendering, keeping tabs between cells, never HTML.
+  function plain(node) {
+    if (node.type === "text") return node.value;
+    if (node.type === "tab") return "\t";
+    if (node.type === "break") return "\n";
+    const children = (node.children || []).map(plain);
+    if (node.type === "tableCell") return children.join("").trim();
+    if (node.type === "tableRow") {
+      // Two long cells are often two whole columns, not a list of records.
+      if (children.length === 2 && children.some(cell => cell.includes("\n"))) return children.join("\n") + "\n";
+      return children.map(value => value.replace(/\s+/g, " ")).join("\t") + "\n";
+    }
+    return children.join("") + (node.type === "paragraph" ? "\n" : "");
+  }
+  let text = "";
+  await mammoth.convertToHtml({ buffer: data }, {
+    externalFileAccess: false, includeEmbeddedStyleMap: false,
+    transformDocument(doc) {
+      text = plain(doc).trim();
+      return { ...doc, children: [] };
+    },
+  });
+  return { text, pages: 0, unpacked };
 }
 
 try {

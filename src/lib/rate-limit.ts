@@ -1,3 +1,4 @@
+import { hostedCeiling, previewAction } from "./preview-allowance";
 import { hostedUsage } from "./hosted-request";
 import {defaultModel} from "./provider-models";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "./supabase/server";
@@ -105,7 +106,7 @@ async function verified(ownerOnly=false) {
 
 async function accessRecord(who:Identity,action:Action,micros=0):Promise<Entry> {
   const {data,error}=await createSupabaseAdminClient().rpc("ydy_access",{
-    p_user:who.userId,p_owner:who.owner,p_action:action,p_micros:micros
+    p_user:who.userId,p_owner:who.owner,p_action:previewAction(who.owner,action),p_micros:micros
   });
   if(error || !data || typeof data.enabled!=="boolean" ||
      ![data.used,data.limit,data.spentMicros].every(n=>Number.isSafeInteger(n)&&n>=0)) throw unavailable();
@@ -134,7 +135,9 @@ export async function membershipDenial(user:{id:string;is_anonymous?:boolean},re
     const who={userId:user.id,owner:user.id===process.env.YDY_OWNER_ID?.trim()};
     const extension=request.headers.get("origin")?.startsWith("chrome-extension://");
     if(operation==="queue" && extension){
-      if(!who.owner||process.env.NEXT_PUBLIC_ENABLE_EXTENSION!=="true") throw closed();
+      const store=process.env.YDY_CHROME_STORE_ID?.trim();
+      const allowed=store&&/^[a-p]{32}$/.test(store)&&request.headers.get("origin")==="chrome-extension://"+store;
+      if(process.env.NEXT_PUBLIC_ENABLE_EXTENSION!=="true"||(!who.owner&&!allowed))throw closed();
     } else checkOrigin(request);
     if(operation!=="close"&&!who.owner&&process.env.YDY_PREVIEW_OPEN!=="true") throw closed();
     const record=await accessRecord(who,"status");
@@ -196,7 +199,8 @@ export type QuotaStatus = ReturnType<typeof quotaFor>;
 export async function getQuota(){
   const who=await identity();
   if(!who||(!who.owner&&process.env.YDY_PREVIEW_OPEN!=="true")) return quotaFor();
-  return quotaFor(await accessRecord(who,"status"));
+  const row=await accessRecord(who,"status");
+  return quotaFor({...row,limit:Math.min(row.limit,hostedCeiling(who.owner))});
 }
 
 function trackUsage(who: Identity, row: Entry, quota: QuotaStatus) {
@@ -247,6 +251,8 @@ export async function authorizeRun(request:Request,input:unknown,route:AIRequest
   if(typeof model!=="string"||(!byok&&!model)||model.length>128||!/^[a-zA-Z0-9_.:/-]*$/.test(model)) throw invalid();
   const state=await accessRecord(who,byok?"byok":"hosted",byok?0:RESERVE_MICROS);
   ensureMember(state);
+  // A successful hosted reservation includes this attempt in the post-transaction count.
+  if(!byok&&(state.used<1||state.used>state.limit||state.limit>hostedCeiling(who.owner))) throw unavailable();
   if(!state.enabled||(!byok&&(state.spentMicros<RESERVE_MICROS || state.spentMicros>state.budgetMicros))) throw unavailable();
   const quota = byok ? await getQuota() : quotaFor(state);
   const onUsage = byok || direct ? undefined : trackUsage(who, state, quota);

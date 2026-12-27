@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "2.3.2";
+  const VERSION = "2.4.1";
   if (window.__YOUDOYOU_BRIDGE_VERSION__ === VERSION) return;
   window.__YOUDOYOU_BRIDGE_VERSION__ = VERSION;
   document.documentElement.dataset.youdoyouExtension = VERSION;

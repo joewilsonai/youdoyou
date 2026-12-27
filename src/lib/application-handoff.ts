@@ -1,3 +1,4 @@
+import {inUS,loadQuestions,preferences,proposeFormAnswers,type Preferences} from "./application-questions";
 import { buildResumeFilename } from "./cv-renderer";
 import { navigationUrl } from "./direct-apply-utils";
 import { assessResumeEvidence } from "./resume-evidence";
@@ -60,6 +61,9 @@ function write(owner: string, key: string, value: unknown) {
     return true;
   } catch { return false; }
 }
+const preferencesKey=(owner:string)=>"youdoyou.answers.preferences."+owner;
+export function readPreferences(owner:string){return preferences(read(owner,preferencesKey(owner)))}
+export function savePreferences(owner:string,prefs:Preferences){return write(owner,preferencesKey(owner),preferences(prefs))}
 const answerKey = (owner: string) => "youdoyou.answers.v1." + owner;
 const approvalKey = (owner: string, id: string) => "youdoyou.application.v1." + owner + "." + id;
 const restricted = [
@@ -139,6 +143,11 @@ export async function preparePacket(owner: string, master: MasterResume, ws: App
   let binary = "";
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   if (!area(owner)) return null;
+  const prefs=readPreferences(owner);
+  const {authorized,sponsorship,start,...profile}=prefs;
+  const form=(authorized||sponsorship||start)?await loadQuestions(target.url):undefined;
+  if(!area(owner)||JSON.stringify(prefs)!==JSON.stringify(readPreferences(owner)))return null;
+  const formAnswers=form?proposeFormAnswers(form,prefs,tailored.experience.flatMap(r=>r.bullets)):[];
   const savedAnswers = readAnswers(owner);
   const current = tailored.experience.filter(e => /\b(?:present|current|now)\b/i.test(e.dates));
   const names = fullName.trim().split(/\s+/);
@@ -153,6 +162,9 @@ export async function preparePacket(owner: string, master: MasterResume, ws: App
     experience: tailored.experience.map(({ role, company, location, dates, bullets }) => ({ role, company, location, dates, bullets })),
     education: master.education.map(({ school, degree, year }) => ({ school, degree, year })),
     coreCompetencies: tailored.coreCompetencies,
+    ...profile,
+    ...(form&&inUS(form.location)&&{workCountry:"US"}),
+    ...(formAnswers.length&&{formAnswers}),
     ...(savedAnswers.length && { savedAnswers }),
     resumeFile: {
       name: buildResumeFilename(fullName, job) + ".docx",

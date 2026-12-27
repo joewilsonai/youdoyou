@@ -20,7 +20,7 @@ afterEach(() => {
 
 test("public links use the current site until a new origin is configured", () => {
   delete process.env.YDY_APP_ORIGIN;
-  assert.equal(siteOrigin(), "https://youdoyou.joewilson.ai");
+  assert.equal(siteOrigin(), "https://getyoudoyou.com");
   process.env.YDY_APP_ORIGIN = "  " + origin + "  ";
   assert.equal(siteOrigin(), origin);
   assert.equal(new URL("/opengraph-image", siteOrigin()).href, origin + "/opengraph-image");

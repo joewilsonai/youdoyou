@@ -17,30 +17,34 @@ const PERSONAL_KEYS = [
   STORAGE_PENDING_OPEN_INBOX_KEY,
 ];
 
-const DEFAULT_APP_URL = "https://youdoyou.joewilson.ai";
+const registered = chrome.runtime.getManifest().content_scripts;
+const patternsFor = file => registered.find(script => script.js.includes(file)).matches;
+const YOUDOYOU_URL_PATTERNS = patternsFor("content-youdoyou.js");
+const LINKEDIN_URL_PATTERNS = patternsFor("content-linkedin.js");
+const SITES = YOUDOYOU_URL_PATTERNS.map(pattern => new URL(pattern).origin);
+const [DEFAULT_APP_URL, PREVIOUS_APP_URL] = SITES;
 const MAX_SAVED_JOBS = 100;
 const MAX_SYNCED_MARKS = 500;
 const SYNC_TIMEOUT_MS = 20000;
 const MAX_INBOX_CAPTURES = 50;
 const MAX_JOB_CONTACTS = 25;
 
-const YOUDOYOU_URL_PATTERNS = [
-  "https://youdoyou.joewilson.ai/*",
-  "http://localhost:3000/*",
-];
-
-const LINKEDIN_URL_PATTERNS = [
-  "https://www.linkedin.com/*",
-  "https://linkedin.com/*",
-];
-
 function normalizeAppUrl(url) {
   try {
-    const { origin } = new URL(url);
-    return YOUDOYOU_URL_PATTERNS.includes(`${origin}/*`) ? origin : null;
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
+      SITES.includes(parsed.origin) ? parsed.origin : null;
   } catch {
     return null;
   }
+}
+
+// Older builds left the selected destination unset for the original site.
+// Never silently reroute a paired account or its local queue to a new host.
+function selectedSite(data) {
+  const saved = data[STORAGE_APP_URL_KEY];
+  if (saved === undefined) return data[STORAGE_OWNER_KEY] ? PREVIOUS_APP_URL : DEFAULT_APP_URL;
+  return SITES.includes(saved) ? saved : null;
 }
 
 function sanitizeHttpUrl(url, maxLen = 300) {
@@ -182,10 +186,10 @@ async function getState() {
     STORAGE_PENDING_OPEN_INBOX_KEY,
   ]);
   const jobs = Array.isArray(data[STORAGE_JOBS_KEY]) ? data[STORAGE_JOBS_KEY] : [];
-  const appUrl = normalizeAppUrl(data[STORAGE_APP_URL_KEY]) || DEFAULT_APP_URL;
+  const appUrl = selectedSite(data);
   const ownerId = data[STORAGE_OWNER_KEY];
-  if (!ownerId) {
-    return { ownerId: null, appUrl, jobs: [], inboxItems: [], applyPacket: null };
+  if (!ownerId || !appUrl) {
+    return { ownerId: null, appUrl: appUrl || DEFAULT_APP_URL, jobs: [], inboxItems: [], applyPacket: null };
   }
   const pendingEvaluateId =
     typeof data[STORAGE_PENDING_EVAL_KEY] === "string"
@@ -220,9 +224,9 @@ async function updateBadge(jobs, inboxItems) {
   const total = unimportedJobs + pendingInbox;
   const text = total > 0 ? String(Math.min(total, 99)) : "";
   await chrome.action.setBadgeText({ text });
-  await chrome.action.setBadgeBackgroundColor({ color: "#1D4ED8" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#FFC629" });
   if (chrome.action.setBadgeTextColor) {
-    await chrome.action.setBadgeTextColor({ color: "#FFFFFF" });
+    await chrome.action.setBadgeTextColor({ color: "#101A33" });
   }
 }
 
@@ -869,14 +873,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   withState(async () => {
     try {
       const stored = await chrome.storage.local.get([STORAGE_OWNER_KEY, STORAGE_APP_URL_KEY]);
+      if (!selectedSite(stored)) {
+        await resetAccount();
+        await chrome.storage.local.remove(STORAGE_APP_URL_KEY);
+        delete stored[STORAGE_APP_URL_KEY];
+        delete stored[STORAGE_OWNER_KEY];
+      }
       const ownerId = stored[STORAGE_OWNER_KEY];
-      const appUrl = normalizeAppUrl(stored[STORAGE_APP_URL_KEY]) || DEFAULT_APP_URL;
+      const appUrl = selectedSite(stored);
       const webOrigin = normalizeAppUrl(sender.url);
-      const fromStudio = webOrigin === appUrl && !sender.frameId;
-      const fromLinkedIn = LINKEDIN_URL_PATTERNS.some((pattern) =>
-        sender.url?.startsWith(pattern.slice(0, -1))
-      );
-      if (!fromStudio && sender.tab && !fromLinkedIn) throw new Error("Different Studio destination.");
+      const ownSender = sender.id === chrome.runtime.id && !sender.frameId;
+      const fromStudio = ownSender && !!sender.tab?.id && webOrigin === appUrl &&
+        (!sender.origin || sender.origin === appUrl);
+      const fromLinkedIn = ownSender && !!sender.tab?.id && LINKEDIN_URL_PATTERNS.some(pattern =>
+        sender.url?.startsWith(pattern.slice(0, -1)));
+      const fromPopup = ownSender && !sender.tab && sender.url === chrome.runtime.getURL("popup.html");
+      const fromPanel = ownSender && !sender.tab && sender.url === chrome.runtime.getURL("panel.html");
+      if (!fromStudio && !fromPopup && !fromLinkedIn && !fromPanel) throw new Error("Different Studio destination.");
 
       if (message?.type === "CONNECT_STUDIO") {
         if (!fromStudio || typeof message.ownerId !== "string" || !message.ownerId) {
@@ -884,7 +897,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         if (ownerId !== message.ownerId) {
           await resetAccount();
-          await chrome.storage.local.set({ [STORAGE_OWNER_KEY]: message.ownerId });
+          await chrome.storage.local.set({ [STORAGE_OWNER_KEY]: message.ownerId, [STORAGE_APP_URL_KEY]: appUrl });
         }
         sendResponse({ ok: true, ownerId: message.ownerId });
         return;
@@ -903,7 +916,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         throw new Error("This Studio session has ended.");
       }
       if (!ownerId && message?.type === "GET_SAVED_JOBS") {
-        sendResponse({ ok: true, appUrl, jobs: [], syncedJobs: [], inboxItems: [], applyPacket: null });
+        sendResponse({ ok: true, appUrl, ownerId: null, sites: SITES, jobs: [], syncedJobs: [], inboxItems: [], applyPacket: null });
         return;
       }
       if (!ownerId && message?.type !== "SET_APP_URL" && message?.type !== "OPEN_YOUDOYOU") {
@@ -940,6 +953,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({
             ok: true,
             ...state,
+            ...(fromPopup && { sites: SITES }),
             applyPacket: forms.applyPacket ?? null,
             applicationProgress: forms.applicationProgress ?? null,
             syncedJobs: extra[STORAGE_SYNCED_KEY] || [],
@@ -1000,7 +1014,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         case "SET_APP_URL": {
           const normalized = normalizeAppUrl(message.appUrl);
-          if (!normalized || sender.tab) throw new Error("Select a supported Studio URL in Settings.");
+          if (!fromPopup || !normalized || message.appUrl !== normalized) throw new Error("Choose a site in Settings.");
           if (appUrl !== normalized) await resetAccount();
           await chrome.storage.local.set({ [STORAGE_APP_URL_KEY]: normalized });
           sendResponse({ ok: true, appUrl: normalized });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -50,6 +50,43 @@ interface TrackerTabProps {
 
 type SortKey = "fit" | "warmth" | "status" | "timeline";
 type SortDirection = "asc" | "desc";
+
+const PAGE_SIZE = 25;
+const TABLE_VIEW = "(min-width: 80rem)"; // Tailwind xl
+
+function subscribeToLayout(update: () => void) {
+  const query = window.matchMedia(TABLE_VIEW);
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+}
+
+function TrackerPages({ page, pages, onChange, below = false }: {
+  page: number;
+  pages: number;
+  onChange: (page: number) => void;
+  below?: boolean;
+}) {
+  const button = "min-h-11 rounded-[10px] border border-hairline bg-surface-well px-3 font-semibold enabled:hover:bg-surface-hover disabled:opacity-50";
+  return (
+    <nav aria-label={below ? "Pages after jobs" : "Job pages"}
+      className="flex min-w-0 flex-wrap items-center justify-center gap-2 text-sm text-ink-1">
+      <button type="button" aria-label="Previous page" disabled={page === 1}
+        onClick={() => onChange(page - 1)} className={button}>
+        Previous
+      </button>
+      <select aria-label="Go to page" value={page} onChange={e => onChange(Number(e.target.value))}
+        className="min-h-11 rounded-[10px] border border-hairline bg-surface-input px-2 tabular-nums">
+        {Array.from({ length: pages }, (_, i) => (
+          <option key={i} value={i + 1}>Page {i + 1} of {pages}</option>
+        ))}
+      </select>
+      <button type="button" aria-label="Next page" disabled={page === pages}
+        onClick={() => onChange(page + 1)} className={button}>
+        Next
+      </button>
+    </nav>
+  );
+}
 
 interface FollowUpNudge {
   kind: "applied" | "interviewing";
@@ -179,9 +216,8 @@ function getFollowUpNudge(
   return null;
 }
 
-function matchesSearch(ws: ApplicationWorkspace, rawQuery: string): boolean {
-  const normalized = rawQuery.trim().toLowerCase();
-  if (!normalized) return true;
+function matchesSearch(ws: ApplicationWorkspace, tokens: string[]): boolean {
+  if (!tokens.length) return true;
 
   const fields = [
     ws.job.company || "",
@@ -191,7 +227,6 @@ function matchesSearch(ws: ApplicationWorkspace, rawQuery: string): boolean {
     ...(ws.relationship?.contacts || []).map((c) => c.name || ""),
   ].map((s) => s.toLowerCase());
 
-  const tokens = normalized.split(/\s+/).filter(Boolean);
   return tokens.every((token) => fields.some((field) => field.includes(token)));
 }
 
@@ -210,6 +245,12 @@ export function TrackerTab({
   const [searchQuery, setSearchQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("timeline");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [requestedPage, setPage] = useState(1);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const [editingNote, setEditingNote] = useState<ApplicationWorkspace | null>(null);
+  const tableView = useSyncExternalStore(
+    subscribeToLayout, () => window.matchMedia(TABLE_VIEW).matches, () => false
+  );
   const [drawerWorkspaceId, setDrawerWorkspaceId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
@@ -280,6 +321,7 @@ export function TrackerTab({
   }, [nudgesById]);
 
   const handleSort = (key: SortKey) => {
+    setPage(1);
     if (sortKey === key) {
       setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
     } else {
@@ -289,17 +331,24 @@ export function TrackerTab({
   };
 
   const filteredAndSorted = useMemo(() => {
+    // Updating a note saves immediately and changes updatedAt. Keep that row
+    // in place while typing, even when editing on page two or matching a note.
+    const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const timeline = new Map<string, number>();
     const filtered = workspaces.filter((w) => {
       if (filterStatus !== "all" && w.trackerStatus !== filterStatus) return false;
       if (warmOnly && !hasWarmRelationship(w)) return false;
       if (followUpOnly && !nudgesById.has(w.id)) return false;
-      if (!matchesSearch(w, searchQuery)) return false;
+      const baseline = editingNote?.id === w.id ? editingNote : w;
+      if (!matchesSearch(baseline, tokens)) return false;
+      timeline.set(w.id, getLatestTimelineMs(baseline));
       return true;
     });
 
     const dir = sortDir === "asc" ? 1 : -1;
 
-    return [...filtered].sort((a, b) => {
+    return filtered.sort((a, b) => {
+      const recentFirst = timeline.get(b.id)! - timeline.get(a.id)!;
       let diff = 0;
       if (sortKey === "fit") {
         diff = a.evaluation.overallScore - b.evaluation.overallScore;
@@ -310,14 +359,13 @@ export function TrackerTab({
       } else if (sortKey === "status") {
         diff = STATUS_RANK[a.trackerStatus] - STATUS_RANK[b.trackerStatus];
       } else {
-        diff = getLatestTimelineMs(a) - getLatestTimelineMs(b);
+        diff = -recentFirst;
       }
 
       if (diff !== 0) return diff * dir;
 
       // Deterministic tie-breakers
-      const timelineTie = getLatestTimelineMs(b) - getLatestTimelineMs(a);
-      if (timelineTie !== 0) return timelineTie;
+      if (recentFirst !== 0) return recentFirst;
       const scoreTie = b.evaluation.overallScore - a.evaluation.overallScore;
       if (scoreTie !== 0) return scoreTie;
       return a.id.localeCompare(b.id);
@@ -329,9 +377,23 @@ export function TrackerTab({
     followUpOnly,
     nudgesById,
     searchQuery,
+    editingNote,
     sortKey,
     sortDir,
   ]);
+
+  const total = filteredAndSorted.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(requestedPage, pages);
+  const offset = (page - 1) * PAGE_SIZE;
+  const visibleJobs = filteredAndSorted.slice(offset, offset + PAGE_SIZE);
+  const turnPageFromEnd = (next: number) => {
+    setPage(next);
+    requestAnimationFrame(() => {
+      resultsHeading.current?.focus({ preventScroll: true });
+      resultsHeading.current?.scrollIntoView({ block: "start" });
+    });
+  };
 
   const hasActiveFilters =
     filterStatus !== "all" ||
@@ -340,6 +402,7 @@ export function TrackerTab({
     searchQuery.trim().length > 0;
 
   const resetFilters = () => {
+    setPage(1);
     setFilterStatus("all");
     setWarmOnly(false);
     setFollowUpOnly(false);
@@ -498,6 +561,7 @@ export function TrackerTab({
                 <button
                   type="button"
                   onClick={() => {
+                    setPage(1);
                     setFilterStatus("applied");
                     setFollowUpOnly(true);
                   }}
@@ -517,6 +581,7 @@ export function TrackerTab({
                 <button
                   type="button"
                   onClick={() => {
+                    setPage(1);
                     setFilterStatus("interviewing");
                     setFollowUpOnly(true);
                   }}
@@ -565,7 +630,7 @@ export function TrackerTab({
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setPage(1); setSearchQuery(e.target.value); }}
               placeholder="Search company, role, contact, or note..."
               aria-label="Search company, role, contact, or note"
               className="w-full rounded-[10px] border border-hairline bg-surface-input py-2 pr-8 pl-9 text-sm text-ink-1 placeholder:text-ink-3 transition-colors focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
@@ -573,7 +638,7 @@ export function TrackerTab({
             {searchQuery.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => { setPage(1); setSearchQuery(""); }}
                 aria-label="Clear search"
                 className="absolute top-1/2 right-2 -translate-y-1/2 rounded-[8px] p-1 text-ink-3 transition-colors hover:bg-surface-hover hover:text-ink-1"
               >
@@ -645,7 +710,8 @@ export function TrackerTab({
           <div className="ydy-segmented flex max-w-full flex-wrap items-center gap-1 rounded-xl p-1">
             <button
               type="button"
-              onClick={() => setFilterStatus("all")}
+              aria-pressed={filterStatus === "all"}
+              onClick={() => { setPage(1); setFilterStatus("all"); }}
               className={`rounded-[9px] px-3 py-1.5 text-sm font-semibold tabular-nums transition-colors ${
                 filterStatus === "all"
                   ? "ydy-segmented-active"
@@ -661,7 +727,8 @@ export function TrackerTab({
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setFilterStatus(opt.value)}
+                  aria-pressed={isActive}
+                  onClick={() => { setPage(1); setFilterStatus(opt.value); }}
                   className={`rounded-[9px] px-3 py-1.5 text-sm font-semibold transition-colors ${
                     isActive
                       ? "ydy-segmented-active"
@@ -687,7 +754,8 @@ export function TrackerTab({
 
           <button
             type="button"
-            onClick={() => setWarmOnly((v) => !v)}
+            aria-pressed={warmOnly}
+            onClick={() => { setPage(1); setWarmOnly((v) => !v); }}
             className={`inline-flex items-center gap-1.5 rounded-[10px] border px-2.5 py-1.5 text-sm font-semibold tabular-nums transition-colors ${
               warmOnly
                 ? "border-tone-pass-solid bg-tone-pass-solid text-white hover:brightness-110"
@@ -701,7 +769,8 @@ export function TrackerTab({
           {nowMs !== null && (followUpCount > 0 || followUpOnly) && (
             <button
               type="button"
-              onClick={() => setFollowUpOnly((v) => !v)}
+              aria-pressed={followUpOnly}
+              onClick={() => { setPage(1); setFollowUpOnly((v) => !v); }}
               className={`inline-flex items-center gap-1.5 rounded-[10px] border px-2.5 py-1.5 text-sm font-semibold tabular-nums transition-colors ${
                 followUpOnly
                   ? "border-tone-warn-solid bg-tone-warn-solid text-white hover:brightness-110"
@@ -725,8 +794,17 @@ export function TrackerTab({
         </div>
       </div>
 
-      {/* Mobile Pipeline Cards (390px-safe, 0px horizontal overflow) */}
-      <div className="min-w-0 space-y-3 wrap-anywhere xl:hidden">
+      <div className={pages > 1 ? "flex flex-wrap items-center justify-between gap-2" : "sr-only"}>
+        <h2 ref={resultsHeading} tabIndex={-1} aria-live="polite" aria-atomic="true"
+          className="scroll-mt-20 text-sm font-semibold text-ink-2 tabular-nums">
+          {total ? "Jobs " + (offset + 1) + "–" + (offset + visibleJobs.length) + " of " + total : "No jobs found"}
+        </h2>
+        {pages > 1 && <TrackerPages page={page} pages={pages} onChange={setPage} />}
+      </div>
+
+      {/* Mount only the current layout and page. Filters and exports still see all jobs. */}
+      {!tableView ? (
+      <div className="min-w-0 space-y-3 wrap-anywhere">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5">
           <span className="text-sm font-semibold text-ink-3">Sort by</span>
           <div className="ydy-segmented flex flex-wrap items-center gap-1 rounded-xl p-1">
@@ -741,6 +819,7 @@ export function TrackerTab({
               <button
                 key={opt.key}
                 type="button"
+                aria-pressed={sortKey === opt.key}
                 onClick={() => handleSort(opt.key)}
                 className={`group inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1 text-sm font-semibold transition-colors ${
                   sortKey === opt.key
@@ -773,7 +852,7 @@ export function TrackerTab({
             )}
           </div>
         ) : (
-          filteredAndSorted.map((ws) => {
+          visibleJobs.map((ws) => {
             const scoreColor = getScoreToneClass(ws);
             const warmthKey = ws.relationship?.warmth || "cold";
             const warmthMeta = WARMTH_META[warmthKey];
@@ -900,6 +979,8 @@ export function TrackerTab({
                 <div className="mt-2.5">
                   <input
                     value={ws.notes}
+                    onFocus={() => setEditingNote(ws)}
+                    onBlur={() => setEditingNote(null)}
                     onChange={(e) =>
                       onUpdateWorkspace({
                         ...ws,
@@ -975,8 +1056,8 @@ export function TrackerTab({
         )}
       </div>
 
-      {/* Desktop Sortable Pipeline Table */}
-      <div className="studio-card hidden overflow-hidden rounded-[18px] xl:block">
+      ) : (
+      <div className="studio-card overflow-hidden rounded-[18px]">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
@@ -1082,7 +1163,7 @@ export function TrackerTab({
                   </td>
                 </tr>
               ) : (
-                filteredAndSorted.map((ws) => {
+                visibleJobs.map((ws) => {
                   const scoreColor = getScoreToneClass(ws);
                   const warmthKey = ws.relationship?.warmth || "cold";
                   const warmthMeta = WARMTH_META[warmthKey];
@@ -1227,6 +1308,8 @@ export function TrackerTab({
                       <td className="px-4 py-3">
                         <input
                           value={ws.notes}
+                          onFocus={() => setEditingNote(ws)}
+                          onBlur={() => setEditingNote(null)}
                           onChange={(e) =>
                             onUpdateWorkspace({
                               ...ws,
@@ -1285,6 +1368,9 @@ export function TrackerTab({
           </table>
         </div>
       </div>
+
+      )}
+      {pages > 1 && <TrackerPages page={page} pages={pages} onChange={turnPageFromEnd} below />}
 
       {/* Smooth Slide-Over Detail Drawer */}
       {drawerWorkspace && (

@@ -25,10 +25,10 @@ export function importLines(raw: string) {
 const BULLET = /^(?:[•▪●◦‣]|[-*]\s)\s*/;
 const YEAR = /\b(?:19|20)\d\d\b/;
 const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
-const MONTH_YEAR = String.raw`(?:${MONTH}\.?\s+|\d{1,2}\/)?(?:19|20)\d\d`;
+const MONTH_YEAR = String.raw`(?:${MONTH}\.?\s+|\d{1,2}\/)?(?:19|20)\d\d(?:-(?:0[1-9]|1[0-2]))?`;
 const DATE_RANGE = new RegExp(String.raw`\b${MONTH_YEAR}\s*(?:-|–|—|\bto\b)\s*(?:${MONTH_YEAR}|present|current|now)\b`, "i");
-const TITLE = /\b(?:manager|specialist|associate|assistant|director|supervisor|coordinator|technician|representative|consultant|designer|engineer|developer|analyst|officer|founder|lead|intern|executive|architect|nurse|teacher|writer|scientist|accountant|administrator|advisor|therapist|technologist|mechanic|clerk|agent|president|vp|chief|ceo|cto|coo|cfo)\b/i;
-const DEGREE = /^(?:[BM]\.?[AS]\.?(?:[CE]|[Cc])?|M\.?B\.?A\.?|A\.?[AS]\.?|Ph\.?D\.?|Bachelor\S*|Master\S*|Doctor\S*|Associate\S*|Diploma|Certificate|J\.?D\.?|M\.?D\.?)\b/i;
+const TITLE = /\b(?:welder|sergeant|controller|manager|specialist|associate|assistant|director|supervisor|coordinator|technician|representative|consultant|designer|engineer|developer|analyst|officer|founder|lead|intern|executive|architect|nurse|teacher|writer|scientist|accountant|administrator|advisor|therapist|technologist|mechanic|clerk|agent|president|vp|chief|ceo|cto|coo|cfo)\b/i;
+const DEGREE = /^(?:BBA|[\p{L} -]{1,30} diploma|[BM]\.?[AS]\.?(?:[CE]|[Cc])?|M\.?B\.?A\.?|A\.?[AS]\.?|Ph\.?D\.?|Bachelor\S*|Master\S*|Doctor\S*|Associate\S*|Diploma|Certificate|J\.?D\.?|M\.?D\.?)\b/iu;
 const SCHOOL = /\b(?:college|university|school|institute|academy|polytechnic)\b/i;
 const NEGATED = /\b(?:no|not|never|without|pending|in progress|planned|seeking|pursuing|expected|want|hope|wish|learning|studying for|interested in)\b/i;
 const EMAIL = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i;

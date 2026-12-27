@@ -35,6 +35,39 @@ export default function PrivacyPage() {
           Use sample data on shared devices and sign out when you finish.
         </p>
       </section>
+      <section id="chrome-extension">
+        <h2>Optional Chrome extension</h2>
+        <p>
+          Once you connect an eligible account, the extension reads visible
+          LinkedIn jobs and watches for saves. Saving a job can send its link,
+          description, location, pay range and visible hiring contacts to that
+          account. Chrome keeps a local queue until sync finishes and remembers
+          which jobs you saved. You can export the queue yourself.
+        </p>
+        <p>
+          On LinkedIn messages and notifications, the extension can preview
+          the open conversation or job alerts. Choosing to capture them keeps
+          a local copy and shares it with your connected Studio. Only capture
+          messages you have permission to share.
+        </p>
+        <p>
+          When you share an approved résumé, Chrome holds that application,
+          contact details, location, work history and saved answers in
+          extension session memory. Those answers can include salary
+          expectations or work eligibility if you choose to share them. Preview reads fields on the active application to show what
+          could change. Studio can remember the job link, last page and answers
+          you choose to save in this browser. Filling sends the fields you
+          select to the employer’s page. A site may save them or upload an
+          attachment immediately. You control consent, signatures and submission.
+        </p>
+        <p>
+          Sign out of Studio while the extension is connected to clear its
+          local job and message data and shared résumé. This also removes
+          unsynced items. Switching sites clears the extension’s copies.
+          Removing the extension leaves your Studio account, downloads and
+          anything already shared with an employer in place.
+        </p>
+      </section>
       <section>
         <h2>AI requests</h2>
         <p>

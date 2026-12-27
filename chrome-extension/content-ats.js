@@ -2,7 +2,7 @@
 // This isolated world holds DOM references, never an application packet.
 // There is deliberately no page widget, event command channel, or network I/O.
 (() => {
-  const VERSION = "2.3.2";
+  const VERSION = "2.4.1";
   const { clean, key, words, restricted } = globalThis.YDYForms;
   const controls = 'input, textarea, select, button[aria-haspopup="listbox"], button[type="button"]';
   const attr = (node, name) => node?.getAttribute(name) || "";
@@ -63,7 +63,7 @@
     let group = "", row = "";
     for (let node = el; node && node !== document.body; node = node.parentElement) {
       const meta = [automation(node), node.id, attr(node, "name"), attr(node, "data-section")].join(" ");
-      const match = meta.match(/\b(workExperience|workHistory|employmentHistory|education|websites?|socialNetworkAccount)(?:s?Section)?[-_ [.]*(\d+)?/i);
+      const match = meta.match(/\b(work[-_ ]?Experience|work[-_ ]?History|employment[-_ ]?History|education|websites?|socialNetworkAccount)(?:s?[-_ ]?Section)?(?:[-_ .]*\]?\[?(\d+))?/i);
       if (!match || (/web|social/i.test(match[1]) && !match[2] && !/section/i.test(match[0]))) continue;
       group = /^edu/i.test(match[1]) ? "education" : /web|social/i.test(match[1]) ? "links" : "experience";
       if (match[2]) {
@@ -111,7 +111,7 @@
       byIds(el, "aria-describedby").map(text).join(" ")];
     for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
       evidence.push(n.id, automation(n), attr(n, "aria-label"), attr(n, "class"));
-      if (n.matches('section, fieldset, form, [role=group], [role=radiogroup], [data-automation-id*="Section"]')) {
+      if (n.matches('div, section, fieldset, form, [role=group], [role=radiogroup], [data-automation-id*="Section"]')) {
         evidence.push(text(n.querySelector(":scope > legend, :scope > h2, :scope > h3, :scope > h4")), accessible(n));
       }
     }
@@ -172,10 +172,12 @@
       [...document.querySelectorAll('[data-automation-id*="fileName" i], [data-automation-id*="uploadedFile" i], [data-automation-id*="removeFile" i], [class*="file-name"], [class*="filename"], [aria-label^="Remove file" i]')].some(visible));
     const selectedText = kind === "select" ? el.selectedOptions[0]?.label || "" : "";
     const placeholder = !el.value && /^(?:[-–—\s]*|(?:please )?(?:select|choose)\b.*)$/i.test(selectedText.trim());
+    const buttonChoice = kind === "combo" && el.tagName === "BUTTON" ? text(el) : "";
+    const emptyButton = board === "Workday" && /^(?:please )?(?:select|choose)(?: one)?$/i.test(buttonChoice.trim());
     const current = kind === "file" ? (existingFile ? "File already selected" : "") :
       kind === "radio" || kind === "checkbox" ? el.checked :
       kind === "select" ? placeholder ? "" : selectedText :
-      kind === "combo" && el.tagName === "BUTTON" ? text(el) : el.value || "";
+      buttonChoice ? emptyButton ? "" : buttonChoice : el.value || "";
     const field = {
       index, label: name, hints, group, row, kind, option, choices, current, selected,
       placeholder: attr(el, "placeholder"), required: el.required || attr(el, "aria-required") === "true",

@@ -1,0 +1,37 @@
+{
+  "id": "graduate",
+  "name": "Iris Park",
+  "email": "iris.park@example.test",
+  "phone": "2125550182",
+  "city": "New York, NY",
+  "role": "Associate, Client Service, 2027",
+  "style": "A recent graduate with only paid part-time roles. Unsure whether campus work counts, asks for examples and does not want an internship presented as a full-time position.",
+  "employer": "Borough Elm Speaker Bureau",
+  "title": "Program Intern",
+  "start": "2026-01",
+  "end": "Present",
+  "resume": "Iris Park\n2125550182  iris.park@example.test\nNew York, NY\n\nEDUCATION\nBA Communications - Hunter College, December 2026   GPA 3.6\ndebate club treasurer\n\nWork stuff\nProgram Intern | Borough Elm Speaker Bureau  | 2026-01 - Present\nPart-time paid job during school. helped with events, took calls etc.\n\n2024-09 to 2025-12   Poppy Quay Books\nSales Associate (part-time)\n  ran register / shelving. Helped customers with book orders\n\nGoogle Sheets, Outlook, English (fluent)",
+  "facts": [
+    "Turned client requests into short briefs describing the audience and topic.",
+    "Researched potential speakers using conference programs and published interviews.",
+    "Screened speakers by phone for subject knowledge and availability.",
+    "Coordinated speaker and client calendars across time zones.",
+    "Found a replacement panelist after a cancellation on the morning of an event.",
+    "Tracked pending introductions in a shared spreadsheet so colleagues could follow up between shifts."
+  ],
+  "guesses": [
+    "I might have contacted 347 speakers in the spring, but I am guessing.",
+    "Maybe 816 guests registered for the series, though I never saw a final count."
+  ],
+  "failure": "My proposed alumni newsletter never got past the sample issue and was never sent.",
+  "privateName": "Blue Finch Lecture Society",
+  "job": {
+    "title": "Associate, Client Service, 2027",
+    "company": "AlphaSights",
+    "location": "New York, NY",
+    "url": "https://www.alphasights.com/job/associate-client-service-2027-2/",
+    "description": "Find industry specialists for client research, screen them over the phone and coordinate conversations across overlapping deadlines. The graduate role asks for relevant internship experience and strong academic performance.",
+    "checked": "2026-12-27",
+    "evidence": "The AlphaSights careers page showed the New York associate opening, a summer 2027 start and an Apply now link. It also appeared on the employer's list of openings. No closing date was confirmed."
+  }
+}

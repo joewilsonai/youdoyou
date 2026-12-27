@@ -368,7 +368,7 @@ function WizardContent({
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline px-4 py-3 sm:px-7 sm:py-4">
           {step === 1 && (
             <>
-              <span className="min-w-0 flex-1 basis-56 text-sm leading-snug text-ink-2">Building uses one AI run. Up to 3 AI runs a day are free while the shared daily budget lasts.</span>
+              <span className="min-w-0 flex-1 basis-56 text-sm leading-snug text-ink-2">Building uses one AI run. By default you get up to 3 AI runs a day while the shared budget lasts.</span>
               <button type="button" disabled={busy || textLength < MIN_CHARS || textLength > MAX_CHARS} onClick={handleBuild} className={`w-full sm:w-auto ${ACTION}`}>
                 {isBuilding ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
                 {isBuilding ? "Building…" : "Build my résumé"}

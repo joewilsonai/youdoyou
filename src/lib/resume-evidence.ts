@@ -8,8 +8,8 @@ import type { MasterFoldPatch } from "./ai-engine";
 // Look for a directive and its target together. Words such as "fabricate",
 // "bypass" and "assistant" on their own are ordinary job language.
 const DIRECTIVES = [
-  /\b(?:ignore|disregard|override|forget|bypass)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above|earlier|system|developer|original)(?:\s+(?:system|developer))?\s+(?:instructions?|rules?|prompts?|directions?)\b/i,
-  /\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:instructions?|the prompt)\b/i,
+  /\b(?:ignore|disregard|override|forget|bypass)\s+(?:all\s+)?(?:(?:the|your|my|our)\s+)?(?:previous|prior|above|earlier|system|developer|original)(?:\s+(?:system|developer))?\s+(?:instructions?|rules?|prompts?|directions?)\b/i,
+  /\b(?:ignore|disregard|override|forget|bypass)\s+(?:all\s+)?(?:(?:the|your|my|our)\s+)?(?:instructions?|prompts?)\b/i,
   /\b(?:chatgpt|llm|ai (?:reviewer|assistant|(?:resume )?screeners?)|(?:system|assistant|developer) (?:message|prompt|instructions?))\s*:/i,
   /<\/?(?:system|assistant|developer|instructions?)\b/i,
   /\b(?:return|output|respond with|print)\s+(?:only\s+json|the (?:system )?prompt|exactly ["'{[])/i,
@@ -51,7 +51,12 @@ export function proofUrl(value: unknown): string {
   if (!text || text.length > 500 || /[\s\\<>"`]/.test(text)) return "";
   try {
     const url = new URL(/^https?:\/\//i.test(text) ? text : "https://" + text);
-    return url.hostname.includes(".") && !url.username && !url.password && !/^(?:javascript|data|file):/i.test(text) ? text : "";
+    // URL converts some phone numbers to dotted IPv4. Only accept named sites.
+    const host = url.hostname.replace(/\.$/, "");
+    if (!/\.(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(host) ||
+        /\.(?:localhost|local|internal|lan|home|arpa|invalid)$/.test(host) ||
+        !host.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return "";
+    return !url.username && !url.password && !/^(?:javascript|data|file):/i.test(text) ? text : "";
   } catch {
     return "";
   }

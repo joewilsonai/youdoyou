@@ -93,3 +93,56 @@ test("a hosted reservation must fit the returned daily budget and include this r
   state.spentMicros = 0;
   await refused(run(), 503);
 });
+
+test("member calls above three need both the server and the account setting", async (t) => {
+  const old = process.env.YDY_MEMBER_CALLS;
+  t.after(() => {
+    if (old === undefined) delete process.env.YDY_MEMBER_CALLS;
+    else process.env.YDY_MEMBER_CALLS = old;
+  });
+  state.limit = 6;
+  state.used = 4;
+  delete process.env.YDY_MEMBER_CALLS;
+  assert.equal((await getQuota()).dailyLimit, 3);
+  await refused(run(), 503);
+  assert.equal(calls.at(-1).p_action, "hosted");
+  process.env.YDY_MEMBER_CALLS = "6";
+  state.limit = 3;
+  assert.equal((await getQuota()).remaining, 0);
+  assert.equal(calls.at(-1).p_action, "status6");
+  await refused(run(), 503);
+  state.limit = 6;
+  assert.equal((await run()).quota.remaining, 2);
+  assert.equal(calls.at(-1).p_action, "hosted6");
+  state.used = 7;
+  await refused(run(), 503);
+  state.limit = 30;
+  state.used = 2;
+  await refused(run(), 503);
+});
+
+test("the admission and settlement functions keep separate inputs", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sql = await readFile(new URL("../sql/preview.sql", import.meta.url), "utf8");
+  const [access, settlement] = sql.split("create or replace function public.ydy_settle_hosted(");
+  assert.ok(settlement);
+  assert.equal(sql.includes(String.raw`\n`), false);
+  assert.match(access, /member_calls integer not null default 3 check \(member_calls in \(3,6\)\)/);
+  assert.match(access, /'status6'/);
+  assert.match(access, /'hosted6'/);
+  assert.match(access, /least\(member_limit, requested_limit\)/);
+  assert.doesNotMatch(settlement, /\b(?:allowance|member_limit|member_calls|p_owner|p_action)\b/);
+});
+
+test("the owner cannot exceed thirty calls even with a higher reported allowance", async () => {
+  process.env.YDY_OWNER_ID = uid;
+  state.owner = true;
+  state.limit = 50;
+  assert.equal((await getQuota()).dailyLimit, 30);
+  await refused(run(), 503);
+  state.limit = 30;
+  state.used = 30;
+  assert.equal((await run()).quota.remaining, 0);
+  state.used++;
+  await refused(run(), 503);
+});

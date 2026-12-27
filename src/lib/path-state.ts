@@ -1,0 +1,217 @@
+import type { Writing } from './path-writing'
+import type { JobPosting, MasterResume } from './types'
+import { getUnfoldedCanvasNotes, type BrainDumpCard } from './board-sync'
+import { isRecord, validMaster } from './ai-input'
+import { openStudioStorage, studioStorage, saveMasterResume, STUDIO_OWNER_KEY } from './storage'
+import { loadVaultJobs } from './vault-sync'
+import type { SpillLine } from './spill-notes'
+
+export type Step = 'upload' | 'spill' | 'review' | 'night' | 'morning'
+export type Draft = {
+  step: Step
+  master?: MasterResume
+  original?: MasterResume
+  notes: string
+  lines: SpillLine[]
+  before?: MasterResume
+  checks?: string[]
+  unplaced?: string[]
+  ask?: string[]
+  role: string
+  city: string
+  noteRole?: string
+  raw?: string
+  changed?: number
+  rev?: string
+}
+export type Sample = {
+  name: string
+  resume: string
+  role: string
+  city: string
+  notes: string
+  example?: { text: string; writing: Writing; lines: SpillLine[] }
+}
+export type Session = {
+  id: string
+  version: string
+  firstName: string
+  board: BrainDumpCard[]
+  jobs: JobPosting[]
+  sample?: Sample
+}
+export const pathKey = 'youdoyou.path.v1'
+export const empty: Draft = { step: 'upload', notes: '', lines: [], role: '', city: '' }
+// Each window owns its in-flight requests. A tab can change identities before
+// a network response resolves, even when both accounts use the same browser.
+const reviewCard = new WeakMap<Session, string>()
+function owner() {
+  try {
+    return window.localStorage.getItem(STUDIO_OWNER_KEY)
+  } catch {
+    return undefined
+  }
+}
+function readableDraft(value: unknown): value is Draft {
+  if (
+    !isRecord(value) ||
+    typeof value.step !== 'string' ||
+    !['upload', 'spill', 'review', 'night', 'morning'].includes(value.step) ||
+    typeof value.role !== 'string' ||
+    typeof value.city !== 'string' ||
+    typeof value.notes !== 'string' ||
+    !Array.isArray(value.lines)
+  )
+    return false
+  if (value.step !== 'upload' && !validMaster(value.master)) return false
+  if (
+    [value.ask, value.checks, value.unplaced].some(
+      (a) => a !== undefined && (!Array.isArray(a) || a.some((v) => typeof v !== 'string'))
+    )
+  )
+    return false
+  if (value.before !== undefined && !validMaster(value.before)) return false
+  if (value.original !== undefined && !validMaster(value.original)) return false
+  return value.lines.every(
+    (row) =>
+      isRecord(row) &&
+      typeof row.id === 'string' &&
+      typeof row.line === 'string' &&
+      typeof row.roleId === 'string' &&
+      (row.ask === undefined || typeof row.ask === 'string')
+  )
+}
+export function safeSave(session: Session, draft: Draft) {
+  const storage = studioStorage()
+  if (!storage || storage.getItem(STUDIO_OWNER_KEY) !== session.id) throw new Error('Storage unavailable')
+  storage.setItem(
+    pathKey,
+    JSON.stringify({
+      owner: session.id,
+      version: session.version,
+      reviewCard: reviewCard.get(session),
+      draft,
+    })
+  )
+}
+export async function openPath(signal: AbortSignal) {
+  const initialOwner = owner()
+  const res = await fetch('/api/vault', { cache: 'no-store', signal })
+  if (!res.ok) throw new Error()
+  const data = await res.json()
+  if (!data.authenticated || !data.user?.id || !data.version || !data.vault) throw new Error()
+  const id = data.user.id
+  const work = await loadVaultJobs(data)
+  const jobs = work
+    .filter(
+      (w) =>
+        !w.appliedAt &&
+        w.job &&
+        !['rejected', 'archived', 'applied', 'withdrawn'].includes(w.trackerStatus || '')
+    )
+    .map((w) => w.job)
+  const board: BrainDumpCard[] = Array.isArray(data.vault.boardCards) ? data.vault.boardCards : []
+  const session: Session = {
+    id,
+    firstName: String(data.user.name || '').split(' ')[0],
+    version: data.version,
+    board,
+    jobs,
+  }
+  if (process.env.NEXT_PUBLIC_YDY_DEMO === 'eight' && location.origin === 'http://127.0.0.1:43420') {
+    const response = await fetch('/__sample', { cache: 'no-store', signal })
+    if (response.ok) session.sample = await response.json()
+  }
+  const currentOwner = owner()
+  if (signal.aborted || (currentOwner !== initialOwner && currentOwner !== id)) throw new Error()
+  openStudioStorage(id)
+  const storage = studioStorage()
+  const raw = storage?.getItem(pathKey)
+  const master = data.vault.masterResume as MasterResume | undefined
+  if (raw) {
+    let cache: unknown
+    try {
+      cache = JSON.parse(raw)
+    } catch {
+      /* Discard incomplete drafts below. */
+    }
+    if (
+      isRecord(cache) &&
+      cache.owner === id &&
+      cache.version === session.version &&
+      readableDraft(cache.draft)
+    ) {
+      const approved = cache.draft.step === 'night' || cache.draft.step === 'morning'
+      // Never construct an application from an unverified local copy.
+      if (!approved || validMaster(master)) {
+        if (
+          typeof cache.reviewCard === 'string' &&
+          cache.reviewCard.startsWith('path-notes-') &&
+          board.some((c) => c.id === cache.reviewCard && c.title === 'Spill It' && c.folded)
+        ) {
+          reviewCard.set(session, cache.reviewCard)
+        }
+        return { session, draft: approved ? { ...cache.draft, master } : cache.draft }
+      }
+    }
+    storage?.removeItem(pathKey)
+  }
+  const notes = getUnfoldedCanvasNotes(board)
+    .map((c) => c.text)
+    .join('\n')
+    .slice(0, 40000)
+  const draft: Draft =
+    master?.fullName && master?.experience?.length
+      ? {
+          ...empty,
+          step: 'spill',
+          master,
+          notes,
+          role: master.targetRoles?.[0] || '',
+          city: master.location || '',
+        }
+      : { ...empty, notes }
+  return { session, draft }
+}
+export async function saveApproved(session: Session, master: MasterResume, notes: string, undo = false) {
+  const previous = reviewCard.get(session)
+  const cardId = !undo && notes.trim() ? 'path-notes-' + crypto.randomUUID() : undefined
+  // Only undo the note created by this review. Preserve earlier approvals
+  // and unrelated cards, including any legacy card called path-notes.
+  const boardCards = session.board.filter((card) => !undo || !previous || card.id !== previous)
+  if (cardId)
+    boardCards.push({
+      id: cardId,
+      source: 'user_note',
+      tag: 'raw',
+      createdAt: new Date().toISOString(),
+      x: 32,
+      y: 32,
+      z: 1,
+      folded: true,
+      title: 'Spill It',
+      text: notes,
+    })
+  const res = await fetch('/api/vault', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      version: session.version,
+      ownerId: session.id,
+      masterResume: master,
+      boardCards,
+      onboardingCompleted: true,
+    }),
+  })
+  if (!res.ok) throw Error('We couldn’t save your changes. Reload to check the latest version.')
+  const state = await res.json()
+  if (!state.ok || !state.version) throw Error('Please reload before editing.')
+  const currentOwner = owner()
+  if (currentOwner !== undefined && currentOwner !== session.id)
+    throw Error('Your account changed. Reload to see your saved work.')
+  if (cardId) reviewCard.set(session, cardId)
+  else reviewCard.delete(session)
+  session.version = state.version
+  session.board = boardCards
+  saveMasterResume(master)
+}

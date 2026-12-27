@@ -113,7 +113,7 @@ export function WelcomeGate({
             </p>
             <p className="flex items-start gap-2">
               <Sparkles className="mt-0.5 size-4 shrink-0 text-tone-info-ink" />
-              Up to 3 AI runs per account per day. AI may be paused.
+              The default is 3 AI runs per account per day. AI may pause when the shared budget runs out.
             </p>
           </div>
         </div>

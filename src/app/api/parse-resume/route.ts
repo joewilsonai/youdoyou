@@ -52,6 +52,9 @@ async function extract(file: File, budget: Budget, signal: AbortSignal): Promise
     file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   if (pdf || docx) {
     const result = await parseDocument(pdf ? "pdf" : "docx", await file.arrayBuffer(), budget, signal);
+    if (pdf && result.text.length < 20) {
+      throw new InputError("I couldn’t find enough text in this PDF. If it’s a scan, try a PDF with selectable text, upload the original Word file, or paste your résumé below.");
+    }
     budget.remainingPages -= result.pages;
     budget.remainingBytes -= result.unpacked;
     return result.text;

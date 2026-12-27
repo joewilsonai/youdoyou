@@ -1,11 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "YouDoYou \u2014 LinkedIn Clipper & ATS Apply Sidekick",
-  "version": "2.3.2",
-  "description": "Private LinkedIn clipper and application review panel. Check approved answers before filling a single application page.",
+  "name": "YouDoYou: Job Application Helper",
+  "version": "2.4.1",
+  "description": "Save jobs and review each field before filling an application. You do you. We do the paperwork.",
   "permissions": [
     "storage",
-    "tabs",
     "scripting",
     "activeTab",
     "sidePanel"
@@ -13,19 +12,21 @@
   "host_permissions": [
     "https://www.linkedin.com/*",
     "https://linkedin.com/*",
-    "https://youdoyou.joewilson.ai/*",
-    "http://localhost:3000/*"
+    "https://getyoudoyou.com/*",
+    "https://youdoyou.joewilson.ai/*"
   ],
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "YouDoYou \u2014 LinkedIn Clipper & ATS Apply Sidekick",
+    "default_title": "YouDoYou: Job Application Helper",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
@@ -46,8 +47,8 @@
     },
     {
       "matches": [
-        "https://youdoyou.joewilson.ai/*",
-        "http://localhost:3000/*"
+        "https://getyoudoyou.com/*",
+        "https://youdoyou.joewilson.ai/*"
       ],
       "js": [
         "content-youdoyou.js"

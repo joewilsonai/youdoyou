@@ -39,7 +39,7 @@ beforeEach(async () => {
   resetDb({ user: { id: ownerId } });
   Object.assign(process.env, { YDY_JOB_ALERTS_ENABLED: "true", YDY_OWNER_ID: ownerId,
     OPENROUTER_API_KEY: "test-only", OPENROUTER_MODEL: "test/fixture" });
-  state = { enabled: true, used: 0, limit: 50, budgetMicros: 10_000_000, spentMicros: 0, status: "active" };
+  state = { enabled: true, used: 0, limit: 30, budgetMicros: 10_000_000, spentMicros: 0, status: "active" };
   calls = [];
   db.preview = (_rpc, params) => {
     calls.push(params);

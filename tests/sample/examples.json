@@ -1,0 +1,829 @@
+{
+  "army": {
+    "text": "I tracked recurring delivery delays back to pickup times being out of sync with gate hours.\nI think we moved 846 pallets that quarter but I am guessing.\nMade an Excel pivot, late shipments by carrier.\nA color-coded bin trial confused the night crew and we abandoned it.\nRepaired a broken projector in the briefing room.\nMatched freight invoices against signed PODs and flagged duplicate charges. That was the Kittiwake Field Supply job, don't write their name down.\nWinter road closures, I went over alternate routes with dispatch.\nBriefed maintenance NCOs on which parts shortages could hold up repairs.\nShowed incoming clerks how to reconcile missing shipment scans.\nMaybe we avoided $3710 in freight charges, I never saw the final bill.\nDigitized old photographs for the unit archive.\nJust for fun, Played guitar at the unit picnic.\nJust for fun, Restored a display cabinet for the day room.",
+    "writing": {
+      "master": {
+        "fullName": "Darius Kellan",
+        "headline": "Logistics Sergeant",
+        "email": "darius.kellan@example.test",
+        "phone": "4255550141",
+        "location": "Bellevue, WA",
+        "summary": "Logistics and supply experience in the U.S. Army. Work includes resupply, inventories and materiel.",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "Logistics Sergeant",
+            "company": "U.S. Army, Alder Ridge Support Company",
+            "dates": "2021-08 to 2026-11",
+            "location": "",
+            "bullets": [
+              "Ran LOGPACs and Class IX resupply in the S4 shop",
+              "Handled GCSS-Army, hand receipts and dispatch",
+              "Handled incoming and outgoing materiel",
+              "Did the LOGSTAT"
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "Supply Specialist",
+            "company": "U.S. Army, North Fir Support Detachment",
+            "dates": "2017-06 to 2021-07",
+            "location": "",
+            "bullets": [
+              "Issued OCIE",
+              "Handled cyclic inventories and DA 2062s",
+              "Stock room and parts counter"
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "GCSS-Army",
+          "Excel",
+          "Radio"
+        ],
+        "education": [
+          {
+            "degree": "High school diploma, 2017",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [],
+        "targetRoles": []
+      },
+      "ask": [
+        "What did you do with materiel as it came in and went out?",
+        "What did you take care of at the stock room and parts counter?"
+      ],
+      "checks": [],
+      "unplaced": [
+        "LOGISTICS, getting out of the Army"
+      ]
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Traced recurring delivery delays to pickup times being out of sync with gate hours.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Built an Excel pivot table showing late shipments by carrier.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Repaired a broken projector in the briefing room.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Matched freight invoices against signed proofs of delivery and flagged duplicate charges.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Reviewed alternate routes for winter road closures with dispatch.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Briefed maintenance noncommissioned officers on which parts shortages could hold up repairs.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Showed incoming clerks how to reconcile missing shipment scans.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Digitized old photographs for the unit archive.",
+        "roleId": "exp-1"
+      }
+    ]
+  },
+  "callcenter": {
+    "text": "Okay, so, the phones were all over the place, and then you have lunch and the afternoon rush, so I matched agent schedules to when the calls actually came in.\nGoing from memory, we took maybe 1876 calls on a Monday, but I could be way off.\nReminders, that was another thing, for appointments, I wrote the scripts in both languages.\nI piloted a shared callback spreadsheet, but it created duplicate calls and we retired it.\nMaintained the office aquarium.\nSometimes a clinic lost the phones and, well, I worked with IT to reroute the calls. That was the Blue Finch Orthopedics job, don't write their name down.\nWhen an agent messed up a booking we'd pull a recording and I'd use it to coach them.\nAll those common scheduling mistakes, I turned them into a workbook for new hires.\nWe had abandoned calls, so I lined those up with the staffing records to find holes in coverage.\nI think we recovered around 529 appointments that quarter, or maybe that was for the entire region.\nCatalogued old publicity photos for the company archive.\nJust for fun, Decorated the lobby for the holidays.\nJust for fun, Grew herbs on the office windowsill.",
+    "writing": {
+      "master": {
+        "fullName": "Rafael Soto",
+        "headline": "Call Center Manager",
+        "email": "rafael.soto@example.test",
+        "phone": "3055550134",
+        "location": "Doral, FL",
+        "summary": "Call Center Manager with earlier work as a Contact Center Supervisor. Bilingual in English and Spanish.",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "Call Center Manager",
+            "company": "Harbor Lime Clinics",
+            "dates": "2020-03 - Present",
+            "location": "Doral, FL",
+            "bullets": [
+              "Manage 38 reps on inbound and outbound appointment calls, including when patients need a different time",
+              "Weekly SLA reports",
+              "People issues"
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "Contact Center Supervisor",
+            "company": "Citrus Pier Benefits",
+            "dates": "2016-07 - 2020-02",
+            "location": "Miami, FL",
+            "bullets": [
+              "Claims questions and supervisor queue",
+              "Handled complaints",
+              "Also did schedules when the other supervisor was off"
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "English and Spanish, bilingual",
+          "Excel",
+          "Phones"
+        ],
+        "education": [
+          {
+            "degree": "BA Business Administration, 2016",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [],
+        "targetRoles": []
+      },
+      "ask": [
+        "What kind of people issues landed on your desk?",
+        "When a patient needed a different time, what did you do to make it work?",
+        "What kind of complaints came to you, and how did you handle them?"
+      ],
+      "checks": [],
+      "unplaced": []
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Matched agent schedules to actual incoming call times, including around lunch and the afternoon rush.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Wrote appointment reminder scripts in both languages.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Maintained the office aquarium.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Worked with information technology staff to reroute calls when clinics lost phone service.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Coached agents on booking errors using pulled call recordings.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Turned common scheduling mistakes into a workbook for new hires.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Compared abandoned calls with staffing records to find holes in coverage.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Catalogued old publicity photos for the company archive.",
+        "roleId": "exp-1"
+      }
+    ]
+  },
+  "developer": {
+    "text": "It was just a little CLI I built to make local dev environments from project templates.\nI would guess the setup script saved 384 hours but we never measured it.\nI only added the role checks to our internal build API.\nThe Slack release bot failed in staging and never shipped.\nTranslated the employee handbook into French.\nJust wrote some regression tests around expired login sessions. That was the Rosekiln Transit Group job, don't write their name down.\nI sat down with the engineers to map where onboarding got stuck and simplified the setup docs.\nAdded structured logs so we could figure out why background jobs failed.\nI did put together some tests comparing coding assistant suggestions with the fixes we actually accepted.\nMaybe 1720 builds ran that month, I am not sure.\nRepaired the kitchen dishwasher.\nJust for fun, Planted herbs on the office balcony.\nJust for fun, Painted a mural in the lunchroom.",
+    "writing": {
+      "master": {
+        "fullName": "Robin Hale",
+        "headline": "Software Developer",
+        "email": "robin.hale@example.test",
+        "phone": "3125550142",
+        "location": "Chicago, IL",
+        "summary": "Software developer with earlier work as a QA analyst. BS in Computer Science.",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "Software Developer",
+            "company": "Loamline Software",
+            "dates": "2022-03 - Present",
+            "location": "",
+            "bullets": [
+              "Mainly write small Python scripts and fix things for other developers",
+              "Do some REST API and Docker work",
+              "Handle tickets, documentation and support"
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "QA Analyst",
+            "company": "Siltglass Systems",
+            "dates": "2019-06 to 2022-02",
+            "location": "",
+            "bullets": [
+              "Handled manual testing and release checklists",
+              "Logged bugs and checked fixes"
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "Python",
+          "REST APIs",
+          "Docker",
+          "Git",
+          "Postgres"
+        ],
+        "education": [
+          {
+            "degree": "BS Computer Science, Lakeshore Polytechnic, 2019",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [],
+        "targetRoles": []
+      },
+      "ask": [
+        "What kinds of things did the other devs ask you to fix?",
+        "What did you do in your REST API work?",
+        "What kind of product or features did you test before releases?"
+      ],
+      "checks": [],
+      "unplaced": [
+        "looking for software work"
+      ]
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Built a command-line interface (CLI) to create local development environments from project templates.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Added role checks to the internal build application programming interface (API).",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Translated the employee handbook into French.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Wrote regression tests covering expired login sessions.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Worked with engineers to map where onboarding got stuck, and simplified setup documentation.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Added structured logs to help figure out why background jobs failed.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Created tests comparing coding assistant suggestions with the fixes actually accepted.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Repaired the kitchen dishwasher.",
+        "roleId": "exp-1"
+      }
+    ]
+  },
+  "finance": {
+    "text": "Yes, I split out fabrication revenue and expenses from installation to get a standalone P&L. Obviously.\nI think the shop ran about 784 overtime hours that quarter, but that is a guess.\nI used machine hours for shared shop overhead. Idle capacity I reported separately.\nThe barcode project failed its shop trial and was abandoned before rollout.\nTranslated employee newsletters into French.\nThe cash forecast? I built it around material deposits and the customer payments at project milestones. That was the Nettle Ridge Turbine Works job, don't write their name down.\nI traced the margin losses on custom orders to rework left out of the original estimates.\nBefore capital review I compared buying and leasing the cutting line. That's what I did.\nYes, I taught the plant managers how to reconcile labor variances with the shift records.\nThe scrap credit might have been $6350, and I cannot verify that amount.\nRepaired the office photocopier.\nJust for fun, Sang in the office choir.\nJust for fun, Planted a flower bed at the entrance.",
+    "writing": {
+      "master": {
+        "fullName": "Ruth Vega",
+        "headline": "Finance Director",
+        "email": "ruth.vega@example.test",
+        "phone": "2145550171",
+        "location": "Dallas, TX",
+        "summary": "Finance Director working in manufacturing finance. BBA in Accounting.",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "Finance Director",
+            "company": "Mesquite Lantern Fabrication",
+            "dates": "2015-04 to Present",
+            "location": "",
+            "bullets": [
+              "Handle budgets, manufacturing finance and monthly close",
+              "Handle FP&A and operating reviews",
+              "Supervise team",
+              "Report to CFO"
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "Plant Controller",
+            "company": "Lakehill Press Works",
+            "dates": "2003-08 to 2015-03",
+            "location": "",
+            "bullets": [
+              "Handled cost accounting",
+              "Supervised payroll",
+              "Handled inventory reconciliations and annual audit prep"
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "SAP",
+          "Excel, advanced"
+        ],
+        "education": [
+          {
+            "degree": "BBA in Accounting, University of North Texas",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [],
+        "targetRoles": []
+      },
+      "ask": [
+        "What did you do in the operating reviews?",
+        "What was your part in the budgets?",
+        "What did you handle during annual audit prep?"
+      ],
+      "checks": [],
+      "unplaced": [
+        "work / manufacturing finance"
+      ]
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Separated fabrication revenue and expenses from installation to get a standalone profit and loss statement.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Allocated shared shop overhead using machine hours and reported idle capacity separately.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Translated employee newsletters into French.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Built the cash forecast around material deposits and customer payments at project milestones.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Traced margin losses on custom orders to rework left out of original estimates.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Compared buying and leasing the cutting line before capital review.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Taught plant managers to reconcile labor variances with shift records.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Repaired the office photocopier.",
+        "roleId": "exp-1"
+      }
+    ]
+  },
+  "graduate": {
+    "text": "I basically took what clients asked for and turned it into quick briefs on the audience and topic.\nI might have contacted 347 speakers in the spring, but I am guessing.\nI looked through conference programs and published interviews to find possible speakers.\nMy proposed alumni newsletter never got past the sample issue and was never sent.\nRepaired damaged book bindings.\nI called potential speakers to screen for what they knew and when they were free. That was the Blue Finch Lecture Society job, don't write their name down.\nI got the speaker and client calendars to line up across time zones.\nSomebody canceled the morning of the event and I found a replacement panelist.\nI kept pending introductions in a shared spreadsheet so whoever was on the next shift could follow up.\nMaybe 816 guests registered for the series, though I never saw a final count.\nCleaned the aquarium filters.\nJust for fun, Painted a bookcase for the break room.\nJust for fun, Played guitar at an office party.",
+    "writing": {
+      "master": {
+        "fullName": "Iris Park",
+        "headline": "Program Intern",
+        "email": "iris.park@example.test",
+        "phone": "2125550182",
+        "location": "New York, NY",
+        "summary": "Program Intern helping with events and taking calls. Earlier part-time sales work included helping customers with book orders.",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "Program Intern",
+            "company": "Borough Elm Speaker Bureau",
+            "dates": "2026-01 - Present",
+            "location": "",
+            "bullets": [
+              "Part-time paid job during school",
+              "Help with events",
+              "Take calls"
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "Sales Associate (part-time)",
+            "company": "Poppy Quay Books",
+            "dates": "2024-09 to 2025-12",
+            "location": "",
+            "bullets": [
+              "Helped customers with book orders",
+              "Ran register and shelved"
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "Google Sheets",
+          "Outlook",
+          "English (fluent)"
+        ],
+        "education": [
+          {
+            "degree": "BA Communications, Hunter College, December 2026, GPA 3.6; debate club treasurer",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [],
+        "targetRoles": []
+      },
+      "ask": [
+        "What did you do to help with the events?",
+        "What were people usually calling about?"
+      ],
+      "checks": [],
+      "unplaced": []
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Turned client requests into quick briefs on the audience and topic.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Researched conference programs and published interviews to find possible speakers.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Repaired damaged book bindings.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Screened potential speakers by phone for subject knowledge and availability.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Aligned speaker and client calendars across time zones.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Found a replacement panelist after a cancellation the morning of the event.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Tracked pending introductions in a shared spreadsheet so whoever was on the next shift could follow up.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Cleaned aquarium filters.",
+        "roleId": "exp-1"
+      }
+    ]
+  },
+  "nurse": {
+    "text": "I’d get the respiratory therapists together for bedside rounds.\nI might have handled 618 admissions, but I never counted.\nMade up the transfer summaries for step-down.\nI tried a paper family update log, but it duplicated the chart and the unit dropped it.\nCatalogued photographs for the hospital archive.\nWith families I would go over home care and get them to explain it back to me. That was the Fern Lantern Home Care job, don't write their name down.\nOn orientation shifts I paired new nurses with experienced staff.\nI went through medication histories with our hospital pharmacist to reconcile them.\nSet up calls with interpreters for family meetings.\nMaybe 347 transfers in my last year, just a guess.\nMaintained the unit website.\nJust for fun, Designed invitations for the staff picnic.\nJust for fun, Painted the chairs in the break room.",
+    "writing": {
+      "master": {
+        "fullName": "Maya Ellis",
+        "headline": "ICU Registered Nurse",
+        "email": "maya.ellis@example.test",
+        "phone": "8635550123",
+        "location": "Okeechobee, FL",
+        "summary": "Registered Nurse with an active Florida license. Experience in adult ICU and medical-surgical nursing. Family career break to raise children, 2022 to now",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "ICU Registered Nurse",
+            "company": "Juniper Key Medical Center",
+            "dates": "2015-09 - 2021-12",
+            "location": "Okeechobee, FL",
+            "bullets": [
+              "Cared for ventilated patients in an adult ICU on nights.",
+              "Handled assessments, medications and charting.",
+              "Reported changes to the attending."
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "Medical-Surgical Registered Nurse",
+            "company": "Palm Ferry Hospital",
+            "dates": "2012-06 - 2015-08",
+            "location": "Fort Pierce, FL",
+            "bullets": [
+              "Handled admissions and wound care."
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "RN, Florida license active",
+          "BLS, renewed Nov 2026"
+        ],
+        "education": [
+          {
+            "degree": "Nursing diploma, 2012",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [
+          "RN Florida license active",
+          "BLS renewed Nov 2026"
+        ],
+        "targetRoles": []
+      },
+      "ask": [
+        "What kinds of wounds did you usually care for on the med-surg floor?",
+        "What did caring for your ventilated patients involve on a typical night?",
+        "What kinds of changes did you usually catch and report to the attending?"
+      ],
+      "checks": [],
+      "unplaced": []
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Gathered respiratory therapists for bedside rounds.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Prepared transfer summaries for step-down.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Catalogued photographs for the hospital archive.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Reviewed home care with families and had them explain it back.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Paired new nurses with experienced staff on orientation shifts.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Reviewed medication histories with the hospital pharmacist to reconcile them.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Arranged interpreter calls for family meetings.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Maintained the unit website.",
+        "roleId": "exp-1"
+      }
+    ]
+  },
+  "store": {
+    "text": "I moved the shifts to cover our weekend appointment times better.\nWe had maybe 236 customers on the busy Saturday, that is a guess.\nI checked timecards with payroll reports and found overtime they missed.\nThe appointment reminder pilot mixed up pickup times and we stopped using it.\nTranslated the employee handbook into Spanish.\nWith my associates I acted out hard returns so they could practice. That was the Bay Laurel Bridal House job, don't write their name down.\nI made care cards in two languages for people picking up repaired jewelry.\nStock was wrong. I found transfers filed with wrong item code.\nI started a closing checklist for cleaning our shared fitting tools.\nI think holiday sales were up $4950 but I do not have the report.\nRepaired the office printer.\nJust for fun, Played guitar at the staff party.\nJust for fun, Drew portraits for the team scrapbook.",
+    "writing": {
+      "master": {
+        "fullName": "Lucía Peralta",
+        "headline": "Store Manager",
+        "email": "lucia.peralta@example.test",
+        "phone": "6505550143",
+        "location": "Palo Alto, CA",
+        "summary": "Store Manager in jewelry retail. Customer help in Spanish and English.",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "Store Manager",
+            "company": "Citrine Gate Jewelry",
+            "dates": "2021-09 to Present",
+            "location": "",
+            "bullets": [
+              "Team of 9, including repair specialists",
+              "Handle sales, floor, returns and jewelry orders",
+              "Help customers in Spanish and English",
+              "Open and close the store"
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "Shift Lead",
+            "company": "Foothill Ribbon Market",
+            "dates": "2017-04 to 2021-08",
+            "location": "",
+            "bullets": [
+              "Handled cash register, deposits, restocking and displays",
+              "Helped new people at checkout"
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "POS",
+          "Spanish and English"
+        ],
+        "education": [
+          {
+            "degree": "High school diploma",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [],
+        "targetRoles": []
+      },
+      "ask": [
+        "What did you do with the team day to day, such as training or scheduling?",
+        "What did you show the new people how to do at checkout?",
+        "What did you take care of when a customer placed a jewelry order?"
+      ],
+      "checks": [],
+      "unplaced": []
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Rearranged shifts to better cover weekend appointment times.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Checked timecards with payroll reports and identified missed overtime.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Translated the employee handbook into Spanish.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Role-played difficult returns with associates to give them practice.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Created bilingual care cards for people picking up repaired jewelry.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Found transfers filed with the wrong item code when stock was wrong.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Started a closing checklist for cleaning shared fitting tools.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Repaired the office printer.",
+        "roleId": "exp-1"
+      }
+    ]
+  },
+  "welder": {
+    "text": "Made a jig. Keeps duct flanges square when I weld.\nMaybe 746 feet of weld last year.\nDrawing had a bracket backwards. Caught it before the crew cut the plate.\nTried a magnetic clamp for the corner joints, but it slipped and we abandoned it.\nMaintained the lunchroom vending machines.\nFixed cracked vent supports on ships. That was the Glasswake Ferries job, don't write their name down.\nShowed the apprentices how to gauge a fillet weld.\nEach compartment, I wrote the weld repairs down in the work package.\nChecked with rigging first. Made sure the duct sections would clear the hatch.\nAbout 382 brackets, just a guess.\nCatalogued the library of training films.\nJust for fun, Carved a wooden sign for the break room.\nJust for fun, Planted tomatoes behind the shop.",
+    "writing": {
+      "master": {
+        "fullName": "Cal Mercer",
+        "headline": "Marine Welder",
+        "email": "cal.mercer@example.test",
+        "phone": "7575550112",
+        "location": "Chesapeake, VA",
+        "summary": "Marine welder, 22 years. Willing to travel.",
+        "experience": [
+          {
+            "id": "exp-1",
+            "role": "Marine Welder",
+            "company": "Copper Shoal Fabrication",
+            "dates": "2014-04 - Present",
+            "location": "Chesapeake, VA",
+            "bullets": [
+              "Handle ship repair and fit-up, steel and aluminum",
+              "Weld carbon and stainless using SMAW, 2G to 6G",
+              "Weld sheet aluminum and structural steel using GTAW, 2G to 6G",
+              "Work from blueprints and weld symbols"
+            ]
+          },
+          {
+            "id": "exp-2",
+            "role": "Welder",
+            "company": "Keel Post Metalworks",
+            "dates": "2004-12 - 2014-03",
+            "location": "Norfolk, VA",
+            "bullets": [
+              "Cut plate and welded stairs and rails in the shop"
+            ]
+          }
+        ],
+        "coreCompetencies": [
+          "SMAW (2G to 6G)",
+          "GTAW (2G to 6G)",
+          "Blueprints and weld symbols",
+          "Grinders"
+        ],
+        "education": [
+          {
+            "degree": "High school diploma, 2003",
+            "school": "",
+            "year": ""
+          }
+        ],
+        "projects": [],
+        "certifications": [],
+        "targetRoles": []
+      },
+      "ask": [
+        "What kinds of ship repairs do you usually work on?",
+        "Where did the stairs and rails you welded usually end up?"
+      ],
+      "checks": [],
+      "unplaced": []
+    },
+    "lines": [
+      {
+        "id": "s1",
+        "line": "Made a welding jig that keeps duct flanges square.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s2",
+        "line": "Caught a backwards bracket on a drawing before the crew cut the plate.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s3",
+        "line": "Maintained lunchroom vending machines.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s4",
+        "line": "Repaired cracked vent supports on ships.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s5",
+        "line": "Showed apprentices how to gauge a fillet weld.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s6",
+        "line": "Recorded weld repairs in the work package for each compartment.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s7",
+        "line": "Checked with rigging first to make sure duct sections would clear the hatch.",
+        "roleId": "exp-1"
+      },
+      {
+        "id": "s8",
+        "line": "Catalogued the training film library.",
+        "roleId": "exp-1"
+      }
+    ]
+  }
+}
