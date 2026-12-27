@@ -56,4 +56,5 @@
 
 - **Local/Cloud Check:** Run `npm run build` before pushing any changes.
 - **Checks:** `.github/workflows/checks.yml` runs lint, tests (once there are any) and the build on every pull request, and again before every deploy. If it fails, nothing goes live.
+- **Extension download:** `public/youdoyou-linkedin-clipper.zip` is not in git. `npm run dev` and `npm run build` pack it from `chrome-extension/`, so the site always serves the current code, and the site reads the version it shows from `chrome-extension/manifest.json`. A pull request that changes the extension must raise that version (and the copies `tests/extension-download.test.mjs` names), or its checks fail: the version is how people who already installed it hear about an update.
 - **Automatic Production Deployment:** Every push to `main` triggers `.github/workflows/deploy.yml`, which pulls production settings from Vercel, builds, and deploys directly to **`https://youdoyou.joewilson.ai`**. No local Mac is required to ship changes.

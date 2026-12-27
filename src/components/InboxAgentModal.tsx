@@ -28,6 +28,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { EXTENSION_VERSION } from "@/lib/extension-version";
 import type { StoredAiSettings } from "@/lib/storage";
 import type {
   ApplicationWorkspace,
@@ -780,7 +781,7 @@ function InboxAgentModalContent({
                   )}
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-ink-2">
-                  Drop <code className="rounded-md border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">.eml</code> files, paste recruiter threads or job digests, or sync directly from LinkedIn Messaging &amp; Notifications via Chrome Sidekick v2.1.
+                  Drop <code className="rounded-md border border-hairline bg-surface-well px-1.5 py-0.5 font-mono text-[11px] text-ink-1">.eml</code> files, paste recruiter threads or job digests, or sync directly from LinkedIn Messaging &amp; Notifications via Chrome Sidekick v{EXTENSION_VERSION}.
                 </p>
               </div>
             </div>
@@ -1062,7 +1063,7 @@ function InboxAgentModalContent({
                     </code>
                     , the{" "}
                     <strong className="font-semibold text-ink-1">
-                      YouDoYou Chrome Sidekick v2.1
+                      YouDoYou Chrome Sidekick v{EXTENSION_VERSION}
                     </strong>{" "}
                     floating pill captures the open thread in 1 click and syncs
                     it right here.
@@ -1076,7 +1077,7 @@ function InboxAgentModalContent({
                         className="ydy-tint-btn inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold"
                       >
                         <Puzzle className="h-3.5 w-3.5" />
-                        Install Chrome Sidekick v2.1
+                        Install Chrome Sidekick v{EXTENSION_VERSION}
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     ) : (
