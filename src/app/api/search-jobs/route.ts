@@ -336,26 +336,23 @@ export async function POST(request: Request) {
       }
     );
 
-    // One row per company and title. The employer's own posting wins over a feed's copy.
+    // One row per company and title. The employer's own posting wins over a feed's
+    // copy, then the better match, then the newer one.
     const isFeed = (hit: LiveJobSearchHit) => hit.sourceAts === "direct";
+    const bestFirst = (a: LiveJobSearchHit, b: LiveJobSearchHit) =>
+      b.matchScoreHint - a.matchScoreHint ||
+      b.publishedAt.localeCompare(a.publishedAt);
     const best = new Map<string, LiveJobSearchHit>();
     for (const hit of rawHits) {
       const key = `${hit.company.toLowerCase()}::${hit.title.toLowerCase()}`;
       const kept = best.get(key);
-      if (
-        !kept ||
-        (isFeed(kept) && !isFeed(hit)) ||
-        (isFeed(kept) === isFeed(hit) && hit.matchScoreHint > kept.matchScoreHint)
-      ) {
-        best.set(key, hit);
-      }
+      const order = kept
+        ? Number(isFeed(hit)) - Number(isFeed(kept)) || bestFirst(hit, kept)
+        : -1;
+      if (order < 0) best.set(key, hit);
     }
     const deduped = Array.from(best.values())
-      .sort(
-        (a, b) =>
-          b.matchScoreHint - a.matchScoreHint ||
-          b.publishedAt.localeCompare(a.publishedAt)
-      )
+      .sort(bestFirst)
       .slice(0, 50);
 
     return NextResponse.json({

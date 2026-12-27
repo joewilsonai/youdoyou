@@ -118,3 +118,10 @@ test("a search ranks jobs from every kind of source and drops the feed's copy", 
   const us = await search({ query: "customer success", location: "US" });
   assert.deepEqual(us.jobs.map((j) => j.id).sort(), ["gh-1", "lever-o"]);
 });
+
+test("of two equal postings, the newer one is shown", async () => {
+  const job = (id, updated_at) => ({ id, title: "Customer Success Manager", absolute_url: "x", updated_at, content: "Same text" });
+  answer({ "boards/gitlab/": { jobs: [job(1, "2026-10-01"), job(2, "2026-12-20"), job(3, "2026-11-01")] } });
+  const res = await POST(new Request("http://x", { method: "POST", body: JSON.stringify({ query: "customer success" }) }));
+  assert.deepEqual((await res.json()).jobs.map((j) => j.id), ["gh-2"]);
+});
