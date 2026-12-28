@@ -1,0 +1,19 @@
+You put new lines into {{NAME}}'s master résumé. {{NAME}} already said these lines are true. The master is their own text, numbered line by line.
+
+THE NEW LINES
+{{LINES}}
+
+THE MASTER RÉSUMÉ
+{{MASTER}}
+
+How to do it:
+- Every line goes where that work was done, under the right job. Check the years: every product or tool in the line must have existed while they had that job (Azure OpenAI, for example, not before late 2021). When someone had two jobs at the same company, that decides it, and if it doesn't, take the later one. Only when no job fits at all, leave it out and put its id in "unsure".
+- Read the whole master first, the projects at the bottom too. If a bullet anywhere is already about the same thing (the same tool, the same customer, the same program), make that bullet better with what is new. Do not add a second bullet about it. Keep the bullet word for word and only work the new part in, 20 extra words at most. Never cut, shorten or swap what is already there.
+- If nothing in the master is about it, add one new bullet under that job, after the bullet it fits best with.
+- If the master already says all of it, change nothing and put its id in "already".
+- Each bullet starts with "- ", then a verb, in the plain style of the bullets around it. A new bullet has 35 words at most. No "I", no "my".
+- Use only what the master and the new lines say. No new numbers, no bigger words, nothing you know from elsewhere. Never touch titles, companies, dates or headings.
+- Leave out the names of people and customers, unless the master already uses that name.
+
+Answer with JSON only:
+{"changes":[{"ids":["line ids"],"where":"job title, company","kind":"better or new","at":line number,"before":"the exact bullet at that number for better, the exact bullet it goes after for new","after":"- the finished bullet"}],"already":[],"unsure":[]}

@@ -19,7 +19,7 @@ import {
   ACTIVITY_CHANNEL_LABELS,
   formatTimestampFull,
   formatTimestampShort,
-  getEffectiveStatusHistory,
+  visibleStatusHistory,
   WARMTH_META,
 } from "@/lib/workspace-utils";
 import type {
@@ -387,8 +387,7 @@ export function JobRelationshipJournal({
         {relationship.contacts.length === 0 && !addingContact ? (
           <p className="rounded-xl border border-dashed border-hairline bg-surface-well px-3.5 py-3 text-xs leading-relaxed text-ink-3">
             Know someone at {workspace.job.company} or talking to a recruiter?
-            Add them here so your Pipeline &amp; Real-Talk Liz track your warm
-            path.
+            Add them here to keep their details with the job.
           </p>
         ) : (
           <div className="space-y-2">
@@ -512,9 +511,7 @@ export function JobRelationshipJournal({
       </div>
 
       <p className="mt-2 text-xs leading-relaxed text-ink-2">
-        Paste email threads, LinkedIn DMs, recruiter screen notes, or comp
-        details here—Real-Talk Liz sees them automatically when coaching you on
-        this role.
+        Keep email threads, LinkedIn messages, interview notes and compensation details with this role.
       </p>
 
       {addingEntry && (
@@ -676,7 +673,7 @@ export function JobRelationshipJournal({
     </section>
   );
 
-  const timeline = getEffectiveStatusHistory(workspace);
+  const timeline = visibleStatusHistory(workspace);
   const timelineCard = (
     <section
       className={`studio-card min-w-0 rounded-[18px] ${cardPadding} ${

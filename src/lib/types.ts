@@ -1,4 +1,4 @@
-export type VerdictLevel = "strong_apply" | "apply_tailored" | "stretch" | "skip";
+export type VerdictLevel = "review" | "strong_apply" | "apply_tailored" | "stretch" | "skip";
 
 export type TrackerStatus =
   | "evaluated"
@@ -44,6 +44,14 @@ export interface EducationItem {
 }
 
 export interface MasterResume {
+  /** Reviewed facts. Never used as an independent source for removed entries. */
+  confirmedFacts?: Array<{
+    kind: "summary" | "headline" | "competency" | "bullet";
+    text: string;
+    roleId?: string;
+    source: "user";
+    at: string;
+  }>;
   fullName: string;
   headline: string;
   email: string;
@@ -126,6 +134,8 @@ export interface FitAxis {
 }
 
 export interface RequirementMatch {
+  severity?: "low" | "medium" | "high";
+  roleId?: string;
   requirement: string;
   status: "verified" | "partial" | "missing";
   evidenceQuote: string;
@@ -149,6 +159,7 @@ export interface StarStory {
 }
 
 export interface EvaluationReport {
+  fitModel?: { version: 1; estimate: number; evidenceOnly?: boolean };
   overallScore: number; // 1.0 - 5.0
   verdict: VerdictLevel;
   verdictHeadline: string;
@@ -164,6 +175,8 @@ export interface EvaluationReport {
     titleSignal: string;
   };
   blockE_tailorPlan: {
+    edits?: import("./resume-writing").EditChoice[];
+    proof?: { requirement: string; roleId: string; sourceRole: string; quote: string }[];
     summaryAngle: string;
     keywordsToGround: string[];
     bulletsToLeadWith: string[];
@@ -181,6 +194,9 @@ export interface EvaluationReport {
     promptInjectionQuote?: string;
   };
   blockH_application: {
+    coverLetter?:string;
+    headline?:string;
+    about?:string;
     coverNote: string;
     outreachMessage: string;
     applicationQuestions: Array<{
@@ -289,6 +305,11 @@ export interface StatusHistoryEntry {
 }
 
 export interface ApplicationWorkspace {
+  letterReason?: { jobId: string; company: string; title: string; text: string };
+  letterField?: import("./letter-requirements").LetterField;
+  companyPage?: { company: string; url: string; checkedAt: string; excerpts: string[] };
+  fromAlert?: boolean;
+  resumePending?:boolean;
   id: string;
   isDemo?: boolean;
   job: JobPosting;

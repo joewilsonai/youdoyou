@@ -1,5 +1,5 @@
-import { YouDoYouStudio } from "@/components/YouDoYouStudio";
+import { HomePath } from "@/components/HomePath";
 
 export default function HomePage() {
-  return <YouDoYouStudio />;
+  return <HomePath />;
 }

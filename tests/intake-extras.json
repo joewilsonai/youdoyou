@@ -1,0 +1,290 @@
+{
+  "welder": {
+    "stories": [
+      {
+        "said": "Made a jig. Keeps duct flanges square when I weld.",
+        "fact": "Built a jig to hold duct flanges square during welding."
+      },
+      {
+        "said": "Drawing had a bracket backwards. Caught it before the crew cut the plate.",
+        "fact": "Flagged a reversed bracket on a drawing before the crew cut the plate."
+      },
+      {
+        "said": "Fixed cracked vent supports on ships. That was the Glasswake Ferries job, don't write their name down.",
+        "fact": "Repaired cracked ventilation supports aboard ships."
+      },
+      {
+        "said": "Showed the apprentices how to gauge a fillet weld.",
+        "fact": "Taught apprentices to check fillet welds with a gauge."
+      },
+      {
+        "said": "Each compartment, I wrote the weld repairs down in the work package.",
+        "fact": "Logged weld repairs against the work package for each compartment."
+      },
+      {
+        "said": "Checked with rigging first. Made sure the duct sections would clear the hatch.",
+        "fact": "Checked hatch clearances with the rigging crew before moving duct sections."
+      }
+    ],
+    "unrelated": [
+      "Maintained the lunchroom vending machines.",
+      "Catalogued the library of training films."
+    ],
+    "personal": [
+      "Carved a wooden sign for the break room.",
+      "Planted tomatoes behind the shop."
+    ]
+  },
+  "nurse": {
+    "stories": [
+      {
+        "said": "I’d get the respiratory therapists together for bedside rounds.",
+        "fact": "Coordinated bedside rounds with respiratory therapists."
+      },
+      {
+        "said": "Made up the transfer summaries for step-down.",
+        "fact": "Prepared transfer summaries for the step-down unit."
+      },
+      {
+        "said": "With families I would go over home care and get them to explain it back to me. That was the Fern Lantern Home Care job, don't write their name down.",
+        "fact": "Used teach-back to review home care instructions with families."
+      },
+      {
+        "said": "On orientation shifts I paired new nurses with experienced staff.",
+        "fact": "Paired newly hired nurses with experienced staff during orientation shifts."
+      },
+      {
+        "said": "I went through medication histories with our hospital pharmacist to reconcile them.",
+        "fact": "Reconciled medication histories with the hospital pharmacist."
+      },
+      {
+        "said": "Set up calls with interpreters for family meetings.",
+        "fact": "Organized interpreter calls for family meetings."
+      }
+    ],
+    "unrelated": [
+      "Catalogued photographs for the hospital archive.",
+      "Maintained the unit website."
+    ],
+    "personal": [
+      "Designed invitations for the staff picnic.",
+      "Painted the chairs in the break room."
+    ]
+  },
+  "callcenter": {
+    "stories": [
+      {
+        "said": "Okay, so, the phones were all over the place, and then you have lunch and the afternoon rush, so I matched agent schedules to when the calls actually came in.",
+        "fact": "Matched agent schedules to call volume by time of day."
+      },
+      {
+        "said": "Reminders, that was another thing, for appointments, I wrote the scripts in both languages.",
+        "fact": "Wrote bilingual scripts for appointment reminders."
+      },
+      {
+        "said": "Sometimes a clinic lost the phones and, well, I worked with IT to reroute the calls. That was the Blue Finch Orthopedics job, don't write their name down.",
+        "fact": "Worked with IT to reroute calls during clinic phone outages."
+      },
+      {
+        "said": "When an agent messed up a booking we'd pull a recording and I'd use it to coach them.",
+        "fact": "Used recorded calls to coach agents on booking errors."
+      },
+      {
+        "said": "All those common scheduling mistakes, I turned them into a workbook for new hires.",
+        "fact": "Built an onboarding workbook from common scheduling mistakes."
+      },
+      {
+        "said": "We had abandoned calls, so I lined those up with the staffing records to find holes in coverage.",
+        "fact": "Compared abandoned calls with staffing records to identify coverage gaps."
+      }
+    ],
+    "unrelated": [
+      "Maintained the office aquarium.",
+      "Catalogued old publicity photos for the company archive."
+    ],
+    "personal": [
+      "Decorated the lobby for the holidays.",
+      "Grew herbs on the office windowsill."
+    ]
+  },
+  "army": {
+    "stories": [
+      {
+        "said": "I tracked recurring delivery delays back to pickup times being out of sync with gate hours.",
+        "fact": "Traced repeated delivery delays to a mismatch between pickup times and gate hours."
+      },
+      {
+        "said": "Made an Excel pivot, late shipments by carrier.",
+        "fact": "Built an Excel pivot table showing late shipments by carrier."
+      },
+      {
+        "said": "Matched freight invoices against signed PODs and flagged duplicate charges. That was the Kittiwake Field Supply job, don't write their name down.",
+        "fact": "Matched freight invoices to signed delivery records and flagged duplicate charges."
+      },
+      {
+        "said": "Winter road closures, I went over alternate routes with dispatch.",
+        "fact": "Compared alternate routes with dispatchers during winter road closures."
+      },
+      {
+        "said": "Briefed maintenance NCOs on which parts shortages could hold up repairs.",
+        "fact": "Briefed maintenance supervisors on which parts shortages could delay repairs."
+      },
+      {
+        "said": "Showed incoming clerks how to reconcile missing shipment scans.",
+        "fact": "Trained incoming clerks to reconcile missing shipment scans."
+      }
+    ],
+    "unrelated": [
+      "Repaired a broken projector in the briefing room.",
+      "Digitized old photographs for the unit archive."
+    ],
+    "personal": [
+      "Played guitar at the unit picnic.",
+      "Restored a display cabinet for the day room."
+    ]
+  },
+  "developer": {
+    "stories": [
+      {
+        "said": "It was just a little CLI I built to make local dev environments from project templates.",
+        "fact": "Built a command-line tool that creates local development environments from project templates."
+      },
+      {
+        "said": "I only added the role checks to our internal build API.",
+        "fact": "Added role checks to an internal build API."
+      },
+      {
+        "said": "Just wrote some regression tests around expired login sessions. That was the Rosekiln Transit Group job, don't write their name down.",
+        "fact": "Wrote regression tests for expired login sessions."
+      },
+      {
+        "said": "I sat down with the engineers to map where onboarding got stuck and simplified the setup docs.",
+        "fact": "Worked with engineers to map where onboarding stalled and simplified setup instructions."
+      },
+      {
+        "said": "Added structured logs so we could figure out why background jobs failed.",
+        "fact": "Added structured logs to diagnose failed background jobs."
+      },
+      {
+        "said": "I did put together some tests comparing coding assistant suggestions with the fixes we actually accepted.",
+        "fact": "Created a test suite comparing coding assistant suggestions against accepted fixes."
+      }
+    ],
+    "unrelated": [
+      "Translated the employee handbook into French.",
+      "Repaired the kitchen dishwasher."
+    ],
+    "personal": [
+      "Planted herbs on the office balcony.",
+      "Painted a mural in the lunchroom."
+    ]
+  },
+  "store": {
+    "stories": [
+      {
+        "said": "I moved the shifts to cover our weekend appointment times better.",
+        "fact": "Adjusted shift coverage to match weekend appointment traffic."
+      },
+      {
+        "said": "I checked timecards with payroll reports and found overtime they missed.",
+        "fact": "Caught missed overtime by comparing timecards with payroll reports."
+      },
+      {
+        "said": "With my associates I acted out hard returns so they could practice. That was the Bay Laurel Bridal House job, don't write their name down.",
+        "fact": "Coached associates through difficult returns using role-play."
+      },
+      {
+        "said": "I made care cards in two languages for people picking up repaired jewelry.",
+        "fact": "Created bilingual care cards for customers collecting repaired jewelry."
+      },
+      {
+        "said": "Stock was wrong. I found transfers filed with wrong item code.",
+        "fact": "Traced a stock discrepancy to transfers recorded under the wrong item code."
+      },
+      {
+        "said": "I started a closing checklist for cleaning our shared fitting tools.",
+        "fact": "Introduced a closing checklist for cleaning shared fitting tools."
+      }
+    ],
+    "unrelated": [
+      "Translated the employee handbook into Spanish.",
+      "Repaired the office printer."
+    ],
+    "personal": [
+      "Played guitar at the staff party.",
+      "Drew portraits for the team scrapbook."
+    ]
+  },
+  "finance": {
+    "stories": [
+      {
+        "said": "Yes, I split out fabrication revenue and expenses from installation to get a standalone P&L. Obviously.",
+        "fact": "Separated fabrication revenue and expenses from installation work to produce a standalone profit and loss statement."
+      },
+      {
+        "said": "I used machine hours for shared shop overhead. Idle capacity I reported separately.",
+        "fact": "Allocated shared shop overhead by machine hours and reported idle capacity separately."
+      },
+      {
+        "said": "The cash forecast? I built it around material deposits and the customer payments at project milestones. That was the Nettle Ridge Turbine Works job, don't write their name down.",
+        "fact": "Built a cash forecast around material deposits and customer payments at project milestones."
+      },
+      {
+        "said": "I traced the margin losses on custom orders to rework left out of the original estimates.",
+        "fact": "Traced margin losses on custom orders to rework omitted from original estimates."
+      },
+      {
+        "said": "Before capital review I compared buying and leasing the cutting line. That's what I did.",
+        "fact": "Compared lease and purchase costs for a cutting line before the capital review."
+      },
+      {
+        "said": "Yes, I taught the plant managers how to reconcile labor variances with the shift records.",
+        "fact": "Taught plant managers to reconcile labor variances against shift records."
+      }
+    ],
+    "unrelated": [
+      "Translated employee newsletters into French.",
+      "Repaired the office photocopier."
+    ],
+    "personal": [
+      "Sang in the office choir.",
+      "Planted a flower bed at the entrance."
+    ]
+  },
+  "graduate": {
+    "stories": [
+      {
+        "said": "I basically took what clients asked for and turned it into quick briefs on the audience and topic.",
+        "fact": "Turned client requests into short briefs describing the audience and topic."
+      },
+      {
+        "said": "I looked through conference programs and published interviews to find possible speakers.",
+        "fact": "Researched potential speakers using conference programs and published interviews."
+      },
+      {
+        "said": "I called potential speakers to screen for what they knew and when they were free. That was the Blue Finch Lecture Society job, don't write their name down.",
+        "fact": "Screened speakers by phone for subject knowledge and availability."
+      },
+      {
+        "said": "I got the speaker and client calendars to line up across time zones.",
+        "fact": "Coordinated speaker and client calendars across time zones."
+      },
+      {
+        "said": "Somebody canceled the morning of the event and I found a replacement panelist.",
+        "fact": "Found a replacement panelist after a cancellation on the morning of an event."
+      },
+      {
+        "said": "I kept pending introductions in a shared spreadsheet so whoever was on the next shift could follow up.",
+        "fact": "Tracked pending introductions in a shared spreadsheet so colleagues could follow up between shifts."
+      }
+    ],
+    "unrelated": [
+      "Repaired damaged book bindings.",
+      "Cleaned the aquarium filters."
+    ],
+    "personal": [
+      "Painted a bookcase for the break room.",
+      "Played guitar at an office party."
+    ]
+  }
+}

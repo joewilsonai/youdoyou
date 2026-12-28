@@ -1,0 +1,30 @@
+:root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #101A33; color: #faf9f7; }
+* { box-sizing: border-box; }
+body { font: inherit; margin: 0; min-height: 100vh; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+html { scroll-padding-bottom: 200px; }
+header, main, footer { padding: 16px 18px; }
+main { flex: 1; padding-top: 0; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; color: #FFC629; }
+h1 { font-size: 24px; letter-spacing: -.03em; margin: 16px 0 4px; }
+h2 { font-size: 17px; margin: 20px 0 8px; }
+p { margin: 3px 0; color: #c6c8ce; }
+#status { color: #DDF5FF; border-left: 3px solid #88CEEE; padding: 4px 0 4px 12px; }
+.item { display: block; padding: 12px 0; border-bottom: 1px solid #364663; }
+label.item { cursor: pointer; display: grid; gap: 12px; grid-template-columns: 20px minmax(0, 1fr); }
+input[type=checkbox] { margin: 2px 0; width: 19px; height: 19px; accent-color: #FFC629; }
+.value, #job { white-space: pre-wrap; }
+#job { font-size: 13px; color: #B5C9E6; }
+#job::first-line { color: #FFF; font-size: 15px; font-weight: 650; }
+.value { margin-top: 4px; color: #faf9f7; unicode-bidi: plaintext; }
+strong { color: #e6e6eb; font-weight: 600; }
+small, footer p { font-size: 14px; color: #b7bac2; display: block; }
+button, input { border: 1px solid #50545e; border-radius: 10px; font: inherit; padding: 10px; color: inherit; background: #1F3156; width: 100%; margin: 8px 0 0; }
+button { cursor: pointer; font-weight: 620; }
+button:hover { border-color: #FFC629; }
+button:focus-visible, input:focus-visible { outline: 3px solid #FFC629; outline-offset: 3px; }
+button:disabled { cursor: default; opacity: .54; }
+footer { background: #101A33; border-top: 1px solid #42567A; padding-top: 5px; position: sticky; bottom: 0; }
+footer p { margin-top: 10px; }
+#fill, #fill[hidden] + #preview { color: #101A33; background: #FFC629; border-color: transparent; }
+#fill:hover, #fill[hidden] + #preview:hover { background: #FFDA6D; }
+@media (max-height: 480px) { footer { position: static; } }

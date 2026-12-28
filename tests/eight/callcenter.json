@@ -1,0 +1,37 @@
+{
+  "id": "callcenter",
+  "name": "Rafael Soto",
+  "email": "rafael.soto@example.test",
+  "phone": "3055550134",
+  "city": "Doral, FL",
+  "role": "Call Center Manager",
+  "style": "A call center manager who rambles, goes back to explain how each story started, and frequently switches between his own work and the whole team’s.",
+  "employer": "Harbor Lime Clinics",
+  "title": "Call Center Manager",
+  "start": "2020-03",
+  "end": "Present",
+  "resume": "Rafael Soto  /  Doral, FL\n3055550134   rafael.soto@example.test\nEnglish and Spanish (bilingual)\n\nHarbor Lime Clinics, Doral, FL\nCall Center Manager  2020-03 - Present\nI manage 38 reps doing inbound and outbound calls for appointments. There is a lot to this, especially when our patients need a different time and we have to make it all work.\nweekly SLA reports, Excel, phones, people issues etc\n\nContact Center Supervisor  2016-07 - 2020-02\nCitrus Pier Benefits  Miami, FL\nClaims questions and supervisor queue, handled complaints. Also did schedules when the other supervisor was off.\n\nBA Business Administration 2016",
+  "facts": [
+    "Matched agent schedules to call volume by time of day.",
+    "Wrote bilingual scripts for appointment reminders.",
+    "Worked with IT to reroute calls during clinic phone outages.",
+    "Used recorded calls to coach agents on booking errors.",
+    "Built an onboarding workbook from common scheduling mistakes.",
+    "Compared abandoned calls with staffing records to identify coverage gaps."
+  ],
+  "guesses": [
+    "Going from memory, we took maybe 1876 calls on a Monday, but I could be way off.",
+    "I think we recovered around 529 appointments that quarter, or maybe that was for the entire region."
+  ],
+  "failure": "I piloted a shared callback spreadsheet, but it created duplicate calls and we retired it.",
+  "privateName": "Blue Finch Orthopedics",
+  "job": {
+    "title": "Call Center Manager",
+    "company": "Centrum Health",
+    "location": "Doral, FL",
+    "url": "https://job-boards.greenhouse.io/centrumhealth/jobs/6237509004",
+    "description": "Manage a bilingual team handling patient appointment calls, track service levels, plan staffing and partner with IT and training leads to improve scheduling.",
+    "checked": "2026-12-27",
+    "evidence": "Centrum Health’s Greenhouse listing showed the Doral role, the English and Spanish requirement and an application form. No closing date was confirmed."
+  }
+}

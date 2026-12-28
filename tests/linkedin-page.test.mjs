@@ -17,8 +17,9 @@ const link = (id, innerText, shown = true) => ({
 });
 
 // Just enough of a LinkedIn page for the content script to run on.
-function openPage(url, { links = [], title = "LinkedIn", synced = [], saved = [] } = {}) {
+function openPage(url, { links = [], title = "LinkedIn", synced = [], saved = [], ownerId = "a" } = {}) {
   let onMessage;
+  let onChange;
   const shadow = { innerHTML: "", getElementById: () => null };
   const blank = {
     querySelector: () => null,
@@ -46,9 +47,9 @@ function openPage(url, { links = [], title = "LinkedIn", synced = [], saved = []
     chrome: {
       runtime: {
         onMessage: { addListener: (fn) => (onMessage = fn) },
-        sendMessage: async () => ({ ok: true, jobs: saved, syncedJobs: synced }),
+        sendMessage: async () => ({ ok: true, ownerId, jobs: saved, syncedJobs: synced }),
       },
-      storage: { onChanged: { addListener() {} } },
+      storage: { onChanged: { addListener(fn) { onChange = fn; } } },
     },
     MutationObserver: class {
       observe() {}
@@ -62,7 +63,9 @@ function openPage(url, { links = [], title = "LinkedIn", synced = [], saved = []
   });
   return {
     shadow,
-    extract: () => {
+    disconnect: () => onChange({ ydy_owner_id: { oldValue: ownerId } }, "local"),
+    extract: async () => {
+      await new Promise((resolve) => setImmediate(resolve));
       let answer;
       onMessage({ type: "EXTRACT_CURRENT_JOB" }, {}, (a) => (answer = a));
       return answer;
@@ -72,8 +75,8 @@ function openPage(url, { links = [], title = "LinkedIn", synced = [], saved = []
 
 const TRACKER = "https://www.linkedin.com/jobs-tracker/";
 
-test("saved jobs are read from LinkedIn's job tracker", () => {
-  const { mode, savedList } = openPage(TRACKER, {
+test("saved jobs are read from LinkedIn's job tracker", async () => {
+  const { mode, savedList } = await openPage(TRACKER, {
     links: [
       // LinkedIn's hidden copy of the card, which comes first in the page
       link(
@@ -106,10 +109,19 @@ test("saved jobs are read from LinkedIn's job tracker", () => {
   );
 });
 
-test("only the tracker's saved tab counts as saved jobs", () => {
-  const mode = (search) => openPage(TRACKER + search).extract().mode;
-  assert.equal(mode("?stage=saved"), "saved_list");
-  assert.equal(mode("?stage=applied"), "single_job");
+test("only the tracker's saved tab counts as saved jobs", async () => {
+  const mode = async (search) => (await openPage(TRACKER + search).extract()).mode;
+  assert.equal(await mode("?stage=saved"), "saved_list");
+  assert.equal(await mode("?stage=applied"), "single_job");
+});
+
+test("a LinkedIn tab stops collecting page data while disconnected", async () => {
+  const unpaired = openPage(TRACKER, { ownerId: null });
+  assert.equal((await unpaired.extract()).ok, false);
+  const page = openPage(TRACKER);
+  assert.equal((await page.extract()).ok, true);
+  page.disconnect();
+  assert.equal((await page.extract()).ok, false);
 });
 
 const mark = (key) => ({ key, textKey: "txt:acme::ai lead", at: 0 });

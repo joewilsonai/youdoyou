@@ -1,3 +1,7 @@
+if (typeof importScripts === "function") importScripts("forms-policy.js");
+
+const FORM_SESSION = "ydy_form_session";
+const FORM_PROGRESS = "ydy_form_progress";
 const STORAGE_JOBS_KEY = "ydy_saved_jobs";
 const STORAGE_APP_URL_KEY = "ydy_app_url";
 const STORAGE_PENDING_EVAL_KEY = "ydy_pending_evaluate_id";
@@ -6,52 +10,41 @@ const STORAGE_INBOX_CAPTURES_KEY = "ydy_inbox_captures";
 const STORAGE_PENDING_OPEN_INBOX_KEY = "ydy_pending_open_inbox";
 const STORAGE_SYNCED_KEY = "ydy_synced_jobs";
 const STORAGE_SYNC_STATUS_KEY = "ydy_sync_status";
+const STORAGE_OWNER_KEY = "ydy_owner_id";
+const PERSONAL_KEYS = [
+  STORAGE_OWNER_KEY, STORAGE_JOBS_KEY, STORAGE_SYNCED_KEY, STORAGE_SYNC_STATUS_KEY,
+  STORAGE_PENDING_EVAL_KEY, STORAGE_APPLY_PACKET_KEY, STORAGE_INBOX_CAPTURES_KEY,
+  STORAGE_PENDING_OPEN_INBOX_KEY,
+];
 
-const DEFAULT_APP_URL = "https://youdoyou.joewilson.ai";
+const registered = chrome.runtime.getManifest().content_scripts;
+const patternsFor = file => registered.find(script => script.js.includes(file)).matches;
+const YOUDOYOU_URL_PATTERNS = patternsFor("content-youdoyou.js");
+const LINKEDIN_URL_PATTERNS = patternsFor("content-linkedin.js");
+const SITES = YOUDOYOU_URL_PATTERNS.map(pattern => new URL(pattern).origin);
+const [DEFAULT_APP_URL, PREVIOUS_APP_URL] = SITES;
 const MAX_SAVED_JOBS = 100;
 const MAX_SYNCED_MARKS = 500;
 const SYNC_TIMEOUT_MS = 20000;
 const MAX_INBOX_CAPTURES = 50;
 const MAX_JOB_CONTACTS = 25;
 
-const YOUDOYOU_URL_PATTERNS = [
-  "https://youdoyou.joewilson.ai/*",
-  "http://localhost:3000/*",
-];
-
-const LINKEDIN_URL_PATTERNS = [
-  "https://www.linkedin.com/*",
-  "https://linkedin.com/*",
-];
-
-const ATS_URL_PATTERNS = [
-  "https://*.greenhouse.io/*",
-  "https://*.lever.co/*",
-  "https://*.ashbyhq.com/*",
-  "https://*.myworkdayjobs.com/*",
-  "https://*.icims.com/*",
-  "https://*.smartrecruiters.com/*",
-  "https://*.workable.com/*",
-  "https://*.bamboohr.com/*",
-  "https://*.jobvite.com/*",
-  "https://*.rippling.com/*",
-  "https://*.breezy.hr/*",
-  "https://*.recruitee.com/*",
-  "https://*.dover.com/*",
-];
-
 function normalizeAppUrl(url) {
-  const raw = String(url || "").trim().replace(/\/+$/, "");
-  if (!raw) return DEFAULT_APP_URL;
   try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return DEFAULT_APP_URL;
-    }
-    return parsed.origin;
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
+      SITES.includes(parsed.origin) ? parsed.origin : null;
   } catch {
-    return DEFAULT_APP_URL;
+    return null;
   }
+}
+
+// Older builds left the selected destination unset for the original site.
+// Never silently reroute a paired account or its local queue to a new host.
+function selectedSite(data) {
+  const saved = data[STORAGE_APP_URL_KEY];
+  if (saved === undefined) return data[STORAGE_OWNER_KEY] ? PREVIOUS_APP_URL : DEFAULT_APP_URL;
+  return SITES.includes(saved) ? saved : null;
 }
 
 function sanitizeHttpUrl(url, maxLen = 300) {
@@ -185,23 +178,22 @@ function mergeOptionalCount(prevVal, nextVal) {
 
 async function getState() {
   const data = await chrome.storage.local.get([
+    STORAGE_OWNER_KEY,
     STORAGE_JOBS_KEY,
     STORAGE_APP_URL_KEY,
     STORAGE_PENDING_EVAL_KEY,
-    STORAGE_APPLY_PACKET_KEY,
     STORAGE_INBOX_CAPTURES_KEY,
     STORAGE_PENDING_OPEN_INBOX_KEY,
   ]);
   const jobs = Array.isArray(data[STORAGE_JOBS_KEY]) ? data[STORAGE_JOBS_KEY] : [];
-  const appUrl = normalizeAppUrl(data[STORAGE_APP_URL_KEY] || DEFAULT_APP_URL);
+  const appUrl = selectedSite(data);
+  const ownerId = data[STORAGE_OWNER_KEY];
+  if (!ownerId || !appUrl) {
+    return { ownerId: null, appUrl: appUrl || DEFAULT_APP_URL, jobs: [], inboxItems: [], applyPacket: null };
+  }
   const pendingEvaluateId =
     typeof data[STORAGE_PENDING_EVAL_KEY] === "string"
       ? data[STORAGE_PENDING_EVAL_KEY]
-      : null;
-  const applyPacket =
-    data[STORAGE_APPLY_PACKET_KEY] &&
-    typeof data[STORAGE_APPLY_PACKET_KEY] === "object"
-      ? data[STORAGE_APPLY_PACKET_KEY]
       : null;
   const inboxItems = Array.isArray(data[STORAGE_INBOX_CAPTURES_KEY])
     ? data[STORAGE_INBOX_CAPTURES_KEY]
@@ -210,10 +202,10 @@ async function getState() {
     data[STORAGE_PENDING_OPEN_INBOX_KEY] === "1" ? "1" : null;
 
   return {
+    ownerId,
     jobs,
     appUrl,
     pendingEvaluateId,
-    applyPacket,
     inboxItems,
     pendingOpenInbox,
   };
@@ -232,9 +224,9 @@ async function updateBadge(jobs, inboxItems) {
   const total = unimportedJobs + pendingInbox;
   const text = total > 0 ? String(Math.min(total, 99)) : "";
   await chrome.action.setBadgeText({ text });
-  await chrome.action.setBadgeBackgroundColor({ color: "#1D4ED8" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#FFC629" });
   if (chrome.action.setBadgeTextColor) {
-    await chrome.action.setBadgeTextColor({ color: "#FFFFFF" });
+    await chrome.action.setBadgeTextColor({ color: "#101A33" });
   }
 }
 
@@ -251,18 +243,38 @@ async function injectScriptSafe(tabId, files) {
   }
 }
 
-async function sendToTabWithAutoInject(tabId, files, payload) {
-  if (!tabId) return false;
+// Host permissions cover the whole site, but only Studio handles imports.
+// Chrome match patterns also match path prefixes, so check the actual URL.
+function isStudioTab(tab, origin) {
+  const site = normalizeAppUrl(tab?.url);
+  return Boolean(tab?.id && !tab.pendingUrl && site && (!origin || origin === site) &&
+    new URL(tab.url).pathname === "/studio");
+}
+
+async function studioTabs(origin) {
+  const tabs = await chrome.tabs.query({ url: [`${origin}/studio*`] });
+  return tabs.filter(tab => isStudioTab(tab, origin));
+}
+
+async function stillStudio(tabId, origin) {
   try {
-    await chrome.tabs.sendMessage(tabId, payload);
-    return true;
+    return isStudioTab(await chrome.tabs.get(tabId), origin);
   } catch {
-    const injected = await injectScriptSafe(tabId, files);
-    if (!injected) return false;
+    return false;
+  }
+}
+
+async function sendToStudio(tabId, origin, payload) {
+  if (!await stillStudio(tabId, origin)) return false;
+  try {
+    return (await chrome.tabs.sendMessage(tabId, payload))?.ok === true;
+  } catch {
+    // The tab may have navigated or closed while the bridge was waking up.
+    if (!await stillStudio(tabId, origin) || !await injectScriptSafe(tabId, ["content-youdoyou.js"])) return false;
     await new Promise((r) => setTimeout(r, 180));
+    if (!await stillStudio(tabId, origin)) return false;
     try {
-      await chrome.tabs.sendMessage(tabId, payload);
-      return true;
+      return (await chrome.tabs.sendMessage(tabId, payload))?.ok === true;
     } catch {
       return false;
     }
@@ -271,16 +283,14 @@ async function sendToTabWithAutoInject(tabId, files, payload) {
 
 async function injectIntoExistingTabs() {
   try {
-    const [liTabs, ydyTabs, atsTabs] = await Promise.all([
+    const [liTabs, ydyTabs] = await Promise.all([
       chrome.tabs.query({ url: LINKEDIN_URL_PATTERNS }),
       chrome.tabs.query({ url: YOUDOYOU_URL_PATTERNS }),
-      chrome.tabs.query({ url: ATS_URL_PATTERNS }),
     ]);
 
     await Promise.all([
       ...liTabs.map((t) => injectScriptSafe(t.id, ["content-linkedin.js"])),
-      ...ydyTabs.map((t) => injectScriptSafe(t.id, ["content-youdoyou.js"])),
-      ...atsTabs.map((t) => injectScriptSafe(t.id, ["content-ats.js"])),
+      ...ydyTabs.filter(tab => isStudioTab(tab)).map(t => injectScriptSafe(t.id, ["content-youdoyou.js"])),
     ]);
   } catch {
     // Ignore tab injection issues on restricted pages
@@ -289,37 +299,10 @@ async function injectIntoExistingTabs() {
 
 async function broadcastToYouDoYouTabs(payload) {
   try {
-    const tabs = await chrome.tabs.query({ url: YOUDOYOU_URL_PATTERNS });
-    await Promise.all(
-      tabs.map((tab) =>
-        tab.id
-          ? sendToTabWithAutoInject(tab.id, ["content-youdoyou.js"], payload)
-          : Promise.resolve()
-      )
-    );
-  } catch {
-    // Ignore tab query issues
-  }
-}
-
-async function broadcastToYouDoYouAndAtsTabs(payload) {
-  try {
-    const [ydyTabs, atsTabs] = await Promise.all([
-      chrome.tabs.query({ url: YOUDOYOU_URL_PATTERNS }),
-      chrome.tabs.query({ url: ATS_URL_PATTERNS }),
-    ]);
-    await Promise.all([
-      ...ydyTabs.map((tab) =>
-        tab.id
-          ? sendToTabWithAutoInject(tab.id, ["content-youdoyou.js"], payload)
-          : Promise.resolve()
-      ),
-      ...atsTabs.map((tab) =>
-        tab.id
-          ? sendToTabWithAutoInject(tab.id, ["content-ats.js"], payload)
-          : Promise.resolve()
-      ),
-    ]);
+    const { ownerId, appUrl } = await getState();
+    if (!ownerId) return;
+    const tabs = await studioTabs(appUrl);
+    await Promise.all(tabs.map(tab => sendToStudio(tab.id, appUrl, { ...payload, ownerId })));
   } catch {
     // Ignore tab query issues
   }
@@ -423,35 +406,43 @@ function mergeDuplicateJob(prev, clean, now) {
   return merged;
 }
 
-// Every change to the saved list goes through here, one at a time, so a sync that is
-// removing jobs can never overwrite a job that was saved at the same moment.
-let jobsWriteChain = Promise.resolve();
+// Serialize captures, pairing, cleanup and sync completions. The HTTP request
+// itself runs outside this queue so disconnect never waits on the network.
+let stateChain = Promise.resolve();
+let generation = 0;
+let syncController;
+function withState(run) {
+  const pending = stateChain.then(run);
+  stateChain = pending.catch(() => {});
+  return pending;
+}
+
+async function resetAccount() {
+  generation++;
+  syncController?.abort();
+  syncAgain = false;
+  await chrome.storage.local.remove(PERSONAL_KEYS);
+  await chrome.storage.session?.remove([FORM_SESSION, FORM_PROGRESS]);
+  // The popup, panel and LinkedIn scripts also clear their in-memory copies
+  // on storage removal. No new tab needs to be opened or injected here.
+  await updateBadge([], []);
+}
 
 async function changeJobs(change) {
-  const write = jobsWriteChain.then(async () => {
-    const { jobs, inboxItems } = await getState();
-    const nextJobs = change(jobs);
-    await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
-    return { nextJobs, inboxItems };
-  });
-  jobsWriteChain = write.catch(() => {});
-  const { nextJobs, inboxItems } = await write;
+  const { jobs, inboxItems } = await getState();
+  const nextJobs = change(jobs);
+  await chrome.storage.local.set({ [STORAGE_JOBS_KEY]: nextJobs });
   await updateBadge(nextJobs, inboxItems);
   await broadcastToYouDoYouTabs({ type: "YDY_JOBS_UPDATED", jobs: nextJobs });
   return nextJobs;
 }
 
-// Marks of jobs that moved to the account. Same line as the jobs, for the same reason.
 async function changeMarks(change) {
-  const write = jobsWriteChain.then(async () => {
-    const stored = await chrome.storage.local.get([STORAGE_SYNCED_KEY]);
-    const marks = Array.isArray(stored[STORAGE_SYNCED_KEY])
-      ? stored[STORAGE_SYNCED_KEY]
-      : [];
-    await chrome.storage.local.set({ [STORAGE_SYNCED_KEY]: change(marks) });
+  const stored = await chrome.storage.local.get([STORAGE_SYNCED_KEY]);
+  const marks = stored[STORAGE_SYNCED_KEY];
+  await chrome.storage.local.set({
+    [STORAGE_SYNCED_KEY]: change(Array.isArray(marks) ? marks : []),
   });
-  jobsWriteChain = write.catch(() => {});
-  await write;
 }
 
 async function saveJob(incoming) {
@@ -478,8 +469,8 @@ let syncAgain = false;
 
 /**
  * Sends the saved jobs to the YouDoYou account this browser is signed in to, then
- * drops exactly what the account confirmed. Not signed in, offline or an error:
- * the jobs stay here and go up on the next try.
+ * drops exactly what the account confirmed. Offline jobs can retry for this
+ * owner only. An expired or changed account ends the pairing.
  */
 async function syncJobsToAccount() {
   if (syncRunning) {
@@ -504,27 +495,33 @@ async function setSyncStatus(state) {
 }
 
 async function syncOnce() {
-  const { jobs, appUrl } = await getState();
-  if (jobs.length === 0) return;
+  const started = generation;
+  const { jobs, appUrl, ownerId } = await getState();
+  if (!ownerId || !jobs.length || started !== generation) return;
 
   let res;
   try {
+    syncController = new AbortController();
     res = await fetch(`${appUrl}/api/linkedin-queue`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-YouDoYou-Owner": ownerId },
+      redirect: "error",
       body: JSON.stringify({ jobs }),
-      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+      signal: AbortSignal.any([syncController.signal, AbortSignal.timeout(SYNC_TIMEOUT_MS)]),
     });
   } catch {
-    await setSyncStatus("offline");
-    return;
-  }
-  if (res.status === 401) {
-    await setSyncStatus("signed_out");
-    return;
+    return withState(() => started === generation && setSyncStatus("offline"));
   }
   const data = res.ok ? await res.json().catch(() => null) : null;
+  return withState(async () => {
+    if (started !== generation) return;
+    if (res.status === 401 || res.status === 409) return resetAccount();
+    await confirmSync(jobs, data);
+  });
+}
+
+async function confirmSync(jobs, data) {
   if (!data?.ok || !Array.isArray(data.saved)) {
     await setSyncStatus("error");
     return;
@@ -705,8 +702,33 @@ async function saveInboxCapture(incoming) {
   };
 }
 
+async function openStudioImport(origin, kind, payload) {
+  const query = new URLSearchParams({ import: kind });
+  if (payload.evaluateJobId) query.set("jobId", payload.evaluateJobId);
+  const url = `${origin}/studio?${query}`;
+  const tabs = await studioTabs(origin);
+  const tab = tabs.find(t => t.active) || tabs[0];
+  if (tab && await stillStudio(tab.id, origin)) {
+    try {
+      await chrome.tabs.update(tab.id, { active: true });
+      if (tab.windowId) {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      }
+      if (await sendToStudio(tab.id, origin, payload)) return { opened: "existing", tabId: tab.id };
+      if (await stillStudio(tab.id, origin)) {
+        await chrome.tabs.update(tab.id, { url });
+        return { opened: "existing", tabId: tab.id };
+      }
+    } catch {
+      // A closed Studio tab cannot receive the import. Keep the pending item.
+    }
+  }
+  const created = await chrome.tabs.create({ url });
+  return { opened: "new", tabId: created.id };
+}
+
 async function openOrFocusYouDoYou(evaluateJobId = null) {
-  const { appUrl, jobs } = await getState();
+  const { appUrl, jobs, ownerId } = await getState();
 
   if (evaluateJobId) {
     await chrome.storage.local.set({
@@ -716,41 +738,9 @@ async function openOrFocusYouDoYou(evaluateJobId = null) {
     await chrome.storage.local.remove(STORAGE_PENDING_EVAL_KEY);
   }
 
-  const targetOrigin = normalizeAppUrl(appUrl);
-  const tabs = await chrome.tabs.query({ url: [`${targetOrigin}/*`] });
-
-  if (tabs.length > 0 && tabs[0].id) {
-    const tab = tabs[0];
-    await chrome.tabs.update(tab.id, { active: true });
-    if (tab.windowId) {
-      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    }
-    const delivered = await sendToTabWithAutoInject(
-      tab.id,
-      ["content-youdoyou.js"],
-      {
-        type: "YDY_OPEN_IMPORT_MODAL",
-        jobs,
-        evaluateJobId,
-      }
-    );
-    if (!delivered) {
-      // Fallback: reload existing tab with import query param
-      const query = new URLSearchParams({ import: "linkedin" });
-      if (evaluateJobId) query.set("jobId", evaluateJobId);
-      await chrome.tabs.update(tab.id, {
-        url: `${targetOrigin}/?${query.toString()}`,
-      });
-    }
-    return { opened: "existing", tabId: tab.id };
-  }
-
-  const query = new URLSearchParams({ import: "linkedin" });
-  if (evaluateJobId) query.set("jobId", evaluateJobId);
-  const created = await chrome.tabs.create({
-    url: `${targetOrigin}/?${query.toString()}`,
+  return openStudioImport(appUrl, "linkedin", {
+    type: "YDY_OPEN_IMPORT_MODAL", ownerId, jobs, evaluateJobId,
   });
-  return { opened: "new", tabId: created.id };
 }
 
 async function openOrFocusInboxAgent(inboxItemsOverride = null) {
@@ -761,102 +751,160 @@ async function openOrFocusInboxAgent(inboxItemsOverride = null) {
 
   await chrome.storage.local.set({ [STORAGE_PENDING_OPEN_INBOX_KEY]: "1" });
 
-  const targetOrigin = normalizeAppUrl(state.appUrl);
-  const tabs = await chrome.tabs.query({ url: [`${targetOrigin}/*`] });
-
-  if (tabs.length > 0 && tabs[0].id) {
-    const tab = tabs[0];
-    await chrome.tabs.update(tab.id, { active: true });
-    if (tab.windowId) {
-      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    }
-    const delivered = await sendToTabWithAutoInject(
-      tab.id,
-      ["content-youdoyou.js"],
-      {
-        type: "YDY_OPEN_INBOX_MODAL",
-        inboxItems,
-      }
-    );
-    if (!delivered) {
-      await chrome.tabs.update(tab.id, {
-        url: `${targetOrigin}/?import=inbox`,
-      });
-    }
-    return { opened: "existing", tabId: tab.id };
-  }
-
-  const created = await chrome.tabs.create({
-    url: `${targetOrigin}/?import=inbox`,
+  return openStudioImport(state.appUrl, "inbox", {
+    type: "YDY_OPEN_INBOX_MODAL", ownerId: state.ownerId, inboxItems,
   });
-  return { opened: "new", tabId: created.id };
 }
 
-async function triggerAtsAutofill(requestedTabId = null) {
-  let tabId = typeof requestedTabId === "number" ? requestedTabId : null;
-  if (!tabId) {
-    const [active] = await chrome.tabs.query({
-      active: true,
-      currentWindow: true,
+// The application content script has no messaging or storage interface.
+// Only extension pages can access session storage. The Studio bridge gets an
+// opaque acknowledgement. Every read and approval is scoped to the active job.
+async function formSession(ownerId) {
+  const data = await chrome.storage.session?.get([FORM_SESSION, FORM_PROGRESS]);
+  const session = data?.[FORM_SESSION];
+  if (!ownerId || session?.ownerId !== ownerId) return {};
+  const progress = data[FORM_PROGRESS];
+  return {
+    session,
+    applyPacket: { workspaceId: session.packet.workspaceId },
+    applicationProgress: progress?.workspaceId === session.packet.workspaceId ? progress : null,
+  };
+}
+
+async function replacePacket(ownerId, raw, sender) {
+  await chrome.storage.local.remove(STORAGE_APPLY_PACKET_KEY);
+  await chrome.storage.session.remove([FORM_SESSION, FORM_PROGRESS]);
+  if (raw === null) return { ok: true, applyPacket: null };
+  const packet = YDYForms.approvedPacket(raw);
+  if (!packet) throw new Error("Send an approved resume and a supported job link from Studio.");
+  await chrome.storage.session.set({
+    [FORM_SESSION]: { ownerId, packet, revision: crypto.randomUUID(), studioTab: sender.tab.id, studioDocument: sender.documentId },
+  });
+  return { ok: true, applyPacket: { workspaceId: packet.workspaceId } };
+}
+
+async function notifyStudio(appUrl, session, payload) {
+  try {
+    const tab = await chrome.tabs.get(session.studioTab);
+    if (normalizeAppUrl(tab.url) !== appUrl || !session.studioDocument) return false;
+    const ack = await chrome.tabs.sendMessage(tab.id, { ...payload, ownerId: session.ownerId },
+      { documentId: session.studioDocument });
+    return ack?.ok === true;
+  } catch { return false; } // The paired page may have closed.
+}
+
+async function panelRequest(message, sender, ownerId, appUrl) {
+  if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("panel.html") ||
+      sender.tab || sender.frameId > 0) throw new Error("Use the extension side panel.");
+  const { session } = await formSession(ownerId);
+  if (!session) throw new Error("Send an approved resume from Studio first.");
+  const { revision, packet } = session;
+  const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const posting = YDYForms.posting(active?.url);
+  if (!active?.id || active.id !== message.tabId || active.url !== message.url || active.pendingUrl ||
+      !posting || posting.id !== YDYForms.posting(packet.directApplyUrl)?.id) {
+    throw new Error("Open the exact job you sent from Studio in the active tab.");
+  }
+  if (message.type === "PANEL_REVIEW") return { ok: true, revision, packet };
+  if (message.revision !== revision) throw new Error("Your resume changed. Preview again.");
+  if (message.type === "PANEL_VALIDATE") return { ok: true };
+  if (message.type === "PANEL_PROGRESS") {
+    const progress = {
+      workspaceId: packet.workspaceId, url: posting.url, updatedAt: new Date().toISOString(),
+      step: ["My Information", "My Experience", "Application Questions", "Resume", "Review",
+        "Sign in", "Voluntary Disclosures"].includes(message.step) ? message.step : "Application",
+    };
+    await chrome.storage.session.set({ [FORM_PROGRESS]: progress });
+    await notifyStudio(appUrl, session, { type: "YDY_APPLICATION_PROGRESS", progress });
+    return { ok: true };
+  }
+  if (message.type === "PANEL_ANSWER") {
+    const entry = YDYForms.savedAnswer({ question: message.question, answer: message.answer, source: "user" });
+    if (!entry) throw new Error("Keep this answer on the application page.");
+    const savedAnswers = [entry, ...packet.savedAnswers.filter(a => YDYForms.key(a.question) !== YDYForms.key(entry.question))];
+    if (savedAnswers.length > 100) throw new Error("Manage your saved answers in Studio first.");
+    const delivered = await notifyStudio(appUrl, session, {
+      type: "YDY_SAVE_ANSWER", workspaceId: packet.workspaceId,
+      question: entry.question, answer: entry.answer, answerSource: "user",
     });
-    tabId = active?.id || null;
+    packet.savedAnswers = savedAnswers;
+    await chrome.storage.session.set({ [FORM_SESSION]: { ...session, packet, revision: crypto.randomUUID() } });
+    return { ok: true, delivered };
   }
-  if (!tabId) {
-    return { ok: false, error: "No active browser tab found." };
-  }
-
-  const { applyPacket } = await getState();
-  const payload = { type: "YDY_RUN_ATS_AUTOFILL", applyPacket };
-
-  try {
-    const res = await chrome.tabs.sendMessage(tabId, payload);
-    if (res && typeof res === "object") return res;
-    if (res !== undefined) return { ok: true, result: res };
-  } catch {
-    // Content script not yet injected on this tab — inject content-ats.js now via activeTab/scripting
-  }
-
-  const injected = await injectScriptSafe(tabId, ["content-ats.js"]);
-  if (!injected) {
-    return {
-      ok: false,
-      error:
-        "Cannot autofill this browser page. Open a job application form tab and try again.",
-    };
-  }
-  await new Promise((r) => setTimeout(r, 220));
-  try {
-    const res = await chrome.tabs.sendMessage(tabId, payload);
-    if (res && typeof res === "object") return res;
-    return { ok: true, result: res };
-  } catch (err) {
-    return {
-      ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "ATS Apply Sidekick could not reach this page.",
-    };
-  }
+  throw new Error("Unknown panel action.");
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
-  const { jobs, inboxItems } = await getState();
-  await updateBadge(jobs, inboxItems);
+async function initialize() {
+  await withState(async () => {
+    await chrome.storage.local.remove(STORAGE_APPLY_PACKET_KEY);
+    const state = await getState();
+    if (!state.ownerId) await resetAccount();
+    else await updateBadge(state.jobs, state.inboxItems);
+  });
   await injectIntoExistingTabs();
   await syncJobsToAccount();
-});
+}
 
-chrome.runtime.onStartup.addListener(async () => {
-  const { jobs, inboxItems } = await getState();
-  await updateBadge(jobs, inboxItems);
-  await injectIntoExistingTabs();
-  await syncJobsToAccount();
-});
+chrome.runtime.onInstalled.addListener(initialize);
+chrome.runtime.onStartup.addListener(initialize);
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  (async () => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  withState(async () => {
     try {
+      const stored = await chrome.storage.local.get([STORAGE_OWNER_KEY, STORAGE_APP_URL_KEY]);
+      if (!selectedSite(stored)) {
+        await resetAccount();
+        await chrome.storage.local.remove(STORAGE_APP_URL_KEY);
+        delete stored[STORAGE_APP_URL_KEY];
+        delete stored[STORAGE_OWNER_KEY];
+      }
+      const ownerId = stored[STORAGE_OWNER_KEY];
+      const appUrl = selectedSite(stored);
+      const webOrigin = normalizeAppUrl(sender.url);
+      const ownSender = sender.id === chrome.runtime.id && !sender.frameId;
+      const fromStudio = ownSender && !!sender.tab?.id && webOrigin === appUrl &&
+        (!sender.origin || sender.origin === appUrl);
+      const fromLinkedIn = ownSender && !!sender.tab?.id && LINKEDIN_URL_PATTERNS.some(pattern =>
+        sender.url?.startsWith(pattern.slice(0, -1)));
+      const fromPopup = ownSender && !sender.tab && sender.url === chrome.runtime.getURL("popup.html");
+      const fromPanel = ownSender && !sender.tab && sender.url === chrome.runtime.getURL("panel.html");
+      if (!fromStudio && !fromPopup && !fromLinkedIn && !fromPanel) throw new Error("Different Studio destination.");
+
+      if (message?.type === "CONNECT_STUDIO") {
+        if (!fromStudio || typeof message.ownerId !== "string" || !message.ownerId) {
+          throw new Error("Open the selected Studio and sign in first.");
+        }
+        if (ownerId !== message.ownerId) {
+          await resetAccount();
+          await chrome.storage.local.set({ [STORAGE_OWNER_KEY]: message.ownerId, [STORAGE_APP_URL_KEY]: appUrl });
+        }
+        sendResponse({ ok: true, ownerId: message.ownerId });
+        return;
+      }
+
+      if (message?.type === "CLEAR_ALL_JOBS" && message.accountWiped) {
+        if (message.ownerId && ownerId && message.ownerId !== ownerId) {
+          throw new Error("This Studio session has ended.");
+        }
+        await resetAccount();
+        sendResponse({ ok: true, jobs: [] });
+        return;
+      }
+
+      if ((fromStudio || message?.ownerId) && (!ownerId || message?.ownerId !== ownerId)) {
+        throw new Error("This Studio session has ended.");
+      }
+      if (!ownerId && message?.type === "GET_SAVED_JOBS") {
+        sendResponse({ ok: true, appUrl, ownerId: null, sites: SITES, jobs: [], syncedJobs: [], inboxItems: [], applyPacket: null });
+        return;
+      }
+      if (!ownerId && message?.type !== "SET_APP_URL" && message?.type !== "OPEN_YOUDOYOU") {
+        throw new Error("Open the selected Studio and sign in first.");
+      }
+      if (typeof message?.type === "string" && message.type.startsWith("PANEL_")) {
+        sendResponse(await panelRequest(message, sender, ownerId, appUrl));
+        return;
+      }
       switch (message?.type) {
         case "SAVE_JOB": {
           const result = await saveJob(message.job || {});
@@ -876,6 +924,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "GET_SAVED_JOBS": {
           const state = await getState();
+          const forms = fromStudio ? await formSession(ownerId) : {};
           const extra = await chrome.storage.local.get([
             STORAGE_SYNCED_KEY,
             STORAGE_SYNC_STATUS_KEY,
@@ -883,6 +932,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           sendResponse({
             ok: true,
             ...state,
+            ...(fromPopup && { sites: SITES }),
+            applyPacket: forms.applyPacket ?? null,
+            applicationProgress: forms.applicationProgress ?? null,
             syncedJobs: extra[STORAGE_SYNCED_KEY] || [],
             syncStatus: extra[STORAGE_SYNC_STATUS_KEY] || null,
           });
@@ -936,50 +988,29 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "CLEAR_ALL_JOBS": {
           await changeJobs(() => []);
-          if (message.accountWiped) await changeMarks(() => []);
           sendResponse({ ok: true, jobs: [] });
           return;
         }
         case "SET_APP_URL": {
           const normalized = normalizeAppUrl(message.appUrl);
+          if (!fromPopup || !normalized || message.appUrl !== normalized) throw new Error("Choose a site in Settings.");
+          if (appUrl !== normalized) await resetAccount();
           await chrome.storage.local.set({ [STORAGE_APP_URL_KEY]: normalized });
           sendResponse({ ok: true, appUrl: normalized });
           return;
         }
         case "OPEN_YOUDOYOU": {
-          const openRes = await openOrFocusYouDoYou(message.evaluateJobId || null);
+          const openRes = await openOrFocusYouDoYou(ownerId ? message.evaluateJobId : null);
           sendResponse({ ok: true, ...openRes });
           return;
         }
 
-        // --- Phase B: ATS Apply Packet & Autofill ---
         case "SET_APPLY_PACKET": {
-          const rawPacket = message.packet ?? message.applyPacket ?? null;
-          const applyPacket =
-            rawPacket && typeof rawPacket === "object"
-              ? {
-                  ...rawPacket,
-                  updatedAt: rawPacket.updatedAt || new Date().toISOString(),
-                }
-              : null;
-          await chrome.storage.local.set({
-            [STORAGE_APPLY_PACKET_KEY]: applyPacket,
-          });
-          await broadcastToYouDoYouAndAtsTabs({
-            type: "YDY_APPLY_PACKET_UPDATED",
-            applyPacket,
-          });
-          sendResponse({ ok: true, applyPacket });
-          return;
-        }
-        case "GET_APPLY_PACKET": {
-          const { applyPacket } = await getState();
-          sendResponse({ ok: true, applyPacket });
-          return;
-        }
-        case "TRIGGER_ATS_AUTOFILL": {
-          const result = await triggerAtsAutofill(message.tabId ?? null);
-          sendResponse(result);
+          if (!fromStudio || !sender.tab?.id || sender.id !== chrome.runtime.id ||
+              sender.frameId !== 0 || (sender.origin && sender.origin !== appUrl)) {
+            throw new Error("Only the paired Studio can send a resume.");
+          }
+          sendResponse(await replacePacket(ownerId, message.packet, sender));
           return;
         }
 
@@ -1079,6 +1110,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         error: err instanceof Error ? err.message : "Extension error",
       });
     }
-  })();
+  });
   return true;
 });

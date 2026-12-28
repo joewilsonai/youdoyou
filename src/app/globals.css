@@ -882,3 +882,63 @@ select option {
 [data-theme="airy"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.56);
 }
+
+/* Keep the studio toolbar usable between phone and desktop widths. */
+.ydy-studio-shell > header .ydy-glass-bar > div:first-child {
+  flex-wrap: wrap;
+}
+
+.ydy-studio-shell > header button[title^="Account"] > span {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 48rem) and (max-width: 63.999rem) {
+  .ydy-studio-shell > header nav[aria-label="Primary studio rooms"] {
+    display: none;
+  }
+
+  .ydy-studio-shell > header nav[aria-label="Mobile studio rooms"] {
+    display: grid;
+  }
+}
+
+@media (max-width: 23rem) {
+  .ydy-studio-shell > header .ydy-app-icon + span {
+    display: none;
+  }
+
+  .ydy-studio-shell > header nav[aria-label="Mobile studio rooms"] {
+    grid-template-columns: 1fr 1fr 1.3fr;
+  }
+
+  .ydy-studio-shell > header .ydy-popover {
+    right: -2rem;
+  }
+}
+
+/* The form and results scroll together, including in a short landscape viewport. */
+body:has(.ydy-studio-dialog) {
+  overflow: hidden;
+}
+
+.ydy-studio-dialog > .ydy-modal-shell {
+  max-height: min(94dvh, 100%);
+}
+
+.ydy-studio-dialog :is(input, textarea, select, button, a):focus-visible,
+#sample-preview :is(select, button, input):focus-visible {
+  outline: 2px solid var(--tone-info-ink);
+  outline-offset: 2px;
+}
+
+/* A request to add missing experience can open setup over a job draft. */
+.ydy-studio-dialog[aria-labelledby="onboarding-wizard-title"]:has(~ .ydy-studio-dialog) {
+  z-index: 51;
+}
+
+/* A success notice should not cover the next action in an open dialog. */
+.ydy-studio-shell:has(> .ydy-studio-dialog) > button.fixed.border-tone-pass-border {
+  visibility: hidden;
+}

@@ -1,0 +1,37 @@
+{
+  "id": "store",
+  "name": "Lucía Peralta",
+  "email": "lucia.peralta@example.test",
+  "phone": "6505550143",
+  "city": "Palo Alto, CA",
+  "role": "Store Manager",
+  "style": "Store manager whose first language is Spanish. Gives concrete examples in English and wants plain wording she can say out loud.",
+  "employer": "Citrine Gate Jewelry",
+  "title": "Store Manager",
+  "start": "2021-09",
+  "end": "Present",
+  "resume": "Lucía Peralta\nPalo Alto, CA | 6505550143 | lucia.peralta@example.test\nRetail / jewelry / service\n\nWORK EXPERIENCE\nStore Manager | Citrine Gate Jewelry\n2021-09 to Present\n- I open and close. Team of 9 including repair specialists\n- Sales and floor, returns. jewelry orders. customer help in Spanish and English\n\nShift Lead - Foothill Ribbon Market\n2017-04 to 2021-08\nCash register + deposits, restock, displays\nHelp the new people at checkout\n\nEducation\nHigh school diploma\nSkills: POS, Spanish / English",
+  "facts": [
+    "Adjusted shift coverage to match weekend appointment traffic.",
+    "Caught missed overtime by comparing timecards with payroll reports.",
+    "Coached associates through difficult returns using role-play.",
+    "Created bilingual care cards for customers collecting repaired jewelry.",
+    "Traced a stock discrepancy to transfers recorded under the wrong item code.",
+    "Introduced a closing checklist for cleaning shared fitting tools."
+  ],
+  "guesses": [
+    "We had maybe 236 customers on the busy Saturday, that is a guess.",
+    "I think holiday sales were up $4950 but I do not have the report."
+  ],
+  "failure": "The appointment reminder pilot mixed up pickup times and we stopped using it.",
+  "privateName": "Bay Laurel Bridal House",
+  "job": {
+    "title": "Store Manager",
+    "company": "STUDS",
+    "location": "Palo Alto, CA",
+    "url": "https://job-boards.greenhouse.io/studsinc/jobs/6275109004",
+    "description": "Manage a retail and piercing studio, plan staff coverage, coach employees, check payroll and inventory, and maintain service and safety standards.",
+    "checked": "2026-12-27",
+    "evidence": "The Palo Alto employer posting showed an Apply button and listed Store Manager as the heading and Studio Manager as the official title. No closing date was verified."
+  }
+}

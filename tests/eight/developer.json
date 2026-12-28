@@ -1,0 +1,37 @@
+{
+  "id": "developer",
+  "name": "Robin Hale",
+  "email": "robin.hale@example.test",
+  "phone": "3125550142",
+  "city": "Chicago, IL",
+  "role": "Software Engineer - AI Tooling",
+  "style": "Developer who undersells their work. Says it was just a script or a small fix even when other teams rely on it.",
+  "employer": "Loamline Software",
+  "title": "Software Developer",
+  "start": "2022-03",
+  "end": "Present",
+  "resume": "Robin Hale | Chicago, IL\nrobin.hale@example.test 3125550142\nlooking for software work\n\nEXPERIENCE\nSoftware Developer - Loamline Software\n2022-03 - Present\nmainly little scripts in Python and fixing stuff for the other devs\nsome REST API work. Docker. tickets, docs, support.\n\nQA Analyst / Siltglass Systems / 2019-06 to 2022-02\n- manual testing and release checklists\n- logged bugs, checked fixes etc.\n\nSkills\npython, git  / docker / postgres\nEducation\nBS Computer Science, Lakeshore Polytechnic, 2019",
+  "facts": [
+    "Built a command-line tool that creates local development environments from project templates.",
+    "Added role checks to an internal build API.",
+    "Wrote regression tests for expired login sessions.",
+    "Worked with engineers to map where onboarding stalled and simplified setup instructions.",
+    "Added structured logs to diagnose failed background jobs.",
+    "Created a test suite comparing coding assistant suggestions against accepted fixes."
+  ],
+  "guesses": [
+    "I would guess the setup script saved 384 hours but we never measured it.",
+    "Maybe 1720 builds ran that month, I am not sure."
+  ],
+  "failure": "The Slack release bot failed in staging and never shipped.",
+  "privateName": "Rosekiln Transit Group",
+  "job": {
+    "title": "Software Engineer - AI Tooling",
+    "company": "IMC",
+    "location": "Chicago, IL",
+    "url": "https://job-boards.greenhouse.io/imc/jobs/4960533101",
+    "description": "Develop tools for engineers using coding assistants, connect workspaces to internal services and add safeguards and monitoring. Python or Java experience is preferred.",
+    "checked": "2026-12-27",
+    "evidence": "The Chicago posting on IMC’s job board showed the role, requirements and Apply button. No closing date was verified."
+  }
+}

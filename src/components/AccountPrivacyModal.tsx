@@ -13,6 +13,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { changeProvider } from "@/lib/ai-request-client";
+import { defaultModel, PROVIDER_MODELS } from "@/lib/provider-models";
 import type { StoredAiSettings } from "@/lib/storage";
 import type { ByokProvider } from "@/lib/types";
 
@@ -31,13 +33,13 @@ interface AccountPrivacyModalProps {
   quota: {
     hostedKeyAvailable: boolean;
     hostedProvider?: ByokProvider | null;
-    ipRemaining: number;
-    ipLimit: number;
+    remaining: number;
+    dailyLimit: number;
     globalRemaining: number;
-    unlimited?: boolean;
+
   } | null;
   onChangeSettings: (next: StoredAiSettings) => void;
-  onSignInGoogle: () => void;
+  onSignIn: () => void;
   onSignOut: () => Promise<void>;
   onExportAllData: () => void;
   onWipeData: () => Promise<void>;
@@ -53,7 +55,7 @@ export function AccountPrivacyModal({
   settings,
   quota,
   onChangeSettings,
-  onSignInGoogle,
+  onSignIn,
   onSignOut,
   onExportAllData,
   onWipeData,
@@ -73,6 +75,14 @@ export function AccountPrivacyModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-privacy-modal-title"
+      onKeyDown={event => {
+        if (event.key !== "Escape" || busyAction) return;
+        event.stopPropagation();
+        if (confirmDelete || confirmWipe) {
+          setConfirmDelete(false);
+          setConfirmWipe(false);
+        } else onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-md sm:p-5"
     >
       <div className="ydy-modal-shell modal-enter flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-[20px]">
@@ -84,7 +94,7 @@ export function AccountPrivacyModal({
               id="account-privacy-modal-title"
               className="font-display truncate text-[15px] font-semibold text-ink-1"
             >
-              Account, Privacy &amp; AI Engine
+              Account settings
             </h2>
           </div>
           <button
@@ -106,25 +116,27 @@ export function AccountPrivacyModal({
           <div className="ydy-segmented inline-flex gap-1 rounded-xl p-1">
             <button
               type="button"
+              aria-pressed={tab === "privacy"}
               onClick={() => setTab("privacy")}
-              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition-colors ${
                 tab === "privacy"
                   ? "ydy-segmented-active"
                   : "text-ink-2 hover:text-ink-1"
               }`}
             >
-              Privacy &amp; Data Control
+              Your data
             </button>
             <button
               type="button"
-              onClick={() => setTab("ai")}
-              className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              aria-pressed={tab === "ai"}
+              onClick={() => { setConfirmDelete(false); setConfirmWipe(false); setTab("ai"); }}
+              className={`rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition-colors ${
                 tab === "ai"
                   ? "ydy-segmented-active"
                   : "text-ink-2 hover:text-ink-1"
               }`}
             >
-              AI Engine &amp; BYOK
+              AI settings
             </button>
           </div>
         </div>
@@ -144,7 +156,7 @@ export function AccountPrivacyModal({
                         className="h-10 w-10 shrink-0 rounded-full border border-hairline"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-tone-info-border bg-tone-info-bg text-xs font-bold text-tone-info-ink">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-tone-info-border bg-tone-info-bg text-sm font-bold text-tone-info-ink">
                         {user.name.slice(0, 2).toUpperCase()}
                       </div>
                     )}
@@ -152,126 +164,114 @@ export function AccountPrivacyModal({
                       <div className="truncate text-sm font-semibold text-ink-1">
                         {user.name}
                       </div>
-                      <div className="truncate text-xs text-ink-2">
+                      <div className="wrap-anywhere text-sm text-ink-2">
                         {user.email}
                       </div>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         onClose();
                         onRestartOnboarding();
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
-                      title="Re-run onboarding wizard"
+                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                      title="Add a résumé from a file or pasted text"
                     >
                       <RotateCcw className="h-3.5 w-3.5 text-ink-2" />
-                      Wizard
+                      Add résumé
                     </button>
                     <button
                       type="button"
                       onClick={() => void onSignOut()}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-2.5 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                     >
                       <LogOut className="h-3.5 w-3.5 text-ink-2" />
-                      Sign Out
+                      Sign out
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-tone-info-border bg-tone-info-bg p-4">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-48">
                     <div className="text-sm font-semibold text-ink-1">
-                      Exploring Interactive Demo
+                      Sample account
                     </div>
-                    <p className="mt-0.5 text-xs text-ink-2">
-                      Sign in with Google to save your Master CV &amp; YouDoYouCanvas privately across devices.
+                    <p className="mt-0.5 text-sm text-ink-2">
+                      Sign in to save your résumé, notes and jobs across devices.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={onSignInGoogle}
-                    className="ydy-tint-btn shrink-0 rounded-[10px] px-3.5 py-2 text-xs font-semibold"
+                    onClick={onSignIn}
+                    className="ydy-tint-btn shrink-0 rounded-[10px] px-3.5 py-2 text-sm font-semibold"
                   >
-                    Sign in with Google
+                    Owner sign-in
                   </button>
                 </div>
               )}
 
-              {/* Hard Privacy Vow */}
-              <div className="rounded-xl border border-tone-pass-border bg-tone-pass-bg p-4 text-xs text-tone-pass-ink">
-                <div className="flex items-center gap-2 font-semibold text-tone-pass-ink">
+              <div className="rounded-xl border border-tone-pass-border bg-tone-pass-bg p-4 text-sm text-tone-pass-ink">
+                <div className="flex items-center gap-2 font-semibold text-ink-1">
                   <Lock className="h-4 w-4 shrink-0" />
-                  Strong Privacy Architecture
+                  How your data is used
                 </div>
-                <ul className="mt-2 space-y-1.5 leading-relaxed text-ink-2">
-                  <li>
-                    • <strong className="font-semibold text-ink-1">Database Row-Level Security:</strong> Every table enforces{" "}
-                    <code className="rounded-md border border-hairline bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] text-tone-pass-ink">
-                      auth.uid() = user_id
-                    </code>{" "}
-                    inside Postgres.
-                  </li>
-                  <li>
-                    • <strong className="font-semibold text-ink-1">Zero file retention:</strong> Uploaded PDF &amp; DOCX resumes are parsed strictly in memory and discarded immediately.
-                  </li>
-                  <li>
-                    • <strong className="font-semibold text-ink-1">Zero selling or training:</strong> Your resume, career board, and pipeline are never sold, shared with recruiters, or used to train models.
-                  </li>
-                  <li>
-                    • <strong className="font-semibold text-ink-1">Browser-only BYOK:</strong> Optional API keys live strictly in your browser and are never logged or stored server-side.
-                  </li>
+                <ul className="mt-2 list-disc space-y-1.5 pl-4 leading-relaxed text-ink-2">
+                  <li>We extract résumé text in memory. When you sign in, your résumé, notes and jobs are saved to your account.</li>
+                  <li>AI requests can include your résumé, contact details, job posts and notes. Hosted runs go through OpenRouter. Each provider sets its own retention and training policies.</li>
+                  <li>Your optional API key is saved in this browser. When you use it, our server forwards it to the provider you select.</li>
+                  <li>Résumé feedback is linked to your saved job. If a page fails, we count the error by code.</li>
                 </ul>
               </div>
 
               {/* Export + Wipe + Permanent Account Delete */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-well p-3.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-ink-1">
-                      Export All My Data
+                  <div className="min-w-0 flex-1 basis-48">
+                    <div className="text-sm font-semibold text-ink-1">
+                      Keep a copy
                     </div>
-                    <div className="mt-0.5 text-[11px] text-ink-2">
-                      Download your Master Resume, YouDoYouCanvas, and entire Pipeline as portable JSON.
+                    <div className="mt-0.5 text-sm text-ink-2">
+                      Download your résumé, notes and job history together in a JSON file.
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={onExportAllData}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+                    className="inline-flex flex-wrap items-center gap-1.5 rounded-[10px] border border-hairline bg-surface-elevated px-3 py-1.5 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
                   >
                     <Download className="h-3.5 w-3.5 text-ink-2" />
-                    Export JSON
+                    Download my data
                   </button>
                 </div>
 
                 {/* Wipe Data Only */}
                 <div className="rounded-xl border border-tone-warn-border bg-tone-warn-bg p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-tone-warn-ink">
-                        Wipe All Career Data
+                    <div className="min-w-0 flex-1 basis-48">
+                      <div className="text-sm font-semibold text-tone-warn-ink">
+                        Start over
                       </div>
-                      <div className="mt-0.5 text-[11px] text-ink-2">
-                        Permanently erases your Master CV, YouDoYouCanvas, and job pipeline so you can start from a clean blank slate.
+                      <div className="mt-0.5 text-sm text-ink-2">
+                        {user ? "Delete your résumé, notes, jobs and résumé feedback. You keep your account and daily limits. This cannot be undone." : "Remove the sample work and your edits from this browser."}
                       </div>
                     </div>
                     {!confirmWipe ? (
                       <button
                         type="button"
-                        onClick={() => setConfirmWipe(true)}
-                        className="shrink-0 rounded-[10px] border border-tone-warn-border bg-tone-warn-bg px-3 py-1.5 text-xs font-semibold text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover"
+                        disabled={busyAction !== null}
+                        onClick={() => { setConfirmDelete(false); setConfirmWipe(true); }}
+                        className="shrink-0 rounded-[10px] border border-tone-warn-border bg-tone-warn-bg px-3 py-1.5 text-sm font-semibold text-tone-warn-ink transition-colors hover:bg-tone-warn-bg-hover"
                       >
-                        Wipe Data
+                        Clear saved work
                       </button>
                     ) : (
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setConfirmWipe(false)}
-                          className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
+                          className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-sm font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                         >
                           Cancel
                         </button>
@@ -287,12 +287,12 @@ export function AccountPrivacyModal({
                               setBusyAction(null);
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded-[10px] bg-tone-warn-solid px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-[10px] bg-tone-warn-solid px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-50"
                         >
                           {busyAction === "wipe" && (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           )}
-                          Confirm Wipe
+                          Confirm clear
                         </button>
                       </div>
                     )}
@@ -303,30 +303,31 @@ export function AccountPrivacyModal({
                 {user && (
                   <div className="rounded-xl border border-tone-stop-border bg-tone-stop-bg p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-tone-stop-ink">
+                      <div className="min-w-0 flex-1 basis-48">
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-tone-stop-ink">
                           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                          Delete Account &amp; All Data Permanently
+                          Leave YouDoYou
                         </div>
-                        <div className="mt-0.5 text-[11px] text-ink-2">
-                          Hard-deletes all database records, deletes your YouDoYou auth account immediately, and signs you out. Cannot be undone.
+                        <div className="mt-0.5 text-sm text-ink-2">
+                          Delete your YouDoYou account and saved work, then sign out. This cannot be undone.
                         </div>
                       </div>
                       {!confirmDelete ? (
                         <button
                           type="button"
-                          onClick={() => setConfirmDelete(true)}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-tone-stop-border bg-tone-stop-bg px-3 py-1.5 text-xs font-semibold text-tone-stop-ink transition-colors hover:bg-tone-stop-bg-hover"
+                          disabled={busyAction !== null}
+                          onClick={() => { setConfirmWipe(false); setConfirmDelete(true); }}
+                          className="inline-flex flex-wrap items-center gap-1.5 rounded-[10px] border border-tone-stop-border bg-tone-stop-bg px-3 py-1.5 text-sm font-semibold text-tone-stop-ink transition-colors hover:bg-tone-stop-bg-hover"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Delete Account
+                          Delete account
                         </button>
                       ) : (
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setConfirmDelete(false)}
-                            className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
+                            className="rounded-[10px] border border-hairline bg-surface-well px-2.5 py-1.5 text-sm font-semibold text-ink-2 transition-colors hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                           >
                             Cancel
                           </button>
@@ -342,12 +343,12 @@ export function AccountPrivacyModal({
                                 setBusyAction(null);
                               }
                             }}
-                            className="inline-flex items-center gap-1 rounded-[10px] bg-tone-stop-solid px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-[10px] bg-tone-stop-solid px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-50"
                           >
                             {busyAction === "delete" && (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             )}
-                            Delete Forever
+                            Delete permanently
                           </button>
                         </div>
                       )}
@@ -363,6 +364,7 @@ export function AccountPrivacyModal({
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
+                  aria-pressed={settings.mode === "free_hosted"}
                   onClick={() =>
                     onChangeSettings({ ...settings, mode: "free_hosted" })
                   }
@@ -372,28 +374,23 @@ export function AccountPrivacyModal({
                       : "border-hairline bg-surface-well hover:border-hairline-strong hover:bg-surface-hover"
                   }`}
                 >
-                  <div className="text-xs font-semibold text-ink-1">
-                    Free Hosted Trial
+                  <div className="text-sm font-semibold text-ink-1">
+                    Use free AI runs
                   </div>
-                  <div className="mt-1 text-[11px] tabular-nums text-ink-2">
-                    {quota?.hostedKeyAvailable
-                      ? quota.unlimited
-                        ? `Unlimited runs active · Owner testing mode (${
-                            quota.hostedProvider === "openrouter"
-                              ? "OpenRouter"
-                              : "Gemini"
-                          })`
-                        : `${quota.ipRemaining}/${quota.ipLimit} live runs left today (${
-                            quota.hostedProvider === "openrouter"
-                              ? "OpenRouter"
-                              : "Gemini"
-                          })`
-                      : "Server free tier paused — use BYOK"}
+                  <div className="mt-1 text-sm tabular-nums text-ink-2">
+                    {!quota
+                      ? "Run balance unavailable."
+                      : !quota.hostedKeyAvailable
+                        ? "Hosted AI is paused."
+                        : !quota.globalRemaining
+                          ? "The shared budget is used up for today."
+                          : `${Math.min(quota.remaining, quota.globalRemaining)}/${quota.dailyLimit} hosted runs available today, subject to the shared budget. Resets at midnight Central.`}
                   </div>
                 </button>
 
                 <button
                   type="button"
+                  aria-pressed={settings.mode === "byok"}
                   onClick={() =>
                     onChangeSettings({ ...settings, mode: "byok" })
                   }
@@ -403,20 +400,25 @@ export function AccountPrivacyModal({
                       : "border-hairline bg-surface-well hover:border-hairline-strong hover:bg-surface-hover"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-1">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-ink-1">
                     <KeyRound className="h-3.5 w-3.5 shrink-0 text-tone-info-ink" />
-                    Bring Your Own Key
+                    Use my own API key
                   </div>
-                  <div className="mt-1 text-[11px] text-ink-2">
-                    Unlimited runs · OpenRouter, Anthropic, OpenAI, or Gemini
+                  <div className="mt-1 text-sm text-ink-2">
+                    Up to 30 runs a day. Your provider may charge you.
                   </div>
                 </button>
               </div>
 
+              <p className="text-sm leading-relaxed text-ink-2">
+                We count a run before it starts, even if it fails. Free runs count toward a shared daily budget.
+                You can still use your own key when that runs out. All AI features stop if the owner pauses AI.
+              </p>
+
               {settings.mode === "byok" && (
                 <div className="space-y-3.5 rounded-xl border border-hairline bg-surface-well p-4">
                   <div>
-                    <label className="block text-xs font-semibold text-ink-1">
+                    <label className="block text-sm font-semibold text-ink-1">
                       Provider
                     </label>
                     <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -431,14 +433,9 @@ export function AccountPrivacyModal({
                         <button
                           key={p.id}
                           type="button"
-                          onClick={() =>
-                            onChangeSettings({
-                              ...settings,
-                              provider: p.id,
-                              model: "",
-                            })
-                          }
-                          className={`min-w-0 rounded-[10px] border py-1.5 text-xs font-semibold transition-colors ${
+                          aria-pressed={settings.provider === p.id}
+                          onClick={() => onChangeSettings(changeProvider(settings, p.id))}
+                          className={`min-w-0 rounded-[10px] border py-1.5 text-sm font-semibold transition-colors ${
                             settings.provider === p.id
                               ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
                               : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
@@ -451,10 +448,15 @@ export function AccountPrivacyModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-ink-1">
-                      API Key (stored strictly in this browser)
+                    <label htmlFor="byok-key" className="block text-sm font-semibold text-ink-1">
+                      API key
                     </label>
                     <input
+                      id="byok-key"
+                      aria-describedby="byok-key-hint"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       type="password"
                       value={settings.apiKey}
                       onChange={(e) =>
@@ -472,121 +474,110 @@ export function AccountPrivacyModal({
                           ? "sk-..."
                           : "AIza..."
                       }
-                      className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 font-mono text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                      className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 font-mono text-sm text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                     />
+                    <p id="byok-key-hint" className="mt-1.5 text-sm leading-relaxed text-ink-2">
+                      Your key is saved in this browser and sent through our server to your provider for each run.
+                      Changing providers clears the saved key.
+                    </p>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-ink-1">
-                      Model {settings.provider === "openrouter" ? "(OpenRouter slug)" : "(optional override)"}
+                    <label htmlFor="byok-model" className="block text-sm font-semibold text-ink-1">
+                      Choose a model or enter its ID
                     </label>
                     <input
+                      id="byok-model"
                       type="text"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={settings.model}
                       onChange={(e) =>
                         onChangeSettings({ ...settings, model: e.target.value })
                       }
-                      placeholder={
-                        settings.provider === "openrouter"
-                          ? "Default: google/gemini-4-neon"
-                          : settings.provider === "anthropic"
-                          ? "Default: claude-sonnet-4-20250514"
-                          : settings.provider === "openai"
-                          ? "Default: gpt-4.1-mini"
-                          : "Default: gemini-2.5-flash"
-                      }
-                      className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 font-mono text-xs text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
+                      placeholder={`Default: ${defaultModel(settings.provider)}`}
+                      className="mt-1.5 w-full rounded-[10px] border border-hairline bg-surface-input px-3 py-2 font-mono text-sm text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:outline-none focus:ring-2 focus:ring-tone-info-bg"
                     />
-                    {settings.provider === "openrouter" && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {[
-                          { id: "google/gemini-4-neon", label: "Gemini 4 Neon" },
-                          { id: "google/gemini-helium", label: "Gemini Helium" },
-                          { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
-                          { id: "openai/gpt-4.1-mini", label: "GPT-4.1 Mini" },
-                          { id: "openrouter/auto", label: "Auto" },
-                        ].map((preset) => {
-                          const active =
-                            (settings.model || "google/gemini-4-neon") === preset.id;
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              onClick={() =>
-                                onChangeSettings({
-                                  ...settings,
-                                  model: preset.id,
-                                })
-                              }
-                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                                active
-                                  ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
-                                  : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
-                              }`}
-                            >
-                              {preset.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {PROVIDER_MODELS[settings.provider].map((preset) => {
+                        const active =
+                          (settings.model.trim() || defaultModel(settings.provider)) === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              onChangeSettings({ ...settings, model: preset.id })
+                            }
+                            className={`rounded-full border px-2.5 py-0.5 text-sm font-semibold transition-colors ${
+                              active
+                                ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
+                                : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* Reasoning Effort A/B Toggle (applies to hosted OpenRouter and BYOK) */}
-              <div className="rounded-xl border border-hairline bg-surface-well p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-ink-1">
-                      Reasoning Effort (Speed vs. Depth)
+              {settings.mode === "byok" && settings.provider === "openrouter" && (
+                <div className="rounded-xl border border-hairline bg-surface-well p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-ink-1">
+                        Reasoning effort
+                      </div>
+                      <p className="mt-0.5 text-sm leading-relaxed text-ink-2">
+                        Used for job evaluations and rescoring with your OpenRouter key. Support varies by model.
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-ink-2">
-                      Controls OpenRouter / Gemini thinking budget on full evaluations and delta rescores. Default is{" "}
-                      <strong className="font-semibold text-ink-1">Low</strong> (~20–30s); try{" "}
-                      <strong className="font-semibold text-ink-1">Minimal</strong> for fastest runs.
-                    </p>
                   </div>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  {(
-                    [
-                      { id: "minimal", label: "Minimal", sub: "Fastest" },
-                      { id: "low", label: "Low", sub: "Default" },
-                      { id: "medium", label: "Medium", sub: "Deep" },
-                      { id: "high", label: "High", sub: "Max" },
-                    ] as const
-                  ).map((opt) => {
-                    const active = (settings.reasoningEffort || "low") === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onChangeSettings({
-                            ...settings,
-                            reasoningEffort: opt.id,
-                          })
-                        }
-                        className={`min-w-0 rounded-[10px] border px-2 py-2 text-center transition-colors ${
-                          active
-                            ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
-                            : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
-                        }`}
-                      >
-                        <div className="text-xs font-semibold">{opt.label}</div>
-                        <div
-                          className={`text-[10px] ${
-                            active ? "text-tone-info-ink/80" : "text-ink-3"
+                  <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {(
+                      [
+                        { id: "minimal", label: "Minimal", sub: "Fastest" },
+                        { id: "low", label: "Low", sub: "Default" },
+                        { id: "medium", label: "Medium", sub: "Deep" },
+                        { id: "high", label: "High", sub: "Max" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (settings.reasoningEffort || "low") === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          aria-pressed={active}
+                          type="button"
+                          onClick={() =>
+                            onChangeSettings({
+                              ...settings,
+                              reasoningEffort: opt.id,
+                            })
+                          }
+                          className={`min-w-0 rounded-[10px] border px-2 py-2 text-center transition-colors ${
+                            active
+                              ? "border-tone-info-border bg-surface-selected text-tone-info-ink"
+                              : "border-hairline bg-surface-input text-ink-2 hover:border-hairline-strong hover:bg-surface-hover hover:text-ink-1"
                           }`}
                         >
-                          {opt.sub}
-                        </div>
-                      </button>
-                    );
-                  })}
+                          <div className="text-sm font-semibold">{opt.label}</div>
+                          <div
+                            className={`text-sm ${
+                              active ? "text-tone-info-ink/80" : "text-ink-3"
+                            }`}
+                          >
+                            {opt.sub}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>

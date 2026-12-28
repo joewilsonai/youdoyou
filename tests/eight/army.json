@@ -1,0 +1,37 @@
+{
+  "id": "army",
+  "name": "Darius Kellan",
+  "email": "darius.kellan@example.test",
+  "phone": "4255550141",
+  "city": "Bellevue, WA",
+  "role": "Logistics Coordinator",
+  "style": "Army logistics sergeant transitioning out of uniform. Speaks in acronyms, assumes everyone knows the supply system and calls shipments movements.",
+  "employer": "U.S. Army, Alder Ridge Support Company",
+  "title": "Logistics Sergeant",
+  "start": "2021-08",
+  "end": "2026-11",
+  "resume": "Darius Kellan\nBellevue, WA  /  4255550141  / darius.kellan@example.test\nLOGISTICS, getting out of the Army\n\nExperience\nLogistics Sergeant | U.S. Army, Alder Ridge Support Company\n2021-08 to 2026-11\n- S4 shop, ran LOGPACs and Class IX resupply\n- GCSS-Army, hand receipts and dispatch / did the LOGSTAT\n- Incoming materiel. outgoing too.\n\nSupply Specialist | U.S. Army, North Fir Support Detachment\n2017-06 to 2021-07\n* issued OCIE, cyclic inventories, DA 2062s\n* Stock room and parts counter\n\nSkills\nGCSS-Army / Excel / radio\nEducation\nHigh school diploma, 2017",
+  "facts": [
+    "Traced repeated delivery delays to a mismatch between pickup times and gate hours.",
+    "Built an Excel pivot table showing late shipments by carrier.",
+    "Matched freight invoices to signed delivery records and flagged duplicate charges.",
+    "Compared alternate routes with dispatchers during winter road closures.",
+    "Briefed maintenance supervisors on which parts shortages could delay repairs.",
+    "Trained incoming clerks to reconcile missing shipment scans."
+  ],
+  "guesses": [
+    "I think we moved 846 pallets that quarter but I am guessing.",
+    "Maybe we avoided $3710 in freight charges, I never saw the final bill."
+  ],
+  "failure": "A color-coded bin trial confused the night crew and we abandoned it.",
+  "privateName": "Kittiwake Field Supply",
+  "job": {
+    "title": "Logistics Coordinator",
+    "company": "The Pokémon Company International",
+    "location": "Bellevue, WA",
+    "url": "https://job-boards.greenhouse.io/pokemoncareers/jobs/8208860003",
+    "description": "Use Excel and shipment records to investigate late deliveries, compare routing options and advise supply chain teams on improving carrier service.",
+    "checked": "2026-12-27",
+    "evidence": "The employer board displayed a Bellevue posting with an Apply button. The heading says Logistics Coordinator and the body says Logistics Analyst. No closing date was verified."
+  }
+}

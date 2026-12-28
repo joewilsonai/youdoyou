@@ -1,0 +1,140 @@
+.document {
+  margin-inline: auto;
+  width: min(90%, 60rem);
+  padding-block: 1rem 2rem;
+  overflow-wrap: anywhere;
+  counter-reset: section;
+}
+
+.document nav,
+.document footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding-block: 0.5rem;
+}
+
+.document nav {
+  border-bottom: 1px solid var(--hairline-strong);
+}
+
+.document a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  gap: 0.45rem;
+  color: var(--tone-pass-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-underline-offset: 0.25em;
+}
+
+.document a:hover,
+.document a:focus-visible {
+  text-decoration: underline;
+}
+
+.document a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 0.25rem;
+  border-radius: 0.25rem;
+}
+
+.skip {
+  position: absolute;
+  top: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--surface-canvas);
+  transform: translateY(-150%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.document header {
+  padding-block: clamp(2.25rem, 6vw, 4.5rem);
+}
+
+.document header span {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--tone-pass-ink);
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.document header span::before {
+  content: "";
+  width: 2rem;
+  height: 2px;
+  background: currentColor;
+}
+
+.document h1 {
+  margin-block: 1rem;
+  font-size: clamp(2.5rem, 7vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.document p {
+  color: var(--ink-2);
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+
+.document header p {
+  max-width: 52ch;
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
+  line-height: 1.5;
+}
+
+.document section {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 0.75rem 2rem;
+  padding-block: 2rem;
+  border-top: 1px solid var(--hairline-strong);
+  counter-increment: section;
+}
+
+.document section:last-child {
+  border-bottom: 1px solid var(--hairline-strong);
+}
+
+.document h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.document h2::before {
+  content: counter(section, decimal-leading-zero) / "";
+  color: var(--tone-pass-ink);
+  font: 500 0.8125rem var(--font-mono), monospace;
+  letter-spacing: 0;
+}
+
+.document strong {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+
+@media (max-width: 45rem) {
+  .document section {
+    grid-template-columns: 1fr;
+    padding-block: 1.5rem;
+  }
+}

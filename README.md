@@ -4,21 +4,21 @@
 
 YouDoYou is a free, open-source job search studio that runs in your browser. It tells you which jobs are worth your time, tailors your resume without making anything up, and keeps your applications in one place. It never applies for you.
 
-**Try it: [youdoyou.joewilson.ai](https://youdoyou.joewilson.ai)**. Sign in with Google to start with your own resume, or pick **Explore Demo** to look around with sample data and no account.
+The hosted workspace is private. Registration is closed.
 
 ## What it does
 
 ### Build one honest resume
 
-- **Master Resume:** Upload PDF, DOCX, TXT or Markdown resumes (up to 10 MB each) and turn them into one `cv.md` that everything else draws from.
+- **Master Resume:** Upload PDF, DOCX, TXT or Markdown resumes (up to 4 MB each) and turn them into one `cv.md` that everything else draws from.
 - **YouDoYouCanvas:** Pin wins, numbers, projects, links and dealbreakers to an open board as they happen, then fold them into your Master Resume.
-- **Real-Talk Liz:** Talk it through with a blunt, warm AI voice coach who can see the screen you're on. She runs on Gemini Live.
+- **Spill It:** Type what you remember about a role. Review proposed lines before adding them. Voice needs a separate service.
 
 ### Decide what's worth applying to
 
 - **Job search:** Searches 62 company job boards on Greenhouse, Ashby and Lever, plus four remote job feeds (Himalayas, Jobicy, Remote OK and Remotive), and ranks what it finds against your skills.
 - **Add any job:** Paste a link or the job description. Greenhouse and Lever links are read through their public APIs, and other public careers pages are read directly. Closed postings get flagged.
-- **Fit score:** Every job gets an A–H report and a score from 1.0 to 5.0. It calls out missing pay, impossible wish lists and hidden prompt injection, and tells you when to skip.
+- **Job fit:** Compare the posting with evidence from your work history. Review missing qualifications and unknowns before deciding whether to apply.
 
 ### Apply, and keep track
 
@@ -33,9 +33,7 @@ YouDoYou is a free, open-source job search studio that runs in your browser. It 
 
 The extension saves LinkedIn jobs to YouDoYou, fills in application forms on 13 hiring platforms (including Greenhouse, Lever, Ashby and Workday), and captures LinkedIn messages when you click to capture them. It never presses Submit.
 
-1. Download [youdoyou-linkedin-clipper.zip](https://youdoyou.joewilson.ai/youdoyou-linkedin-clipper.zip) and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the unzipped `youdoyou-linkedin-clipper` folder.
+The extension is optional and disabled by default. The app build does not publish a download. See the [extension notes](chrome-extension/README.md) for local development.
 
 ## Your data
 
@@ -52,24 +50,30 @@ You need Node.js 20.9 or newer. The automated checks use Node.js 26.
 ```bash
 git clone https://github.com/joewilsonai/youdoyou.git
 cd youdoyou
-npm install
-cp .env.example .env.local
+npm ci
+npm test
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The demo works with every setting left blank. Fill in `.env.local` to turn on the rest:
+Open [localhost:3000](http://localhost:3000). Without settings you will see a private workspace with sign-in unavailable. Use a clean checkout and fictional data for tests. Keep production credentials out of development.
 
-| Setting | What it turns on |
+### Private installation
+
+1. Use a new, empty Supabase project for this installation. Run [preview.sql](sql/preview.sql), [vault.sql](sql/vault.sql), then [feedback.sql](sql/feedback.sql) in order. Run each once.
+2. Configure the canonical site origin and disable new account registration. Provision a confirmed owner in Supabase Auth and record the account UUID. For private email codes, include `{{ .Token }}` in the Magic Link email template. For Google, configure the provider and allow the exact site callback at `/auth/callback`.
+3. Copy [.env.example](.env.example) to an untracked local configuration file in the isolated checkout. Set all database credentials for the same dedicated project before enabling either database flag. Use deployment settings for a hosted build. Rebuild after changes to public variables.
+4. Verify the owner can sign in, sign out and return to the saved workspace. Leave registration closed. AI starts paused with a zero daily budget. Set an approved budget in `ydy_preview.control` before enabling hosted runs.
+
+| Setting | Purpose |
 | --- | --- |
-| `OPENROUTER_API_KEY` | Hosted AI for scoring, tailoring and summaries |
-| `OPENROUTER_MODEL`, `OPENROUTER_FAST_MODEL` | Which OpenRouter models to use |
-| `GEMINI_API_KEY` | Real-Talk Liz, and hosted AI when there is no OpenRouter key |
-| `FREE_RUNS_PER_IP_DAY`, `FREE_RUNS_GLOBAL_DAY` | Daily limits on hosted AI runs |
-| `UNLIMITED_QUOTA_EMAILS` | Accounts that skip those limits, separated by commas |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Google sign-in and saving to an account |
-| `SUPABASE_SERVICE_ROLE_KEY` | Account deletion. Keep this one secret and on the server |
-
-Sign-in also needs your own Supabase project with Google sign-in enabled and the `youdoyou_*` tables. This repository does not include a script to create those tables yet. [GEMINI.md](GEMINI.md#3-tech-stack--supabase-tables) lists their columns and the row-level security they need.
+| `YDY_APP_ORIGIN` | Exact site origin without a trailing slash |
+| `YDY_OWNER_ID` | Confirmed owner’s Auth UUID |
+| `YDY_PREVIEW_OPEN` | Keep false for a private workspace |
+| `YDY_OWNER_EMAIL_LOGIN` | Enable for private email codes, leave disabled for Google |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Project URL and client key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only key from the same project |
+| `YDY_DEDICATED_DB`, `NEXT_PUBLIC_YDY_DEDICATED_DB` | Enable server and browser access to the configured dedicated project |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_FAST_MODEL` | Optional hosted AI credentials and model choices |
 
 ## Work on the code
 
@@ -81,7 +85,7 @@ YouDoYou is built with Next.js 16, React 19, TypeScript, Tailwind CSS 4 and Supa
 | `npm run lint` | Checks code style |
 | `npm test` | Runs the tests |
 | `npm run build` | Type checks and builds for production |
-| `npm run pack:extension` | Packs the extension download from `chrome-extension/`. `dev` and `build` do this for you |
+| `npm run pack:extension -- --private` | Produces a local package for review |
 
 | Folder | What's in it |
 | --- | --- |

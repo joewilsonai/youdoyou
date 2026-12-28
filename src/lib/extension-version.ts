@@ -1,4 +1,5 @@
 import { version } from "../../chrome-extension/manifest.json";
 
-/** The version of the Chrome extension the site offers for download. */
+/** Private extension builds can explicitly enable the Studio bridge. */
+export const EXTENSION_ENABLED = process.env.NEXT_PUBLIC_ENABLE_EXTENSION === "true";
 export const EXTENSION_VERSION: string = version;

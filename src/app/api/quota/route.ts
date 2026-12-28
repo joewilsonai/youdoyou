@@ -1,13 +1,9 @@
-import { NextResponse } from "next/server";
-import {
-  extractClientIp,
-  getFreeQuotaStatus,
-  isUnlimitedQuotaUser,
-} from "@/lib/rate-limit";
+import { getQuota, routeError } from "@/lib/rate-limit";
 
-export async function GET(request: Request) {
-  const ip = extractClientIp(request.headers);
-  const unlimited = await isUnlimitedQuotaUser();
-  const quota = getFreeQuotaStatus(ip, unlimited);
-  return NextResponse.json(quota);
+export async function GET() {
+  try {
+    return Response.json(await getQuota(), { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return routeError(error);
+  }
 }

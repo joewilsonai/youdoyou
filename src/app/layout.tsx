@@ -1,3 +1,4 @@
+import { siteOrigin } from "@/lib/site-origin";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
@@ -20,19 +21,17 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600"],
 });
 
+const title="YouDoYou | Private workspace";
+const description="Personal workspace for résumés and job applications.";
 export const metadata: Metadata = {
-  title: "YouDoYou — Filter Harder. Tailor Honestly. You Press Submit.",
-  description:
-    "Independent open-source hosted career studio based on MIT-licensed career-ops. Score jobs 1-5 honestly, tailor resumes with zero fabricated skills, export ATS-safe PDFs, and always press submit yourself.",
-  openGraph: {
-    title: "YouDoYou — Not an Auto-Apply Bot.",
-    description:
-      "Score jobs 1-5 honestly against your Master Resume, inspect side-by-side zero-fabrication diffs, prep STAR interviews, and press submit yourself.",
-    type: "website",
-  },
+  metadataBase:new URL(siteOrigin()),
+  robots: { index: false, follow: false },
+  title,description,
+  openGraph:{title,description,type:"website",siteName:"YouDoYou"},
+  twitter:{card:"summary_large_image",title,description},
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"

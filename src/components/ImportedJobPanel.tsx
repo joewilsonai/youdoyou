@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { ExternalLink, Loader2, Sparkles } from "lucide-react";
 import type { ApplicationWorkspace } from "@/lib/types";
-import { formatFitScore, TRACKER_STATUS_LABELS } from "@/lib/workspace-utils";
+import { jobFitLabel, TRACKER_STATUS_LABELS } from "@/lib/workspace-utils";
 
 const MIN_POSTING_CHARS = 60;
 
@@ -25,7 +25,7 @@ export function ImportedJobPanel({
 
   const facts = [
     { label: "Status", value: TRACKER_STATUS_LABELS[workspace.trackerStatus] },
-    { label: "Score in your file", value: formatFitScore(workspace, "None") },
+    { label: "Fit from your file", value: jobFitLabel(workspace) },
     { label: "Date", value: (workspace.createdAt || "").slice(0, 10) },
     { label: "Pay", value: job.salaryRange },
     { label: "Location", value: job.location },

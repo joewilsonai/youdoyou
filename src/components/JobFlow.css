@@ -1,0 +1,509 @@
+/* The job workflow shares one set of controls. Keep the board, tracker and
+   account dialogs on their existing styles and honor the daylight preference. */
+.ydy-workflow {
+  --flow-bg: #0a0c10;
+  --flow-panel: #13161e;
+  --flow-paper: #1a1e27;
+  --flow-text: #f5f6f8;
+  --flow-note: #b2bac8;
+  --flow-line: #ffffff21;
+  --flow-edge: #ffffff44;
+  --flow-action: #ffa442;
+  --flow-accent: #ffb064;
+  --flow-mark: #ffb26921;
+  --flow-highlight: #5dcaa514;
+  --flow-good: #76dbb9;
+  --flow-bad: #ffa0a5;
+  --flow-warn: #ffd088;
+  background: var(--flow-bg);
+}
+[data-theme="airy"] .ydy-workflow {
+  --flow-bg: #f3f4f7;
+  --flow-panel: #fff;
+  --flow-paper: #f7f8fa;
+  --flow-text: #191c24;
+  --flow-note: #515b6b;
+  --flow-line: #1e293b24;
+  --flow-edge: #1e293b50;
+  --flow-accent: #994600;
+  --flow-mark: #fb85002b;
+  --flow-highlight: #107e5d0c;
+  --flow-good: #00644d;
+  --flow-bad: #a3223d;
+  --flow-warn: #854500;
+}
+
+.ydy-workflow .flow-width {
+  margin-inline: auto;
+  width: min(100% - clamp(1.5rem, 8vw, 10rem), 94rem);
+  min-width: 0;
+}
+.ydy-workflow :is(.flow-topbar, .flow-jobs, .flow-footer) {
+  color: var(--flow-text);
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ydy-workflow :is(.flow-topbar, .flow-jobs, .flow-footer) :is(button:enabled, a, summary, select) {
+  cursor: pointer;
+}
+.ydy-workflow :is(.flow-topbar, .flow-jobs, .flow-footer) :is(button, a, summary, input, textarea, select, [tabindex="0"]):focus-visible {
+  outline: 3px solid var(--flow-accent);
+  outline-offset: 3px;
+}
+.ydy-workflow :is(.flow-topbar, .flow-jobs, .flow-footer) button:disabled {
+  cursor: not-allowed;
+  opacity: .64;
+}
+.ydy-workflow :is(.flow-jobs, .flow-topbar) :is(.text-xs, [class*="text-[1"][class*="px]"]) {
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.ydy-workflow .flow-topbar { position: relative; z-index: 30; border-bottom: 1px solid var(--flow-line); }
+.ydy-workflow :is(.flow-toolbar, .flow-between, .flow-route, .flow-tools, .flow-nav, .flow-inline, .flow-actions, .flow-check, .flow-steps, .flow-saved) {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.ydy-workflow :is(.flow-toolbar, .flow-between, .flow-route) { justify-content: space-between; }
+.ydy-workflow :is(.flow-between, .flow-route, .flow-inline, .flow-actions) { flex-wrap: wrap; }
+.ydy-workflow .flow-toolbar { min-height: 5rem; padding-block: .75rem; }
+.ydy-workflow .flow-brand { font-size: 1.5rem; font-weight: 800; letter-spacing: -.06em; white-space: nowrap; }
+.ydy-workflow :is(.flow-brand span, .flow-accent) { color: var(--flow-accent); }
+.ydy-workflow :is(.flow-tools, .flow-nav) { gap: .4rem; }
+.ydy-workflow :is(.flow-nav button, .flow-account, .flow-tools > div > button, .flow-button, .flow-primary, .flow-link) {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  font-weight: 550;
+  line-height: 1.35;
+  font-size: 1rem;
+  padding: .65rem 1.1rem;
+  border-radius: .65rem;
+}
+.ydy-workflow :is(.flow-nav button, .flow-tools .flow-button, .flow-account, .flow-small .flow-button) {
+  font-size: .9375rem;
+  padding-inline: .85rem;
+}
+.ydy-workflow :is(.flow-nav button, .flow-account) { color: var(--flow-note); }
+.ydy-workflow .flow-nav [aria-current], .ydy-workflow .flow-button[aria-pressed="true"] {
+  color: var(--flow-accent);
+  background: var(--flow-mark);
+}
+.ydy-workflow .flow-tools > div > button { padding: .4rem; }
+.ydy-workflow .flow-button { border: 1px solid var(--flow-edge); color: var(--flow-text); }
+.ydy-workflow .flow-link { color: var(--flow-note); padding-inline: .45rem; text-underline-offset: .25em; }
+.ydy-workflow .flow-link[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ydy-workflow .flow-primary {
+  min-height: 3.15rem;
+  background: var(--flow-action);
+  color: #221204;
+  padding: .85rem 1.45rem;
+  font-weight: 680;
+}
+.ydy-workflow .flow-actions { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+.ydy-workflow .flow-actions .flow-button { min-height: 3.15rem; }
+.ydy-workflow .flow-actions + .flow-note { margin-top: .75rem; }
+@media (hover: hover) {
+  .ydy-workflow :is(.flow-nav button, .flow-button, .flow-account):hover:enabled,
+  .ydy-workflow a.flow-button:hover { background: var(--flow-line); color: var(--flow-text); }
+  .ydy-workflow :is(.flow-link:hover, .flow-footer :is(a, button, summary):hover, .flow-fold > summary:hover) {
+    color: var(--flow-accent);
+    text-decoration: underline;
+  }
+  .ydy-workflow :is(button:enabled, a).flow-primary:hover { background: #ffb96e; }
+}
+.ydy-workflow .flow-route { margin-bottom: 1.25rem; }
+.ydy-workflow .flow-picker {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  flex: 1 1 19rem;
+  min-width: 0;
+  color: var(--flow-note);
+  font-size: .9375rem;
+}
+.ydy-workflow .flow-picker > span:first-child { flex: none; }
+.ydy-workflow .flow-picker .flow-select { max-width: 32rem; background: var(--flow-panel); }
+.ydy-workflow .flow-select {
+  display: flex;
+  position: relative;
+  flex: 1 1 17rem;
+  min-width: 0;
+  min-height: 2.85rem;
+  align-items: center;
+  gap: .85rem;
+  padding: .65rem .9rem;
+  border: 1px solid var(--flow-edge);
+  border-radius: .65rem;
+  background-color: var(--flow-bg);
+  color: var(--flow-text);
+}
+.ydy-workflow .flow-selection { flex: 1; min-width: 0; font-size: 1rem; line-height: 1.45; overflow-wrap: anywhere; }
+.ydy-workflow .flow-select::after {
+  content: "";
+  flex: none;
+  width: .55rem;
+  height: .55rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-.15rem) rotate(45deg);
+}
+/* The visible value can wrap. Keep the platform's own picker for touch,
+   keyboard navigation and screen readers. */
+.ydy-workflow .flow-jobs .flow-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 1rem;
+}
+.ydy-workflow .flow-select:focus-within { outline: 3px solid var(--flow-accent); outline-offset: 3px; }
+.ydy-workflow .flow-select:has(select:disabled) { opacity: .65; }
+.ydy-workflow .flow-success button {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 2.75rem;
+  padding: .5rem 0;
+  margin-bottom: .5rem;
+  color: var(--flow-good);
+  font-size: .9375rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.ydy-workflow .flow-success svg { flex: none; }
+.ydy-workflow .flow-steps {
+  color: var(--flow-note);
+  font-size: .9375rem;
+  gap: clamp(.6rem, 1.5vw, 1.4rem);
+}
+.ydy-workflow .flow-steps li { display: flex; align-items: center; gap: .4rem; }
+.ydy-workflow .flow-steps li > span {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--flow-edge);
+  border-radius: 50%;
+  font-size: .875rem;
+}
+.ydy-workflow .flow-steps [aria-current] { color: var(--flow-accent); font-weight: 600; }
+.ydy-workflow .flow-steps [aria-current] span { background: var(--flow-mark); border-color: currentColor; }
+.ydy-workflow .flow-saved {
+  justify-content: flex-end;
+  font-size: .875rem;
+  color: var(--flow-note);
+  gap: .4rem;
+  margin-top: .75rem;
+}
+.ydy-workflow .flow-footer {
+  margin-top: 1rem;
+  border-top: 1px solid var(--flow-line);
+  font-size: .9rem;
+  padding: 1rem 0;
+  color: var(--flow-note);
+}
+.ydy-workflow .flow-footer :is(summary, a, button) { padding-block: .65rem; }
+.ydy-workflow .flow-footer p a { text-decoration: underline; }
+
+/* Shared page hierarchy */
+.ydy-workflow .flow-screen {
+  background: var(--flow-panel);
+  border: 1px solid var(--flow-line);
+  border-radius: 1.25rem;
+  padding: clamp(1.25rem, 4.1vw, 4.5rem);
+  min-width: 0;
+}
+.ydy-workflow .flow-context { color: var(--flow-note); font-size: clamp(1rem, 1.45vw, 1.2rem); }
+.ydy-workflow .flow-heading {
+  margin-top: .45rem;
+  font-size: clamp(1.85rem, 3.5vw, 3.4rem);
+  letter-spacing: -.045em;
+  line-height: 1.14;
+  font-weight: 650;
+  text-wrap: balance;
+  outline: none;
+}
+.ydy-workflow .flow-heading span { font-weight: 430; color: var(--flow-note); }
+.ydy-workflow .flow-verdict {
+  margin-top: clamp(1.25rem, 3vw, 3rem);
+}
+.ydy-workflow .flow-reason {
+  display: flex;
+  gap: 1rem;
+  padding-block: 1.2rem;
+  border-top: 1px solid var(--flow-line);
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  line-height: 1.55;
+}
+.ydy-workflow .flow-reason p { max-width: 78ch; }
+.ydy-workflow .flow-reason svg { flex: none; margin-top: .15rem; }
+.ydy-workflow .flow-note { color: var(--flow-note); font-size: .9375rem; }
+.ydy-workflow .flow-good { color: var(--flow-good); }
+.ydy-workflow .flow-warn { color: var(--flow-warn); }
+.ydy-workflow .flow-bad { color: var(--flow-bad); }
+.ydy-workflow .flow-warning {
+  background: var(--flow-mark);
+  color: var(--flow-warn);
+  border-radius: .75rem;
+  padding: 1rem 1.25rem;
+  margin-block: 1rem;
+}
+.ydy-workflow .flow-section {
+  border-top: 1px solid var(--flow-line);
+  margin-top: 2rem;
+  padding-top: 1.75rem;
+}
+.ydy-workflow .flow-section h2 { font-size: 1.3rem; font-weight: 620; letter-spacing: -.02em; }
+.ydy-workflow .flow-section :is(p, dd) { margin-block: .35rem; color: var(--flow-note); }
+.ydy-workflow .flow-list dt { font-weight: 600; margin-top: .9rem; }
+.ydy-workflow .flow-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+@media (min-width: 74rem) {
+  .ydy-workflow #score-detail .flow-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.ydy-workflow .flow-match {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.ydy-workflow :is(.flow-match, .flow-gap) { padding-block: 1.25rem; border-bottom: 1px solid var(--flow-line); }
+.ydy-workflow :is(.flow-match, .flow-gap):last-child { border-bottom: 0; }
+.ydy-workflow .flow-check { min-height: 2.75rem; cursor: pointer; }
+.ydy-workflow .flow-check input { flex: none; height: 1.2rem; width: 1.2rem; accent-color: var(--flow-action); }
+.ydy-workflow .flow-fold { padding-block: .35rem; border-top: 1px solid var(--flow-line); }
+.ydy-workflow .flow-fold > summary {
+  padding: .85rem .25rem;
+  font-size: 1rem;
+  font-weight: 540;
+  color: var(--flow-note);
+}
+.ydy-workflow .flow-fold > summary::marker { color: var(--flow-accent); }
+.ydy-workflow .flow-fold[open] { padding-bottom: 1.5rem; }
+.ydy-workflow .flow-fold[open] > summary { color: var(--flow-text); }
+.ydy-workflow .flow-jobs > .flow-fold { margin-bottom: 1rem; }
+.ydy-workflow .flow-screen :is(textarea, select, input:not([type="checkbox"])) {
+  color: var(--flow-text);
+  background: var(--flow-bg);
+  padding: .7rem .9rem;
+  border-radius: .65rem;
+  border: 1px solid var(--flow-edge);
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.85rem;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.ydy-workflow .flow-screen textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  margin-block: .5rem;
+  field-sizing: content;
+}
+.ydy-workflow .flow-screen :is(input, textarea)::placeholder { color: var(--flow-note); }
+@media (max-width: 58rem) {
+  .ydy-workflow .flow-toolbar { flex-wrap: wrap; gap: .5rem; }
+  .ydy-workflow .flow-nav { order: 3; flex-basis: 100%; justify-content: center; }
+  .ydy-workflow .flow-nav button { flex: 1; }
+  .ydy-workflow .flow-heading span { display: block; }
+}
+@media (max-width: 42rem) {
+  .ydy-workflow .flow-width { width: calc(100% - 1.5rem); }
+  .ydy-workflow .flow-account span, .ydy-workflow .flow-nav svg { display: none; }
+  .ydy-workflow .flow-brand { font-size: 1.15rem; }
+  .ydy-workflow .flow-tools, .ydy-workflow .flow-nav { gap: .25rem; }
+  .ydy-workflow :is(.flow-nav button, .flow-account, .flow-tools .flow-button) { font-size: .875rem; padding-inline: .45rem; gap: .2rem; }
+  .ydy-workflow .flow-nav button { flex: auto; }
+  .ydy-workflow .flow-steps { flex: 1 1 100%; justify-content: center; gap: 1.2rem; }
+  .ydy-workflow .flow-picker { align-items: stretch; flex-direction: column; gap: .35rem; }
+  .ydy-workflow .flow-picker .flow-select { flex-basis: auto; max-width: none; }
+  .ydy-workflow .flow-tools .flow-button > span { display: none; }
+  .ydy-workflow .flow-screen { border-radius: 1rem; padding: clamp(1rem, 5vw, 1.5rem); }
+  .ydy-workflow .flow-route { margin-bottom: 1rem; gap: 1rem; }
+  .ydy-workflow .flow-actions { gap: .5rem; }
+  .ydy-workflow .flow-actions .flow-primary { width: 100%; }
+  .ydy-workflow .flow-actions :is(.flow-button, .flow-link) { flex: 1 0 auto; padding-inline: .55rem; }
+  .ydy-workflow .flow-match { grid-template-columns: 1fr; gap: .25rem; }
+  .ydy-workflow .flow-reason { gap: .7rem; }
+  .ydy-workflow .flow-footer .flow-between { justify-content: center; gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ydy-workflow :is(.flow-topbar, .flow-jobs, .flow-footer) * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Review. The live document is text, so line wrapping and touch targets stay
+   readable at the user's zoom level. The print layout lives in the preview. */
+.ydy-workflow .flow-review { padding: clamp(1.2rem, 3vw, 3rem); }
+.ydy-workflow .flow-paper {
+  padding: clamp(1.5rem, 3.8vw, 4.5rem);
+  font-size: clamp(1.0625rem, 1.3vw, 1.225rem);
+  line-height: 1.66;
+  border: 1px solid var(--flow-line);
+  background: var(--flow-paper);
+  border-radius: .85rem;
+  color: var(--flow-text);
+}
+.ydy-workflow .flow-paper > * { max-width: 88ch; margin-inline: auto; }
+.ydy-workflow .flow-paper header { padding-bottom: .35rem; }
+.ydy-workflow .flow-paper h2 {
+  font-weight: 670;
+  font-size: clamp(1.75rem, 2.7vw, 2.6rem);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+.ydy-workflow .flow-paper .flow-headline { font-weight: 550; margin: .45rem 0 .25rem; }
+.ydy-workflow .flow-paper h3 {
+  border-bottom: 1px solid var(--flow-line);
+  padding-bottom: .4rem;
+  margin-block: 1.65rem .65rem;
+  font-size: inherit;
+  font-weight: 660;
+  color: var(--flow-accent);
+}
+.ydy-workflow .flow-paper h4 { font-weight: 650; line-height: 1.4; }
+.ydy-workflow .flow-role + .flow-role { margin-top: 1.75rem; }
+.ydy-workflow .flow-paper ul { list-style: disc; padding-left: 1.25rem; }
+.ydy-workflow .flow-paper li { margin-block: .6rem; padding-left: .2rem; }
+.ydy-workflow .flow-paper li::marker { color: var(--flow-note); }
+.ydy-workflow .flow-change > summary { list-style: none; }
+.ydy-workflow .flow-change > summary::-webkit-details-marker { display: none; }
+.ydy-workflow .flow-change > summary > span:first-child {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--flow-accent);
+  text-decoration-thickness: .09em;
+  text-underline-offset: .28em;
+}
+.ydy-workflow .flow-change > summary:hover > span:first-child { text-decoration-style: solid; }
+.ydy-workflow .flow-change svg, .ydy-workflow .flow-confirmed svg { display: inline-block; vertical-align: middle; }
+.ydy-workflow .flow-change svg { color: var(--flow-accent); }
+.ydy-workflow .flow-change[open] > summary svg { transform: rotate(180deg); }
+.ydy-workflow .flow-change dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .6rem 1.1rem;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--flow-note);
+  background-color: var(--flow-panel);
+  border-left: 3px solid var(--flow-accent);
+  border-radius: .35rem;
+  padding: 1rem;
+  margin-block: .75rem;
+}
+.ydy-workflow .flow-change dt { color: var(--flow-text); font-weight: 600; }
+.ydy-workflow .flow-paper mark {
+  background-color: var(--flow-mark);
+  color: var(--flow-warn);
+  border-radius: .2rem;
+  padding: .15rem .25rem;
+  box-decoration-break: clone;
+}
+.ydy-workflow .flow-paper [aria-invalid="true"] { border-color: var(--flow-warn); }
+.ydy-workflow .flow-confirmed { color: var(--flow-good); background-color: var(--flow-highlight); }
+.ydy-workflow .flow-question {
+  display: grid;
+  gap: .45rem;
+  scroll-margin-block: 4rem;
+  font-size: 1rem;
+  font-weight: 450;
+  margin-block: .85rem;
+  padding: 1rem;
+  border: 1px solid var(--flow-edge);
+  border-radius: .75rem;
+  background-color: var(--flow-panel);
+}
+.ydy-workflow .flow-question:focus { outline: 2px solid var(--flow-warn); outline-offset: 2px; }
+.ydy-workflow .flow-question .flow-inline { margin-top: .5rem; }
+.ydy-workflow .flow-forgot { display: grid; gap: .6rem; margin-top: 1.75rem; }
+.ydy-workflow .flow-forgot input { flex: 2 1 17rem; }
+.ydy-workflow .flow-dialog {
+  position: fixed;
+  margin: auto;
+  width: min(94vw, 38rem);
+  max-height: 86dvh;
+  background: var(--flow-panel);
+  color: var(--flow-text);
+  border-radius: 1rem;
+  border: 1px solid var(--flow-edge);
+  padding: 1.5rem;
+}
+.ydy-workflow .flow-dialog::backdrop { background: #04060ac4; }
+.ydy-workflow .flow-dialog .flow-inline {
+  position: sticky;
+  bottom: -.5rem;
+  justify-content: flex-end;
+  margin-top: .5rem;
+  padding-block: .75rem;
+  background: var(--flow-panel);
+}
+.ydy-workflow .flow-more { margin-block: 2rem 1rem; }
+
+/* Files and hand-off */
+.ydy-workflow .flow-subtitle { margin-top: .6rem; color: var(--flow-note); font-size: 1.2rem; }
+.ydy-workflow .flow-delivery { margin-block: 2rem 1rem; border-bottom: 1px solid var(--flow-line); }
+.ydy-workflow .flow-delivery > .flow-between { padding-block: 1.3rem; border-top: 1px solid var(--flow-line); }
+.ydy-workflow .flow-delivery h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 1.225rem;
+  font-weight: 570;
+}
+.ydy-workflow .flow-delivery h2 svg { color: var(--flow-accent); }
+.ydy-workflow .flow-delivery .flow-inline { gap: .5rem; }
+.ydy-workflow .flow-delivery [role="status"]:empty { display: none; }
+.ydy-workflow .flow-letter-panel { border-top: 1px solid var(--flow-line); padding: 1.2rem 0; display: grid; gap: .65rem; }
+.ydy-workflow .flow-letter-panel .flow-select { max-width: 100%; min-width: 0; width: auto; }
+.ydy-workflow .flow-letter-panel > .flow-inline { flex-wrap: wrap; }
+.ydy-workflow .flow-letter { overflow-wrap: anywhere; }
+.ydy-workflow .flow-letter summary { width: fit-content; min-height: 2.75rem; padding-block: .55rem; color: var(--flow-accent); }
+.ydy-workflow .flow-letter p { max-width: 75ch; font-size: 1.075rem; line-height: 1.65; padding-block: .75rem; }
+.ydy-workflow .flow-extra > .studio-card { background: transparent; box-shadow: none; padding: .35rem .25rem; border: 0; border-top: 1px solid var(--flow-line); border-radius: 0; }
+.ydy-workflow .flow-extra > .studio-card > summary span { font-size: 1rem; font-weight: 540; color: var(--flow-note); }
+.ydy-workflow .flow-extra > .studio-card > summary svg { color: var(--flow-accent); }
+@media (max-width: 42rem) {
+  .ydy-workflow .flow-review { padding: 1.3rem 1rem; }
+  .ydy-workflow .flow-paper { padding: 1.3rem 1rem; margin-inline: -.65rem; }
+  .ydy-workflow .flow-change dl { grid-template-columns: 1fr; gap: .25rem; }
+  .ydy-workflow .flow-change dd:not(:last-child) { margin-bottom: .6rem; }
+  .ydy-workflow .flow-question { padding: .8rem; }
+  .ydy-workflow .flow-question .flow-button { width: 100%; }
+  .ydy-workflow .flow-forgot :is(input, .flow-select, button) { width: 100%; flex-basis: 100%; }
+  .ydy-workflow .flow-delivery > .flow-between { gap: .65rem; }
+  .ydy-workflow .flow-delivery h2 { font-size: 1.1rem; gap: .5rem; }
+  .ydy-workflow .flow-delivery .flow-button { padding-inline: .7rem; gap: .35rem; }
+  .ydy-workflow .flow-letter-panel .flow-select { width: 100%; }
+}
+@media (max-width: 23rem) {
+  .ydy-workflow .flow-toolbar { gap: .25rem; }
+  .ydy-workflow .flow-tools .flow-button > svg { display: none; }
+}
+
+.ydy-workflow .company-brief { overflow-wrap: anywhere; margin-block: 1rem; }
+.ydy-workflow .company-brief :is(article,section,label) { display: block; margin-block: 1rem .45rem; }
+.ydy-workflow .company-brief :is(p,blockquote) { margin: .35rem 0; max-width: 70ch; line-height: 1.55; }
+.ydy-workflow .company-brief h3 { color: var(--flow-accent); font-weight: 600; }
+.ydy-workflow .company-brief blockquote { padding-inline-start: 1rem; border-left: 2px solid var(--flow-edge); }
+.ydy-workflow .company-brief input { background: var(--flow-panel); color: var(--flow-text); border: 1px solid var(--flow-edge); padding: .65rem; border-radius: .6rem; min-width: 0; flex: 1 1 16rem; }
+.ydy-workflow .flow-letter textarea { display: block; margin-block: .6rem; padding: .7rem; border-radius: .5rem; border: 1px solid var(--flow-edge); background: var(--flow-panel); color: var(--flow-text); width: 100%; min-width: 0; }
+
+.ydy-workflow .reason-review small { display: block; font-size: .925rem; line-height: 1.45; }
+.ydy-workflow .reason-review article { margin: .5rem 0 1rem; border-inline-start: 3px solid var(--flow-accent); padding: .85rem 1rem; background: var(--flow-panel); }
+.ydy-workflow .reason-review q { display: block; margin-top: .4rem; color: var(--flow-note); }
+.ydy-workflow .reason-review article .flow-link { margin-inline-end: .5rem; padding-inline: .7rem; }

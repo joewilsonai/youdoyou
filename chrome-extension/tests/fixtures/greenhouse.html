@@ -1,0 +1,18 @@
+<h1>Apply for this job</h1>
+<form id="application_form">
+  <div class="field"><label for="first_name">First Name *</label><input id="first_name" name="job_application[first_name]"></div>
+  <div class="field"><label for="last_name">Last Name *</label><input id="last_name" name="job_application[last_name]"></div>
+  <label>Email *<input type="email" id="email" required></label>
+  <label>Phone<input type="tel" id="phone"></label>
+  <label>Resume/CV<input id="resume" type="file" accept=".docx,.pdf"></label>
+  <label>Cover Letter<textarea id="cover_letter"></textarea></label>
+  <label>LinkedIn Profile<input name="job_application[answers_attributes][0][text_value]"></label>
+  <label>Are you authorized to work in the US? *<select id="job_application_answers_attributes_1_boolean_value">
+    <option value="">Select</option><option value="true">Yes</option><option value="false">No</option>
+  </select></label>
+  <label>What is your desired salary?<input type="number" required></label>
+  <label>Why this team?<textarea></textarea></label>
+  <fieldset><legend>Voluntary Self-Identification</legend><label>Full Name<input id="eeo_name"></label></fieldset>
+  <label>I agree to the privacy terms<input type="checkbox"></label>
+  <button id="submit_app" type="submit">Submit Application</button>
+</form>

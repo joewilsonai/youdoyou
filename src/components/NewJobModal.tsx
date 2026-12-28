@@ -1,14 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
-import { Puzzle, Globe, Loader2, Sparkles, X } from "lucide-react";
+import { Globe, Loader2, Sparkles, X } from "lucide-react";
 import type { JobPosting } from "@/lib/types";
 
 interface NewJobModalProps {
   open: boolean;
   onClose: () => void;
   onEvaluateJob: (job: JobPosting) => Promise<boolean>;
-  onOpenLinkedInImport?: () => void;
   isEvaluating: boolean;
 }
 
@@ -29,7 +28,6 @@ export function NewJobModal({
   open,
   onClose,
   onEvaluateJob,
-  onOpenLinkedInImport,
   isEvaluating,
 }: NewJobModalProps) {
   const [urlInput, setUrlInput] = useState("");
@@ -172,25 +170,10 @@ export function NewJobModal({
                 Fetch Live
               </button>
             </div>
-            {isLinkedInUrl && onOpenLinkedInImport && (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-tone-info-border bg-tone-info-bg px-3.5 py-2.5 text-xs text-ink-2">
-                <span className="min-w-0 flex-1">
-                  LinkedIn blocks server-side fetching behind login—use the{" "}
-                  <strong className="font-semibold text-tone-info-ink">YouDoYou LinkedIn Clipper</strong>{" "}
-                  Chrome extension to clip &amp; import LinkedIn jobs in 1 click.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenLinkedInImport();
-                  }}
-                  className="ydy-tint-btn inline-flex shrink-0 items-center gap-1 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold"
-                >
-                  <Puzzle className="h-3 w-3" />
-                  Open Clipper
-                </button>
-              </div>
+            {isLinkedInUrl && (
+              <p className="mt-2 text-xs text-ink-2">
+                LinkedIn may require sign-in. Paste the job description below if the link doesn’t load.
+              </p>
             )}
             {fetchMsg && (
               <div

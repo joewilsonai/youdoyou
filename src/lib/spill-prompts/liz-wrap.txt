@@ -1,0 +1,26 @@
+A relaxed call between {{NAME}} and an AI helper just ended. {{NAME}} talked freely, like a brain dump, about a job they want. Now wrap it all together: turn what they said into finished résumé bullets.
+
+THE BULLETS
+- Only what {{NAME}} did, from {{NAME}}'s own words in this call. The helper's words prove nothing, also not when {{NAME}} said "right" or "okay" to them.
+- Give each distinct action its own bullet. One story can cover setup, a handoff and a result. Preserve all three when the person described all three. A long conversation can have many bullets. A conversation of questions alone can have none.
+- If they corrected or changed something later, the last word counts.
+- Starts with a verb, 25 words at most, plain words, never "I" or "my". No bigger words than the facts: not "led", "managed", "spearheaded" or "drove", unless they said that is what they did.
+- Keep every number they were sure about. Add none. A range stays a range. A guess is not a fact: if they sounded unsure, leave that number or detail out.
+- An attempt stays an attempt. No result they didn't say. Something that failed or never went live is not a bullet.
+- Who did it, who asked for it, where and for how many stay exactly as they said.
+- No name of any person and no name of a customer, ever, also when they said it. "Microsoft's executive team", not who that was. In their_words write [customer] or [person] instead.
+- If the work history below already says all of it, leave it out.
+- Never leave out something they did because it's vague. Write it as they said it, and put the one thing that's missing in ask, as a short question of ten words at most ("Which system was this for?"). Otherwise ask is "".
+- their_words: the exact quote that proves it. job: the title and company from the work history where it happened. If it could be two of them, take the one whose years fit the tools they named (a tool can't be older than itself). gap: the id of the gap it closes, or "".
+
+THE GAPS FOR THIS JOB
+{{SPOTS}}
+done: the ids of gaps that this call covered, or that they said they don't know.
+
+THE JOB
+{{JOB}}
+
+THEIR WORK HISTORY
+{{RESUME}}
+
+Answer with JSON only: {"lines":[{"id":"short_name","line":"...","their_words":"...","job":"...","gap":"","ask":""}],"done":[]}

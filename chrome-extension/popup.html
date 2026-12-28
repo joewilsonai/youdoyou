@@ -3,24 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>YouDoYou — Clipper &amp; ATS Apply Sidekick</title>
+    <title>YouDoYou: Job Application Helper</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div class="shell">
       <header class="header">
         <div class="brand">
-          <div class="logo">YDY</div>
-          <div>
-            <div class="brand-row">
-              <span class="brand-name">YouDoYou</span>
-              <span class="ver-pill">v2.1.2</span>
-            </div>
-            <div class="brand-sub">Clipper &amp; ATS Apply Sidekick</div>
-          </div>
+          <img class="wordmark" src="icons/wordmark.svg" alt="YouDoYou" width="136">
+          <span class="ver-pill">v2.4.2</span>
         </div>
         <div class="header-actions">
-          <button id="btn-settings" class="icon-btn" title="Target App URL Settings">
+          <button id="btn-settings" class="icon-btn" aria-label="Settings" aria-controls="settings-panel" aria-expanded="false" title="Settings">
             ⚙
           </button>
           <button id="btn-open-app" class="open-btn" title="Open YouDoYou Studio">
@@ -30,61 +24,45 @@
       </header>
 
       <section id="settings-panel" class="settings hidden">
-        <label class="settings-label" for="input-app-url">YouDoYou App URL</label>
+        <label for="input-app-url">Where do you sign in?</label>
         <div class="settings-row">
-          <input
-            id="input-app-url"
-            type="url"
-            placeholder="https://youdoyou.joewilson.ai"
-          />
+          <select id="input-app-url"></select>
           <button id="btn-save-url" class="btn-secondary">Save</button>
         </div>
-        <div class="settings-presets">
-          <button type="button" class="preset-link" data-url="https://youdoyou.joewilson.ai">
-            Production (youdoyou.joewilson.ai)
-          </button>
-          <button type="button" class="preset-link" data-url="http://localhost:3000">
-            Local Dev (localhost:3000)
-          </button>
-        </div>
+        <p class="muted">Changing sites disconnects your account. Finish syncing first. Unsynced jobs and messages will be cleared.</p>
       </section>
 
-      <div id="status-banner" class="banner hidden"></div>
+      <div role="status" id="status-banner" class="banner hidden"></div>
 
       <div class="content-scroll">
-        <!-- ATS Apply Sidekick Card (shown when an active ApplyPacket is loaded) -->
         <section id="apply-packet-section" class="section hidden">
-          <div class="queue-header">
-            <div class="section-label">ATS Apply Sidekick</div>
-            <button id="btn-clear-packet" class="text-btn" title="Dismiss active Apply Packet">
-              Dismiss
-            </button>
-          </div>
-          <div id="apply-packet-card" class="apply-card"></div>
+          <button type="button" id="review-application">Review this application</button>
+          <p class="muted">Check what goes where. Nothing gets filled until you choose.</p>
         </section>
 
         <!-- Current Tab Capture Card (LinkedIn Jobs / Messaging / Notifications) -->
         <section class="section">
-          <div class="section-label">Active Tab</div>
+          <div class="section-label">This tab</div>
           <div id="active-job-card" class="active-card">
-            <div class="muted">Checking current tab...</div>
+            <div class="muted">Checking this tab…</div>
           </div>
         </section>
 
         <!-- Saved LinkedIn Jobs Queue -->
-        <section class="section queue-section">
+        <section class="section queue-section" id="job-queue" hidden>
           <div class="queue-header">
             <div class="section-label">
-              Saved LinkedIn Queue (<span id="queue-count">0</span>)
+              Still in Chrome (<span id="queue-count">0</span>)
             </div>
-            <div class="queue-tools">
-              <button id="btn-export-json" class="text-btn" title="Download JSON backup to import anywhere">
-                Export JSON
-              </button>
-              <button id="btn-clear-all" class="text-btn danger" title="Clear all saved jobs">
-                Clear
-              </button>
-            </div>
+            <details>
+              <summary>More</summary>
+              <div class="queue-tools">
+                <button id="btn-export-json" class="text-btn" title="Download a backup of jobs saved in Chrome">
+                  Save a backup
+                </button>
+                <button id="btn-clear-all" class="text-btn danger" title="Clear jobs waiting in Chrome">Clear</button>
+              </div>
+            </details>
           </div>
 
           <div id="queue-list" class="queue-list"></div>
@@ -97,11 +75,11 @@
           <span>Inbox Agent (<span id="inbox-count">0</span>)</span>
           <span class="inbox-arrow">→</span>
         </button>
-        <button id="btn-import-all" class="btn-primary full" disabled>
+        <button id="btn-import-all" class="btn-secondary full" hidden disabled>
           Import Saved Jobs to YouDoYou
         </button>
         <p class="footer-note">
-          Never auto-submits. Review every score &amp; field — You Press Submit.
+          We fill the fields you choose. You press Submit.
         </p>
       </footer>
     </div>

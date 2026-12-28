@@ -20,7 +20,7 @@
 # production
 /build
 
-# packed from chrome-extension/ by every dev start and build
+# exclude locally generated extension packages
 /public/youdoyou-linkedin-clipper.zip
 
 # misc

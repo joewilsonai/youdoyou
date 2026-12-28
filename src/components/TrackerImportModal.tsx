@@ -8,12 +8,12 @@ import {
   workspaceFromTrackerRow,
 } from "@/lib/tracker-import";
 import type { ApplicationWorkspace } from "@/lib/types";
-import { TRACKER_STATUS_LABELS } from "@/lib/workspace-utils";
+import { fitBand, TRACKER_STATUS_LABELS } from "@/lib/workspace-utils";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 const CONFLICT_LABELS = {
-  in_pipeline: "Already in Pipeline",
+  in_pipeline: "Already saved",
   repeated: "Repeated in file",
 };
 
@@ -116,11 +116,10 @@ export function TrackerImportModal({
               id="tracker-import-title"
               className="font-display text-lg font-bold tracking-tight text-ink-1"
             >
-              Import your old tracker
+              Import saved jobs
             </h2>
-            <p className="mt-0.5 text-xs text-ink-2">
-              Choose your applications.md, check the list, then add the jobs you
-              want to your Pipeline.
+            <p className="mt-0.5 text-sm text-ink-2">
+              Choose a Markdown file or paste a job table. Review the list, then choose which jobs to save.
             </p>
           </div>
           <button
@@ -147,7 +146,7 @@ export function TrackerImportModal({
           />
 
           {hasRows ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-ink-1">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-ink-2" />
                 <span className="truncate">{fileName || "Pasted table"}</span>
@@ -181,9 +180,9 @@ export function TrackerImportModal({
             >
               <Upload className="h-5 w-5 text-tone-info-ink" />
               <span className="text-sm font-semibold text-ink-1">
-                Choose applications.md
+                Choose a file
               </span>
-              <span className="text-xs text-ink-2">or drop it here</span>
+              <span className="text-sm text-ink-2">or drop it here</span>
             </button>
           )}
 
@@ -192,7 +191,7 @@ export function TrackerImportModal({
             <div>
               <label
                 htmlFor="tracker-import-text"
-                className="text-xs font-semibold text-ink-1"
+                className="text-sm font-semibold text-ink-1"
               >
                 {hasRows ? "Your pasted table" : "Or paste the table"}
               </label>
@@ -202,18 +201,18 @@ export function TrackerImportModal({
                 value={text}
                 onChange={(e) => changeText(e.target.value)}
                 placeholder="| Date | Company | Role | Score | Status | Notes |"
-                className="mt-1.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:ring-2 focus:ring-tone-info-bg focus:outline-none"
+                className="mt-1.5 w-full resize-y rounded-[10px] border border-hairline bg-surface-input px-3.5 py-3 font-mono text-sm leading-relaxed text-ink-1 placeholder:text-ink-3 focus:border-tone-info-border focus:ring-2 focus:ring-tone-info-bg focus:outline-none"
               />
             </div>
           )}
 
           {fileError && (
-            <p role="alert" className="text-xs font-semibold text-tone-stop-ink">
+            <p role="alert" className="text-sm font-semibold text-tone-stop-ink">
               {fileError}
             </p>
           )}
           {text.trim() && !hasRows && (
-            <p role="alert" className="text-xs font-semibold text-tone-stop-ink">
+            <p role="alert" className="text-sm font-semibold text-tone-stop-ink">
               {parsed.foundTable
                 ? "The table has no jobs in it."
                 : "No job table found. It needs a header row with Company and Role columns."}
@@ -221,10 +220,10 @@ export function TrackerImportModal({
           )}
 
           {unknownStatusCount > 0 && (
-            <p className="flex items-start gap-2 rounded-xl border border-tone-warn-border bg-tone-warn-bg px-3.5 py-2.5 text-xs text-tone-warn-ink">
+            <p className="flex items-start gap-2 rounded-xl border border-tone-warn-border bg-tone-warn-bg px-3.5 py-2.5 text-sm text-tone-warn-ink">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {unknownStatusCount} job{unknownStatusCount === 1 ? " has" : "s have"}{" "}
-              a status I don&apos;t recognize, so{" "}
+              an unknown status, so{" "}
               {unknownStatusCount === 1 ? "it comes" : "they come"} in as
               Evaluated.
             </p>
@@ -251,23 +250,23 @@ export function TrackerImportModal({
                         <span className="block text-sm font-semibold break-words text-ink-1">
                           {row.title}
                         </span>
-                        <span className="block text-xs break-words text-ink-2">
+                        <span className="block text-sm break-words text-ink-2">
                           {row.company}
                           {row.date && ` · ${row.date.slice(0, 10)}`}
-                          {row.score !== null && ` · ${row.score.toFixed(1)}/5`}
+                          {row.score !== null && ` · ${fitBand(row.score)}`}
                         </span>
                         {conflict && (
-                          <span className="mt-0.5 block text-[11px] font-semibold text-tone-warn-ink">
+                          <span className="mt-0.5 block text-sm font-semibold text-tone-warn-ink">
                             {CONFLICT_LABELS[conflict]}
                           </span>
                         )}
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className="block text-xs font-semibold text-ink-1">
+                        <span className="block text-sm font-semibold text-ink-1">
                           {label}
                         </span>
                         {renamed && (
-                          <span className="block max-w-36 text-[11px] break-words text-ink-3">
+                          <span className="block max-w-36 text-sm break-words text-ink-3">
                             File says {row.statusText}
                           </span>
                         )}
@@ -280,7 +279,7 @@ export function TrackerImportModal({
           )}
 
           {parsed.skipped.length > 0 && (
-            <details className="text-xs text-ink-2">
+            <details className="text-sm text-ink-2">
               <summary className="cursor-pointer font-semibold text-ink-1">
                 {parsed.skipped.length} row
                 {parsed.skipped.length === 1 ? "" : "s"} can&apos;t be imported
@@ -289,7 +288,7 @@ export function TrackerImportModal({
                 {parsed.skipped.map((skip) => (
                   <li key={skip.line} className="break-words">
                     Line {skip.line}: {skip.reason}.{" "}
-                    <code className="font-mono text-[11px] text-ink-3">
+                    <code className="font-mono text-sm text-ink-3">
                       {skip.text}
                     </code>
                   </li>
@@ -300,17 +299,17 @@ export function TrackerImportModal({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-4 sm:px-6">
-          <p className="text-xs text-ink-2">
+          <p className="text-sm text-ink-2">
             {duplicateCount > 0 &&
               `${duplicateCount} duplicate${
                 duplicateCount === 1 ? "" : "s"
-              } left unticked. Jobs you already have won't change.`}
+              } left unchecked. Jobs you already have won't change.`}
           </p>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-[10px] border border-hairline bg-surface-well px-4 py-2 text-xs font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
+              className="rounded-[10px] border border-hairline bg-surface-well px-4 py-2 text-sm font-semibold text-ink-1 transition-colors hover:border-hairline-strong hover:bg-surface-hover"
             >
               Cancel
             </button>
@@ -318,7 +317,7 @@ export function TrackerImportModal({
               type="button"
               disabled={chosen.length === 0}
               onClick={handleImport}
-              className="ydy-tint-btn rounded-[10px] px-4 py-2 text-xs font-semibold tabular-nums disabled:opacity-50"
+              className="ydy-tint-btn rounded-[10px] px-4 py-2 text-sm font-semibold tabular-nums disabled:opacity-50"
             >
               {chosen.length === 0
                 ? "Add jobs"

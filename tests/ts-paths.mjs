@@ -2,6 +2,9 @@
 // Tests always get the in-memory database, so none can reach the real one.
 import { registerHooks } from "node:module";
 
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
+process.env.YDY_PREVIEW_OPEN = "true";
+process.env.YDY_DEDICATED_DB = "true";
 const SRC = new URL("../src/", import.meta.url).href;
 const FAKE_DB = new URL("./fake-supabase.mjs", import.meta.url).href;
 

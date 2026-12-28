@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 export async function createSupabaseServerClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) {
+  if (process.env.YDY_DEDICATED_DB !== "true" || !url || !anonKey) {
     throw new Error("Supabase environment variables are not configured.");
   }
 
@@ -32,7 +32,7 @@ export async function createSupabaseServerClient() {
 export function createSupabaseAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
+  if (process.env.YDY_DEDICATED_DB !== "true" || !url || !serviceKey) {
     throw new Error("Supabase service role key is not configured.");
   }
   return createClient(url, serviceKey, {

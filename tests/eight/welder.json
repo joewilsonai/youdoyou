@@ -1,0 +1,37 @@
+{
+  "id": "welder",
+  "name": "Cal Mercer",
+  "email": "cal.mercer@example.test",
+  "phone": "7575550112",
+  "city": "Chesapeake, VA",
+  "role": "Marine Welder",
+  "style": "Welder with 22 years in the trade. Gives short answers. A sentence is a long answer for Cal.",
+  "employer": "Copper Shoal Fabrication",
+  "title": "Marine Welder",
+  "start": "2014-04",
+  "end": "Present",
+  "resume": "Cal Mercer\nChesapeake, VA   7575550112   cal.mercer@example.test\nmarine welder  / 22 yrs\n\nCopper Shoal Fabrication   Chesapeake, VA\nMarine Welder   2014-04 - Present\n* ship repair and fit up. steel / aluminum\n* SMAW carbon and stainless 2G to 6G, GTAW sheet aluminum and structural steel 2G to 6G. blueprints + weld symbols\n* Will travel.\n\nKeel Post Metalworks | Norfolk, VA\nWelder  2004-12 - 2014-03\nShop work. cut plate, welded stairs and rails.  grinders\n\nHigh school diploma, 2003",
+  "facts": [
+    "Built a jig to hold duct flanges square during welding.",
+    "Flagged a reversed bracket on a drawing before the crew cut the plate.",
+    "Repaired cracked ventilation supports aboard ships.",
+    "Taught apprentices to check fillet welds with a gauge.",
+    "Logged weld repairs against the work package for each compartment.",
+    "Checked hatch clearances with the rigging crew before moving duct sections."
+  ],
+  "guesses": [
+    "Maybe 746 feet of weld last year.",
+    "About 382 brackets, just a guess."
+  ],
+  "failure": "Tried a magnetic clamp for the corner joints, but it slipped and we abandoned it.",
+  "privateName": "Glasswake Ferries",
+  "job": {
+    "title": "Marine Welder (Mastertradesperson 3) 30900",
+    "company": "HII Mission Technologies",
+    "location": "Chesapeake, VA",
+    "url": "https://jobs.hii-tsd.com/job/Chesapeake%2C-VA-Marine-Welder-%28Mastertradesperson-3%29-30900-Virg/1444294000/",
+    "description": "Fit and weld ship ventilation and structural parts from drawings, check completed repairs and guide junior tradespeople. The job involves travel and shipyard access requirements.",
+    "checked": "2026-12-27",
+    "evidence": "HII listed requisition 30900 in Chesapeake, dated December 24, 2026, with an Apply now link."
+  }
+}

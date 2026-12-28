@@ -38,5 +38,11 @@ jobs:
       - name: Tests
         run: npm test --if-present
 
+      - name: Test with two synthetic accounts
+        run: |
+          postgres_bin="$(pg_config --bindir)"
+          env -i HOME="$HOME" PATH="$postgres_bin:$PATH" sh tests/career-rls.sh
+          env -i HOME="$HOME" PATH="$postgres_bin:$PATH" node scripts/test-preview-db.mjs
+
       - name: Build and type check
         run: npm run build
