@@ -1,6 +1,6 @@
 import { acceptedEdits, editLine, genericIntro, roleIntro } from "./resume-writing";
 import { experienceMonths } from "./experience-years";
-import { distinctDutyObjects } from "./night-shift-relevance";
+import { distinctDutyObjects, interfaceWork } from "./night-shift-relevance";
 import type { EvaluationReport, JobPosting, MasterResume, RequirementMatch, TailoredResumeResult } from "./types";
 import { bulletHasMetric, suggestMetricPrompt } from "./master-coach";
 import { cleanText, distinct, fact, instructionLike, positionLine, proofSentence, resumeEvidence, withProof } from "./resume-evidence";
@@ -588,7 +588,8 @@ const technicalWork = /\b(?:development|programming|administration|configuration
 // alternatives open and distinguish React the framework from the verb.
 const namedTool = /\b(?:kubernetes|k8s|terraform|docker|python|javascript|typescript|java|sql|aws|azure|gcp|salesforce|tableau|jira|power bi)\b/gi;
 function conflictsWithCitation(requirement: string, quote: string) {
-  if (callsOnly.test(quote) && !contactWork.test(requirement) && technicalWork.test(requirement)) return true;
+  if (callsOnly.test(quote) && !contactWork.test(requirement) &&
+      (technicalWork.test(requirement) || interfaceWork.test(requirement))) return true;
   const tools = requirement.match(namedTool);
   if (/\breact(?:\.?js)?(?=$|[.,/]| (?:development|apps?|framework|components?|native|developer|experience)\b)/i.test(requirement)
       && !/\bor\b/i.test(requirement) && !/\breact(?:\.?js)?\b/i.test(quote)) return true;

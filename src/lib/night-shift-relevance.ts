@@ -2,6 +2,8 @@
 // Each pair is directional. E.g. a stock discrepancy may support inventory
 // control without proving that the applicant managed a store or its payroll.
 type Match = readonly [requirement: RegExp, evidence: RegExp];
+const softwareWork: Match = [/\b(?:software|developer|coding|programming|devops|infrastructure|api|engineering tools|data engineer)/i,
+    /\b(?:tickets?|software|source code|tests?|logging|structured log|api|programming|onboarding|engineer|coding|bug|deploy|script|cli|command.line|platform|pull request|build pipeline|docker|git|postgres|database|debug|python|javascript|java|typescript|development environment)/i];
 const relationships: Match[] = [
   [/\b(?:calendar|scheduling|spreadsheets?|administrative|microsoft office|google suite|client service)/i,
     /\b(?:google sheets|outlook|excel|calendar)\b/i],
@@ -37,8 +39,7 @@ const relationships: Match[] = [
     /\b(?:financ|budget|fp&a|profit|revenue|accounting|operating review|overhead|gross margin|margin|invest|cost|forecast|variance|audit|ledger|balance sheet|labor rate|cfo\b|sap\b|capital|depreciat|receivable|accrual|cash flow|treasury|p&l|lease)/i],
   [/\b(?:report|data anal|analytic|business intelligence|dashboards?|excel)/i,
     /\b(?:dashboards?|excel|pivot table|google sheets|outlook|statistical|sql|data model|data quality|reporting|trend analysis|forecast|analytics|tableau)/i],
-  [/\b(?:software|developer|coding|programming|devops|infrastructure|api|engineering tools|data engineer)/i,
-    /\b(?:tickets?|software|source code|tests?|logging|structured log|api|programming|onboarding|engineer|coding|bug|deploy|script|cli|command.line|platform|pull request|build pipeline|docker|git|postgres|database|debug|python|javascript|java|typescript|development environment)/i],
+  softwareWork,
   [/\b(?:security|compliance|privacy|audit|controls?|safeguard)/i,
     /\b(?:audit|consent|authentication|access control|privacy|permissions?|vulnerabilit|security|session|role checks?|fraud|risk assessment|remediation)/i],
   [/\b(?:safety|safe work|clean|hygiene|sanitation)/i,
@@ -50,10 +51,17 @@ const relationships: Match[] = [
 ];
 const weak = new Set("office staff assistant training improve support client develop assist management project manage team job lead time employee new service includ perform learn general staff plan business maintain report check provide help creat review issu basic system track guid program tools skills us employe employ compani company corporat includ profession advertis".split(" "));
 
+export const interfaceWork = /\b(?:interfaces?|front[- ]?end|back[- ]?end|web apps?|web applications?)\b/i;
+
 // Negative evidence only for a terse duty with a clear, different work
 // object. An unknown topic or an ambiguous connection is not a conflict.
 export function distinctDutyObjects(requirement: string, quote: string) {
   const wanted = relationships.filter(([need]) => need.test(requirement));
+  // Infer the software context only when no known duty already explains
+  // the wording (for example, business development belongs to sales).
+  if (!wanted.length && (interfaceWork.test(requirement) || /^\S+ development\b/i.test(requirement))) {
+    wanted.push(softwareWork);
+  }
   const shown = relationships.filter(([,work]) => work.test(quote));
   return wanted.length === 1 && shown.length === 1 && wanted[0] !== shown[0] &&
     !wanted[0][0].test(quote) && !shown[0][1].test(requirement);

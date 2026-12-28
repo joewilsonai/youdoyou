@@ -107,6 +107,22 @@ export function safeSave(
 ) {
   const storage = studioStorage()
   if (!storage || storage.getItem(STUDIO_OWNER_KEY) !== session.id) throw new Error('Storage unavailable')
+  // An early reload can see the review while its PUT is still in flight.
+  // Leave that exact snapshot in place until the draft or server state changes.
+  if (!pendingReplacement && draft.step === 'review' && draft.raw && session.vaultCreatedAt) {
+    const raw = storage.getItem(pathKey)
+    if (raw) {
+      let cache: unknown
+      try {
+        cache = JSON.parse(raw)
+      } catch {
+        /* Replace malformed cache entries below. */
+      }
+      if (isRecord(cache) && isRecord(cache.pendingReplacement) && cache.owner === session.id &&
+          cache.version === session.version && cache.vaultCreatedAt === session.vaultCreatedAt &&
+          sameSnapshot(cache.baseMaster, session.approvedMaster) && sameSnapshot(cache.draft, draft)) return
+    }
+  }
   storage.setItem(
     pathKey,
     JSON.stringify({

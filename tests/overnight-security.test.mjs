@@ -145,7 +145,7 @@ test("a job and board edit preserve replacement Undo and private notes across tw
   assert.equal(restored.session.jobs[0].id,"added");
 });
 
-async function interruptedReplacement(withNotes = true) {
+async function interruptedReplacement(withNotes = true, beforeCommit) {
   connectHome();
   const {session} = await reopen();
   await saveApproved(session,master,"Keep this older approval.");
@@ -157,6 +157,10 @@ async function interruptedReplacement(withNotes = true) {
   safeSave(session,draft);
   fetch.mock.mockImplementation(async (url, options) => {
     assert.equal(url,"/api/vault");
+    if (beforeCommit) {
+      connectHome();
+      await beforeCommit(await reopen());
+    }
     const result = await vault.PUT(request("PUT",JSON.parse(options.body)));
     assert.equal(result.status,200);
     throw Error("Response lost");
@@ -164,6 +168,25 @@ async function interruptedReplacement(withNotes = true) {
   await assert.rejects(saveApproved(session,addNotes(uploaded,lines),text,false,"",draft),/Response lost/);
   connectHome();
   return db.tables.youdoyou_vaults[0];
+}
+
+for (const edited of [false,true]) {
+  test(`early reload retains pending Undo only for unchanged reviews (edited: ${edited})`, async () => {
+    await interruptedReplacement(true, ({session,draft}) => {
+      assert.equal(draft.step,"review");
+      safeSave(session,draft); // Initial autosave before the replacement commits.
+      if (edited) safeSave(session,{...draft,notes:"Edited while waiting."});
+    });
+    const home = await reopen();
+    if (edited) {
+      assert.equal(home.draft.original,undefined);
+      assert.deepEqual(home.draft.recoveredNotes,["Edited while waiting."]);
+    } else {
+      assert.equal(home.draft.step,"night");
+      assert.deepEqual(home.draft.original,JSON.parse(JSON.stringify(master)));
+      assert.equal(home.draft.undoNotesText,"Trained new staff.");
+    }
+  });
 }
 
 for (const notes of [true,false]) {
