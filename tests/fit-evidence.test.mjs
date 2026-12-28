@@ -100,6 +100,12 @@ test("only validated, weighted clauses can support a recommendation or automatic
 test("a real but unrelated quote cannot earn credit or lead the résumé, even after refresh", async () => {
   for (const [requirement, evidenceQuote] of [
     ["Kubernetes administration", "Answered phones."],
+    ["React development", "Answered phones."],
+    ["React development", "Developed dashboards in Vue."],
+    ["Experience with SpruceForge", "Answered phones."],
+    ["Quasarix administration", "Fielded incoming calls."],
+    ["Build checkout pages using unfamiliar software", "Answered 40 phone calls daily."],
+    ["SpruceForge development", "Restocked shelves."],
     ["Kubernetes administration", "Handled office administration."],
     ["Maintain Terraform deployments", "Maintained production deployments in Azure."],
     ["Optimize SQL queries", "Optimized NoSQL queries."],
@@ -135,6 +141,16 @@ test("named tool aliases, alternatives and genuine paraphrases can still support
     ["Own a revenue goal", "Carried a sales quota."],
     ["Monitor system health", "Tracked service uptime and error trends."],
     ["Handle incoming calls", "Answered phones."],
+    ["Front desk reception", "Fielded inbound telephone calls."],
+    ["Reception", "Answered phones."],
+    ["Communication", "Answered phones."],
+    ["Teamwork", "Answered phones."],
+    ["Business development", "Generated new leads."],
+    ["Customer service", "Answered 40 phone calls daily."],
+    ["React development", "Construí aplicaciones con React.js."],
+    ["React development", "Built interfaces with ReactJS."],
+    ["React quickly to service outages", "Restored connectivity within minutes."],
+    ["Quasarix development", "Développé des intégrations Quasarix."],
   ]) {
     const evaluation = rate(make([evidenceQuote]), { ...job, rawText: requirement },
       [{ requirement, evidenceId: "b0.0", evidenceQuote, status: "verified" }], 5);

@@ -24,6 +24,7 @@ export function OnePath() {
   const [busy, wait] = useState('')
   const [saving, saved] = useState(true)
   const [invalid, retire] = useState(false)
+  const [checkSave, setCheckSave] = useState(false)
   const [talking, setTalking] = useState(false)
   const [jobs, setJobs] = useState(false)
   const [remove, setRemove] = useState(false)
@@ -120,10 +121,10 @@ export function OnePath() {
       wait('')
     }
   }
-  if (invalid)
+  if (invalid || checkSave)
     return (
       <main className="path-shell path-wait">
-        <p>Your work changed in another tab.</p>
+        <p>{checkSave ? 'We couldn’t confirm the replacement. Reload to check which résumé was saved.' : 'Your work changed in another tab.'}</p>
         <button className="path-action" onClick={() => location.reload()}>
           Reload saved work
         </button>
@@ -275,7 +276,14 @@ export function OnePath() {
         throw Error('A line needs another look. Remove repeated or uncertain details first.')
       // Retain the last committed résumé across file changes and changes to the draft.
       const original = s.approvedMaster ?? master
-      await saveApproved(s, approved, lines.map((l) => l.line).join('\n'), false, keepOriginal ? notes : '')
+      try {
+        await saveApproved(s, approved, lines.map((l) => l.line).join('\n'), false,
+          keepOriginal ? notes : '', replacing ? d : undefined)
+      } catch (error) {
+        // A retry can overwrite the only record of a save that actually succeeded.
+        if (replacing && saving && !gone.current) setCheckSave(true)
+        throw error
+      }
       change({
         step: 'night',
         original,
@@ -374,11 +382,14 @@ export function OnePath() {
               <a href="/extension">Chrome extension</a>
               {master && (
                 <button
+                  disabled={!!busy}
                   onClick={(e) => {
+                    e.currentTarget.closest('details')!.open = false
+                    if (d.replaced && d.original &&
+                        !window.confirm('Starting an update removes Undo for your last résumé replacement. Continue?')) return
                     setJobs(false)
                     change({ step: 'spill', lines: [], notes: d.original ? '' : notes,
-                      original: undefined, undoNotesText: undefined })
-                    e.currentTarget.closest('details')!.open = false
+                      replaced: undefined, original: undefined, undoNotesText: undefined })
                   }}
                 >
                   Update résumé

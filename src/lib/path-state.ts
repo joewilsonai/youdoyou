@@ -92,7 +92,7 @@ function readableDraft(value: unknown): value is Draft {
   )
 }
 // PostgreSQL jsonb reorders object keys. Arrays (especially role order) are significant.
-function sameMaster(left: unknown, right: unknown) {
+function sameSnapshot(left: unknown, right: unknown) {
   const canonical = (value: unknown) =>
     JSON.stringify(value, (_, item) =>
       isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item
@@ -100,7 +100,11 @@ function sameMaster(left: unknown, right: unknown) {
   return canonical(left) === canonical(right)
 }
 
-export function safeSave(session: Session, draft: Draft) {
+export function safeSave(
+  session: Session,
+  draft: Draft,
+  pendingReplacement?: { master: MasterResume; card: BrainDumpCard | null }
+) {
   const storage = studioStorage()
   if (!storage || storage.getItem(STUDIO_OWNER_KEY) !== session.id) throw new Error('Storage unavailable')
   storage.setItem(
@@ -112,6 +116,7 @@ export function safeSave(session: Session, draft: Draft) {
       // After approval draft.master already holds the committed snapshot.
       baseMaster: draft.step === 'night' || draft.step === 'morning' ? undefined : session.approvedMaster ?? null,
       reviewCard: reviewCard.get(session),
+      pendingReplacement,
       draft,
     })
   )
@@ -160,8 +165,30 @@ export async function openPath(signal: AbortSignal) {
       // Old clients have no creation stamp. Only an identical revision is safe for them.
       const sameRevision = cache.version === session.version && (sameVault || !cache.vaultCreatedAt)
       const base = approved ? cache.draft.master : cache.baseMaster
+      // A lost response can leave the pre-save review in this browser. Only offer Undo
+      // for this exact replacement, using the current server version for any later save.
+      const pending = cache.pendingReplacement
+      if (sameVault && typeof cache.version === 'string' && !sameRevision &&
+          cache.draft.step === 'review' && cache.draft.raw && validMaster(base) &&
+          validMaster(master) && isRecord(pending) && sameSnapshot(pending.master, master) &&
+          !sameSnapshot(base, master)) {
+        const card = pending.card
+        const text = cache.draft.lines.map((line) => line.line).join('\n')
+        const matched = isRecord(card) && typeof card.id === 'string' &&
+          card.id.startsWith('path-notes-') && card.source === 'user_note' &&
+          card.title === 'Spill It' && card.folded === true && card.text === text &&
+          board.find((current) => current.id === card.id && sameSnapshot(current, card))
+        if (matched || (!text && card === null)) {
+          if (matched) reviewCard.set(session, matched.id)
+          return { session, draft: {
+            ...empty, step: 'night' as const, master, original: base, replaced: true,
+            city: cache.draft.city, role: cache.draft.role, lines: cache.draft.lines,
+            recoveredNotes: cache.draft.recoveredNotes, undoNotesText: cache.draft.notes,
+          } }
+        }
+      }
       // Reuse the draft, never the old jobs, board, revision or application source.
-      if ((sameRevision || (sameVault && sameMaster(base, master ?? null))) &&
+      if ((sameRevision || (sameVault && sameSnapshot(base, master ?? null))) &&
           (!approved || validMaster(master))) {
         if (
           typeof cache.reviewCard === 'string' &&
@@ -205,7 +232,8 @@ export async function saveApproved(
   master: MasterResume,
   notes: string,
   undo = false,
-  unverified = ''
+  unverified = '',
+  replacement?: Draft
 ) {
   const previous = reviewCard.get(session)
   const cardId = !undo && notes.trim() ? 'path-notes-' + crypto.randomUUID() : undefined
@@ -239,6 +267,18 @@ export async function saveApproved(
       title: 'Spill It · Original notes for review',
       text: unverified,
     })
+  }
+  if (!undo && replacement && session.approvedMaster && session.vaultCreatedAt) {
+    // Preserve the actual approved values (including timestamps) before sending.
+    // A failed storage write must never spill private data into a different store.
+    try {
+      const card = cardId ? boardCards.find((card) => card.id === cardId) : null
+      safeSave(session, replacement, { master, card: card ?? null })
+    } catch {
+      const currentOwner = owner()
+      if (currentOwner !== undefined && currentOwner !== session.id)
+        throw Error('Your account changed. Reload to see your saved work.')
+    }
   }
   const res = await fetch('/api/vault', {
     method: 'PUT',

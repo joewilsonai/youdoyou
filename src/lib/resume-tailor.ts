@@ -577,11 +577,21 @@ function supportedSkill(requirement: string, evidence: Evidence[]) {
     choices.some(choice => e.text.toLowerCase() === choice.trim().toLowerCase()));
 }
 
-// A verbatim citation establishes the source, not the tool used. Limit
-// this veto to recognizable product names, keeping alternatives open.
+// An entire citation about answering calls can support front-desk work,
+// but it cannot establish hands-on technology use, even for an unfamiliar
+// product. Keep longer bullets and translations open to semantic matching.
+const callsOnly = /^(?:i )?(?:answered|fielded|took|handled|received|routed|returned) (?:[\d,+]+ )?(?:(?:incoming|inbound|customer|client|patient) )?(?:(?:tele)?phones?|(?:(?:tele)?phone )?calls?)(?: daily| (?:a|per) day)?[.!]?$/i;
+const contactWork = /\b(?:calls?|callers?|(?:tele)?phones?|telephony|switchboard|reception(?:ist)?|front desk|(?:service|help) desk|communications?|(?:customer|client|patient) (?:service|support|care|contact|communication)|contact center)\b/i;
+const technicalWork = /\b(?:development|programming|administration|configuration|deployment|implementation|integration|software|proficiency|experience with|using)\b/i;
+
+// A verbatim citation establishes the source, not the tool used. Keep
+// alternatives open and distinguish React the framework from the verb.
 const namedTool = /\b(?:kubernetes|k8s|terraform|docker|python|javascript|typescript|java|sql|aws|azure|gcp|salesforce|tableau|jira|power bi)\b/gi;
 function conflictsWithCitation(requirement: string, quote: string) {
+  if (callsOnly.test(quote) && !contactWork.test(requirement) && technicalWork.test(requirement)) return true;
   const tools = requirement.match(namedTool);
+  if (/\breact(?:\.?js)?(?=$|[.,/]| (?:development|apps?|framework|components?|native|developer|experience)\b)/i.test(requirement)
+      && !/\bor\b/i.test(requirement) && !/\breact(?:\.?js)?\b/i.test(quote)) return true;
   if (tools) {
     const stated = terms(quote
       .replace(/\b(?:k8s|eks|gke|aks)\b/gi, "Kubernetes")
@@ -597,6 +607,11 @@ function conflictsWithCitation(requirement: string, quote: string) {
     }
     return !tools.every(supported);
   }
+  // Short product names with distinctive punctuation or mixed case can
+  // signal an unfamiliar tool. “Business development” alone cannot.
+  const product = /^(\S+) (?:development|programming|deployment)\b/i.exec(requirement)?.[1];
+  if (product && /[a-z][A-Z]|[+#.]|\d/.test(product) && !quote.toLowerCase().includes(product.toLowerCase()) &&
+      terms(quote).size <= 3) return true;
   // Don't demand English word overlap from semantic or translated matches.
   return terms(quote).size <= 3 && !relatedTerms(terms(requirement), quote) &&
     distinctDutyObjects(requirement, quote);

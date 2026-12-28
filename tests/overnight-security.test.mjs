@@ -145,6 +145,75 @@ test("a job and board edit preserve replacement Undo and private notes across tw
   assert.equal(restored.session.jobs[0].id,"added");
 });
 
+async function interruptedReplacement(withNotes = true) {
+  connectHome();
+  const {session} = await reopen();
+  await saveApproved(session,master,"Keep this older approval.");
+  const {addNotes} = await import("../src/lib/spill-notes.ts");
+  const uploaded = {...master,headline:"New file"};
+  const text = withNotes ? "Trained new staff." : "";
+  const lines = text ? [{id:"line",roleId:master.experience[0].id,line:text}] : [];
+  const draft = {...empty,step:"review",master:uploaded,raw:"Replacement upload",lines,notes:text};
+  safeSave(session,draft);
+  fetch.mock.mockImplementation(async (url, options) => {
+    assert.equal(url,"/api/vault");
+    const result = await vault.PUT(request("PUT",JSON.parse(options.body)));
+    assert.equal(result.status,200);
+    throw Error("Response lost");
+  });
+  await assert.rejects(saveApproved(session,addNotes(uploaded,lines),text,false,"",draft),/Response lost/);
+  connectHome();
+  return db.tables.youdoyou_vaults[0];
+}
+
+for (const notes of [true,false]) {
+  test(`a committed replacement with a lost response still offers Undo (typed notes: ${notes})`, async () => {
+    const row = await interruptedReplacement(notes);
+    const revision = await studioSave({id:a,version:row.version},jobChange);
+    const home = await reopen();
+    assert.equal(home.session.version,revision);
+    assert.equal(home.draft.step,"night");
+    assert.equal(home.draft.master.headline,"New file");
+    assert.deepEqual(home.draft.original,JSON.parse(JSON.stringify(master)));
+    assert.equal(home.draft.undoNotesText,notes ? "Trained new staff." : "");
+    assert.equal(home.draft.replaced,true);
+    assert.equal(row.version,revision); // Recovery itself never writes.
+    safeSave(home.session,home.draft);
+    const refreshed = await reopen();
+    await saveApproved(refreshed.session,refreshed.draft.original,"",true);
+    const restored = await reopen();
+    assert.deepEqual(restored.session.board.map(c=>c.text),["Keep this older approval."]);
+    assert.deepEqual(restored.session.approvedMaster,home.draft.original);
+    assert.equal(restored.session.jobs[0].id,"added");
+  });
+}
+
+test("a new edit after recovery wins over a stale Undo click", async () => {
+  await interruptedReplacement();
+  const home = await reopen();
+  assert.ok(home.draft.original);
+  await studioSave(home.session,{masterResume:{...master,headline:"Later Studio edit"}});
+  await assert.rejects(saveApproved(home.session,home.draft.original,"",true),/Reload/);
+  const latest = await reopen();
+  assert.equal(latest.draft.master.headline,"Later Studio edit");
+  assert.equal(latest.draft.original,undefined);
+});
+
+for (const conflict of ["master","card","owner","wipe"]) {
+  test(`an interrupted replacement rejects stale Undo on conflict (${conflict})`, async () => {
+    const row = await interruptedReplacement();
+    if (conflict === "master") row.master_resume.headline = "Another edit";
+    if (conflict === "card") row.board_cards.at(-1).id = "path-notes-" + version();
+    if (conflict === "owner") { db.user = user(b); row.user_id = b; }
+    if (conflict === "wipe") row.created_at = "2030-02-01T00:00:00.000Z";
+    const home = await reopen();
+    assert.equal(home.draft.original,undefined);
+    assert.equal(home.draft.replaced,undefined);
+    assert.equal(home.draft.master.headline,row.master_resume.headline);
+    if (conflict === "wipe" || conflict === "owner") assert.equal(home.draft.recoveredNotes,undefined);
+  });
+}
+
 test("a changed master keeps private wording for deliberate recovery without reviving stale Undo", async () => {
   connectHome();
   const {session} = await reopen();

@@ -175,12 +175,13 @@ for (const omitted of [0, 1]) test(`replacement Undo restores saved roles and ty
   const draft = { step: "spill", notes: "", lines: [], master: prior };
   const saved = [];
   let latest;
+  const prompts = [];
   const render = mount(t, "OnePath", {
     "@/lib/path-state": {
       empty: { lines: [], notes: "" }, openPath: async () => ({ session, draft }),
       safeSave: (_, d) => { latest = d; },
-      saveApproved: async (s, master, text, undo, pending) => {
-        saved.push({ master, text, undo, pending });
+      saveApproved: async (s, master, text, undo, pending, replacement) => {
+        saved.push({ master, text, undo, pending, replacement });
         s.approvedMaster = master;
       },
     },
@@ -193,6 +194,7 @@ for (const omitted of [0, 1]) test(`replacement Undo restores saved roles and ty
     },
   }, {
     AbortSignal,
+    window: Object.assign(new EventTarget(), { scrollTo() {}, confirm(text) { prompts.push(text); return prompts.length > 1; } }),
     document: { getElementById: () => ({ value: "Another résumé" }) },
     fetch: async path => {
       if (path === "/api/edit-upload") return Response.json({ master: upload, ask: [], checks: [], unplaced: [] });
@@ -229,6 +231,11 @@ for (const omitted of [0, 1]) test(`replacement Undo restores saved roles and ty
   assert.equal(saved[0].master.experience[0].company, "Depot");
   assert.equal(saved[0].pending, omitted ? typedNotes : "");
   assert.equal(latest.undoNotesText, typedNotes);
+  assert.equal(saved[0].replacement.step, "review");
+  assert.equal(saved[0].replacement.notes, typedNotes);
+  render().buttons.find(b => b.children === "Update résumé").onClick({currentTarget: {closest: () => ({})}});
+  assert.match(prompts[0], /removes Undo/);
+  assert.equal(latest.original,prior);
   await click("Undo");
   render();
   assert.equal(saved[1].undo, true);
@@ -237,4 +244,13 @@ for (const omitted of [0, 1]) test(`replacement Undo restores saved roles and ty
   assert.equal(latest.lines.length, 0);
   assert.equal(render().elements.find(e => e.id === "notes").value, typedNotes);
   assert.equal(latest.undoNotesText, undefined);
+  await replace();
+  await click("Replace saved résumé");
+  render().buttons.find(b => b.children === "Update résumé").onClick({currentTarget: {closest: () => ({})}});
+  render();
+  assert.equal(prompts.length,2);
+  assert.equal(latest.step,"spill");
+  assert.equal(latest.original,undefined);
+  assert.equal(latest.replaced,undefined);
+  assert.equal(latest.master.experience[0].company,"Depot");
 });
