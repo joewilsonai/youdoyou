@@ -5,6 +5,7 @@ export interface PreviewAccess {
   status: "guest" | "active" | "waiting" | "closed";
   owner: boolean;
   enabled: boolean;
+  login?: "email" | "google";
 }
 
 export async function readPreviewAccess(): Promise<PreviewAccess> {
@@ -22,7 +23,10 @@ export async function readPreviewAccess(): Promise<PreviewAccess> {
     (data.owner && data.status !== "active")
   ) throw new Error("Invalid access response");
 
-  return { status: data.status, owner: data.owner, enabled: data.enabled };
+  const access: PreviewAccess = { status: data.status, owner: data.owner, enabled: data.enabled };
+  if (data.status === "guest" && (data.login === "email" || data.login === "google"))
+    access.login = data.login;
+  return access;
 }
 
 export async function signOutPreview() {

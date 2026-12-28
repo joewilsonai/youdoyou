@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { signInMode } from "@/lib/supabase/sign-in";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function returnUrl(requestUrl: URL) {
@@ -23,8 +24,9 @@ export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
 
-  if (code) {
+  if (code || requestUrl.searchParams.has("error")) {
     try {
+      if (!code || signInMode(request) !== "google") throw new Error("Sign-in unavailable");
       const supabase = await createSupabaseServerClient();
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) throw error;

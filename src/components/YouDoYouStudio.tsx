@@ -73,6 +73,7 @@ import {
   type StoredAiSettings,
 } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { ownerSignInPath } from "@/lib/preview-client";
 import { loadVaultJobs, VaultError, VaultSync } from "@/lib/vault-sync";
 import { keepTrackerRecord } from "@/lib/tracker-import";
 import {
@@ -659,7 +660,7 @@ export function YouDoYouStudio() {
       const urlAuthErr = urlParams.get("auth_error");
       let urlMutated = false;
       if (urlAuthErr) {
-        setAuthError(urlAuthErr);
+        setAuthError("Sign-in didn’t finish. Please try again.");
         urlParams.delete("auth_error");
         urlMutated = true;
       }
@@ -962,24 +963,10 @@ export function YouDoYouStudio() {
     flushVaultSave,
   ]);
 
-  const handleSignInGoogle = async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setAuthError("Google Auth is not configured in this environment.");
-      return;
-    }
+  const handleSignIn = () => {
     setSigningIn(true);
     setAuthError(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    if (error) {
-      setAuthError(error.message);
-      setSigningIn(false);
-    }
+    window.location.assign(ownerSignInPath());
   };
 
   const finishSignOut = async () => {
@@ -2098,7 +2085,7 @@ export function YouDoYouStudio() {
   if (!user && !demoBypass) {
     return (
       <WelcomeGate
-        onSignInGoogle={() => void handleSignInGoogle()}
+        onSignIn={handleSignIn}
         onPreviewDemo={(id) => {
           const demo = PREVIEW_DEMOS[id];
           setMaster(demo.master);
@@ -2253,7 +2240,7 @@ export function YouDoYouStudio() {
         settings={aiSettings}
         quota={quota}
         onChangeSettings={setAiSettings}
-        onSignInGoogle={() => void handleSignInGoogle()}
+        onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onExportAllData={handleExportAllData}
         onWipeData={handleWipeData}

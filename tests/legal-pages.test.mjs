@@ -45,7 +45,7 @@ async function readPage(route, other, heading) {
 test("privacy explains storage, AI recipients, the key's path and self-service controls", async () => {
   const text = await readPage("privacy", "terms", /privacy/i);
   for (const fact of [
-    /Google/, /Supabase/, /cookies/i, /Vercel/, /OpenRouter/, /model provider/i,
+    /email code/i, /Google/, /Supabase/, /cookies/i, /Vercel/, /OpenRouter/, /model provider/i,
     /API key[^.]*browser[^.]*server/i, /Download my data/i, /Clear saved work/i, /Delete account/i, /Delete permanently/i,
     /résumé feedback/i, /error code/i, /daily limits/i, /site totals/i, /Google account/i,
   ]) assert.match(text, fact);
@@ -55,7 +55,7 @@ test("privacy explains storage, AI recipients, the key's path and self-service c
 test("terms state who can join, what a failed run costs and when allowances reset", async () => {
   const text = await readPage("terms", "privacy", /terms/i);
   for (const fact of [
-    /first 50/i, /owner/i, /waiting list/i, /3 hosted/i, /shared daily budget/,
+    /registration is currently closed/i, /email code/i, /first 50/i, /owner/i, /waiting list/i, /3 hosted/i, /shared daily budget/,
     /reserve one run and \$0\.18 of that budget before/i, /count[^.]*fail/i,
     /30 runs/i, /own API key/i, /midnight.*Central time/i,
     /voice/i, /extension/i, /submit/i, /12 job searches/i, /60 requests/i, /\$0\.18/,

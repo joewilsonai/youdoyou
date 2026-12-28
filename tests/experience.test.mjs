@@ -37,12 +37,12 @@ function render(Component, props = {}) {
   return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
 }
 
-test("guests can browse examples and see how access and daily AI limits work", () => {
+test("the Studio fallback explains closed registration and sends owners to the configured sign-in", () => {
   const { text, html } = render(WelcomeGate);
-  assert.match(text, /sign in with Google/i);
-  assert.match(text, /50 accounts/i);
-  assert.match(text, /waiting list/i);
-  assert.match(text, /3 AI runs per account per day/i);
+  assert.match(text, /owner sign-in/i);
+  assert.match(text, /registration is closed/i);
+  assert.match(text, /daily budget/i);
+  assert.doesNotMatch(text, /sign in with Google|join the waiting list/i);
   assert.match(text, /may (be )?pause/i);
   assert.match(text, /sample/i);
   assert.match(text, /clinic office manager/i);
@@ -78,7 +78,7 @@ test("job entry shows the guide to everyone and reserves pairing for private acc
 });
 
 test("sign-in progress and a failed sign-in stay visible on the welcome screen", () => {
-  assert.match(render(WelcomeGate, { signingIn: true }).html, /<button[^>]*disabled=""[^>]*>[^]*?Connecting to Google/);
+  assert.match(render(WelcomeGate, { signingIn: true }).html, /<button[^>]*disabled=""[^>]*>[^]*?Opening sign-in/);
   const { html } = render(WelcomeGate, { authError: "Please try again" });
   assert.match(html, /role="alert"[^]*?Please try again/);
 });

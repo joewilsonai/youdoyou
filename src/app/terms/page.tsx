@@ -20,9 +20,10 @@ export default function TermsPage() {
       <section>
         <h2>Who can join</h2>
         <p>
-          Sign in with Google to use AI. The first 50 accounts to sign in,
+          Registration is currently closed. The owner can sign in by email code.
+          If a public preview opens, the first 50 accounts to sign in,
           excluding the site owner, get access. Later accounts join a waiting
-          list. The public preview excludes voice calls and the browser extension.
+          list. The public preview would exclude voice calls and the browser extension.
         </p>
       </section>
       <section>

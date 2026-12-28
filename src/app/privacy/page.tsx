@@ -20,9 +20,9 @@ export default function PrivacyPage() {
       <section>
         <h2>Your account</h2>
         <p>
-          Supabase handles Google sign-in and uses cookies to keep you signed
-          in. Your account includes an ID, email, name and any profile photo
-          Google provides. We use account status, run counts and reserved costs
+          Supabase handles sign-in by email code or Google and uses cookies to keep you signed
+          in. Your account includes an ID and email address. If you sign in with Google,
+          it may also include your name and profile photo. We use account status, run counts and reserved costs
           to manage the waiting list and daily limits. The site owner can see shortened account IDs, admission dates, hosted run counts and amounts reserved.
         </p>
       </section>

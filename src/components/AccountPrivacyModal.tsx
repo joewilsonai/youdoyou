@@ -39,7 +39,7 @@ interface AccountPrivacyModalProps {
 
   } | null;
   onChangeSettings: (next: StoredAiSettings) => void;
-  onSignInGoogle: () => void;
+  onSignIn: () => void;
   onSignOut: () => Promise<void>;
   onExportAllData: () => void;
   onWipeData: () => Promise<void>;
@@ -55,7 +55,7 @@ export function AccountPrivacyModal({
   settings,
   quota,
   onChangeSettings,
-  onSignInGoogle,
+  onSignIn,
   onSignOut,
   onExportAllData,
   onWipeData,
@@ -199,15 +199,15 @@ export function AccountPrivacyModal({
                       Sample account
                     </div>
                     <p className="mt-0.5 text-sm text-ink-2">
-                      Sign in with Google to save your résumé, notes and jobs across devices.
+                      Sign in to save your résumé, notes and jobs across devices.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={onSignInGoogle}
+                    onClick={onSignIn}
                     className="ydy-tint-btn shrink-0 rounded-[10px] px-3.5 py-2 text-sm font-semibold"
                   >
-                    Sign in with Google
+                    Owner sign-in
                   </button>
                 </div>
               )}
@@ -309,7 +309,7 @@ export function AccountPrivacyModal({
                           Leave YouDoYou
                         </div>
                         <div className="mt-0.5 text-sm text-ink-2">
-                          Delete your YouDoYou account and saved work, then sign out. Your Google account stays open. This cannot be undone.
+                          Delete your YouDoYou account and saved work, then sign out. This cannot be undone.
                         </div>
                       </div>
                       {!confirmDelete ? (

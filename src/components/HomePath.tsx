@@ -3,11 +3,14 @@ import { useEffect, useState } from 'react'
 import { OnePath as Workspace } from './OnePath'
 import { readPreviewAccess, rememberOwnerLanding, resumeOwnerLanding, type PreviewAccess } from '@/lib/preview-client'
 import { PreviewView } from './PreviewAccess'
+import { OwnerEmailSignIn } from './OwnerEmailSignIn'
 import './home-path.css'
 import { Wordmark, NightArt, Bottom as PathFooter } from './PathBrand'
 
-function Welcome() {
-  const [state, setState] = useState<'start' | 'signing' | 'error'>('start')
+function Welcome({ login }: { login: PreviewAccess['login'] }) {
+  const [state, setState] = useState<'start' | 'signing' | 'error' | 'callback'>(() =>
+    typeof window !== 'undefined' && new URL(window.location.href).searchParams.has('auth_error') ? 'callback' : 'start'
+  )
   async function join() {
     setState('signing')
     try {
@@ -34,9 +37,16 @@ function Welcome() {
         <div>
           <h1>Private <em>workspace.</em></h1>
           <p>Only the owner can open this workspace. Registration is closed.</p>
-          <button className="path-action" disabled={state === 'signing'} onClick={join}>
-            {state === 'signing' ? 'Opening Google…' : 'Sign in with Google'}
-          </button>
+          {state === 'callback' && <p role="alert">Sign-in didn’t finish. Please try again.</p>}
+          {login === 'email' ? (
+            <OwnerEmailSignIn />
+          ) : login === 'google' ? (
+            <button className="path-action" disabled={state === 'signing'} onClick={join}>
+              {state === 'signing' ? 'Opening Google…' : 'Sign in with Google'}
+            </button>
+          ) : (
+            <p role="status">Sign-in is temporarily unavailable.</p>
+          )}
           {state === 'error' && <p role="alert">Google didn’t open. Check your connection and try again.</p>}
         </div>
         <NightArt />
@@ -69,7 +79,7 @@ export function HomePath() {
         <p role="status">Opening YouDoYou…</p>
       </main>
     )
-  if (access !== 'unavailable' && access.status === 'guest') return <Welcome />
+  if (access !== 'unavailable' && access.status === 'guest') return <Welcome login={access.login} />
   return (
     <PreviewView access={access}>
       <Workspace />
