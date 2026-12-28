@@ -54,6 +54,16 @@ function cleanMaster(master: MasterResume) {
     fields.reduce((total,t)=>total+(t?.length??0),0)<=160_000;
 }
 
+function maxAge(job: JobPosting) {
+  return (job.livenessStatus === "active" ? 7 : 3) * DAY;
+}
+
+export function hasOldPaste(jobs: JobPosting[], now = Date.now()) {
+  return jobs.some(job => job.sourceAts === "pasted" &&
+    (job.livenessStatus === "active" || job.livenessStatus === "unknown") &&
+    now - Date.parse(job.fetchedAt) > maxAge(job));
+}
+
 function fresh(job: JobPosting, now: number) {
   if (!validJob(job) || !["greenhouse","lever","ashby","linkedin","direct","pasted"].includes(job.sourceAts) ||
       !safe(job.id,256) || !safe(job.title,320) || !safe(job.company,320) ||
@@ -63,7 +73,7 @@ function fresh(job: JobPosting, now: number) {
       !["unknown","active"].includes(job.livenessStatus) ||
       typeof job.fetchedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(job.fetchedAt)) return false;
   const age = now - Date.parse(job.fetchedAt);
-  if (!Number.isFinite(age) || age < -300_000 || age > (job.livenessStatus === "active" ? 7 : 3) * DAY) return false;
+  if (!Number.isFinite(age) || age < -300_000 || age > maxAge(job)) return false;
   if (/\b(?:no longer (?:available|accepting applications)|(?:applications?|requisition|posting) (?:is |are |has |have )?(?:closed|expired)|position (?:has been |is )?filled)\b/i.test(job.rawText)) return false;
   // Pasted descriptions can stand alone. A supplied link must still pass
   // normal validation, and fetched jobs must always have a source.

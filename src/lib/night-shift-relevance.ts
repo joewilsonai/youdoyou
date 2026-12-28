@@ -50,6 +50,15 @@ const relationships: Match[] = [
 ];
 const weak = new Set("office staff assistant training improve support client develop assist management project manage team job lead time employee new service includ perform learn general staff plan business maintain report check provide help creat review issu basic system track guid program tools skills us employe employ compani company corporat includ profession advertis".split(" "));
 
+// Negative evidence only for a terse duty with a clear, different work
+// object. An unknown topic or an ambiguous connection is not a conflict.
+export function distinctDutyObjects(requirement: string, quote: string) {
+  const wanted = relationships.filter(([need]) => need.test(requirement));
+  const shown = relationships.filter(([,work]) => work.test(quote));
+  return wanted.length === 1 && shown.length === 1 && wanted[0] !== shown[0] &&
+    !wanted[0][0].test(quote) && !shown[0][1].test(requirement);
+}
+
 export function dutyMatch(requirements: string, terms: Set<string>) {
   const description = requirements.toLowerCase();
   const relevant = relationships.filter(([requirement]) => requirement.test(requirements));

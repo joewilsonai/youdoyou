@@ -4,7 +4,7 @@ import { readFileSync,readdirSync } from "node:fs";
 import mammoth from "mammoth";
 import { readMaster } from "../src/lib/path-master.ts";
 import { localNotes,addNotes } from "../src/lib/spill-notes.ts";
-import { prepareNight, nightEvidenceId } from "../src/lib/night-shift.ts";
+import { hasOldPaste, prepareNight, nightEvidenceId } from "../src/lib/night-shift.ts";
 import { assessResumeEvidence } from "../src/lib/resume-evidence.ts";
 import { resumeDocument } from "../src/lib/resume-documents.ts";
 
@@ -123,6 +123,20 @@ test("free-standing skills and availability statements are not assigned to an em
   master.experience.at(-1).bullets.unshift(...extras);
   const [result]=prepareNight(master,batch(p),p.role,p.city);
   assert.ok(extras.every(t=>!JSON.stringify(result.tailored).includes(t)));
+});
+
+test("old paste guidance follows the same three and seven day cutoffs as recommendations", () => {
+  const p = profiles.find(x => x.id === "developer"), master = approved(p);
+  for (const [livenessStatus, days] of [["unknown",3],["active",7]]) {
+    const job = {...saved(p.job, 100), sourceAts:"pasted", url:undefined, livenessStatus};
+    const cutoff = Date.parse(job.fetchedAt) + days * 86_400_000;
+    assert.equal(hasOldPaste([job], cutoff), false);
+    assert.equal(prepareNight(master,[job],p.role,p.city,1,cutoff).length, 1);
+    assert.equal(hasOldPaste([job], cutoff + 1), true);
+    assert.deepEqual(prepareNight(master,[job],p.role,p.city,1,cutoff+1), []);
+    assert.equal(hasOldPaste([{...job, sourceAts:"direct"}], cutoff + 1), false);
+    assert.equal(hasOldPaste([{...job, livenessStatus:"closed"}], cutoff + 1), false);
+  }
 });
 
 test("a pasted job description can be reviewed without a URL or a network lookup", (t) => {

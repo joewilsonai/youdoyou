@@ -77,6 +77,112 @@ test("reopening a new vault version ignores prior private notes even when the ca
   assert.equal((await openPath(new AbortController().signal)).draft.notes,"");
   assert.doesNotMatch(window.localStorage.get(pathKey)||"",/stale private text/);
 });
+// Exercise the real route handlers and browser cache against the in-memory database.
+function connectHome() {
+  fetch.mock.mockImplementation((url, options) => {
+    assert.equal(url, "/api/vault");
+    if (options.method === "PUT") return vault.PUT(request("PUT", JSON.parse(options.body)));
+    return vault.GET(request("GET"));
+  });
+}
+const reopen = () => openPath(new AbortController().signal);
+async function studioSave(session, patch) {
+  const result = await vault.PUT(request("PUT", {ownerId:session.id, version:session.version, ...patch}));
+  assert.equal(result.status, 200);
+  return (await result.json()).version;
+}
+const jobChange = {workspaces:[{id:"studio", job:{id:"added", title:"Welder"}}]};
+
+for (const step of ["spill", "review"]) {
+  test(`first upload in ${step} survives saving a job, returning home and a refresh`, async () => {
+    connectHome();
+    const {session} = await reopen();
+    assert.ok(session.vaultCreatedAt);
+    assert.equal(session.approvedMaster, undefined);
+    const draft = {...empty, step, notes:"Trained new staff.", raw:profile.resume, before:master,
+      master:{...master, headline:"My edited headline"},
+      lines:step === "review" ? [{id:"held",roleId:master.experience[0].id,line:"Trained new staff."}] : []};
+    safeSave(session,draft);
+    const fresh = await studioSave(session, jobChange);
+    const home = await reopen();
+    assert.deepEqual(home.draft, JSON.parse(JSON.stringify(draft)));
+    assert.equal(home.session.version,fresh);
+    assert.equal(home.session.jobs[0].id,"added");
+    safeSave(home.session,home.draft);
+    const refreshed = await reopen();
+    assert.deepEqual(refreshed.draft,home.draft);
+    await saveApproved(refreshed.session,refreshed.draft.master,"");
+    assert.equal((await reopen()).session.jobs[0].id,"added");
+  });
+}
+
+test("a job and board edit preserve replacement Undo and private notes across two reloads", async () => {
+  connectHome();
+  const {session} = await reopen();
+  await saveApproved(session,master,"Earlier approval.");
+  const next = {...master, headline:"Replacement",experience:master.experience.slice(0,1)};
+  const typed = "Trained new staff.";
+  await saveApproved(session,next,typed);
+  const reordered = Object.fromEntries(Object.entries(next).reverse());
+  const other = {id:"studio-note",source:"user_note",text:"Studio edit.",folded:true};
+  const cards = [...session.board,other];
+  safeSave(session,{...empty,step:"night",original:master,master:next,replaced:true,undoNotesText:typed});
+  const revision = await studioSave(session, {...jobChange,masterResume:reordered,boardCards:cards});
+  const home = await reopen();
+  assert.equal(home.session.version,revision);
+  assert.equal(home.session.jobs[0].id,"added");
+  assert.equal(home.draft.step,"night");
+  safeSave(home.session,home.draft);
+  const refreshed = await reopen();
+  assert.equal(refreshed.draft.undoNotesText,typed);
+  assert.deepEqual(refreshed.draft.original,JSON.parse(JSON.stringify(master)));
+  await saveApproved(refreshed.session,refreshed.draft.original,"",true);
+  safeSave(refreshed.session,{...empty,step:"spill",master:refreshed.draft.original,notes:refreshed.draft.undoNotesText});
+  const restored = await reopen();
+  assert.deepEqual(restored.session.approvedMaster,refreshed.draft.original);
+  assert.equal(restored.draft.notes,typed);
+  assert.deepEqual(restored.session.board.map(c=>c.text),["Earlier approval.",other.text]);
+  assert.equal(restored.session.jobs[0].id,"added");
+});
+
+test("a changed master keeps private wording for deliberate recovery without reviving stale Undo", async () => {
+  connectHome();
+  const {session} = await reopen();
+  await saveApproved(session,master,"");
+  const changed = {...master,headline:"Edited in Studio"};
+  safeSave(session,{...empty,step:"night",master,original:master,undoNotesText:"Private wording."});
+  await studioSave(session,{masterResume:changed});
+  const home = await reopen();
+  assert.equal(home.draft.master.headline,changed.headline);
+  assert.equal(home.draft.original,undefined);
+  assert.equal(home.draft.notes,"");
+  assert.deepEqual(home.draft.recoveredNotes,["Private wording."]);
+  safeSave(home.session,home.draft);
+  assert.deepEqual((await reopen()).draft.recoveredNotes,["Private wording."]);
+  assert.doesNotMatch(JSON.stringify(db.tables),/Private wording/);
+});
+
+test("a wipe or new owner cannot revive an upload even if the replacement vault is empty", async () => {
+  connectHome();
+  const created_at = "2025-12-01T00:00:00.000Z";
+  resetDb({user:user(a),tables:{youdoyou_vaults:[a,b].map(user_id=>({user_id,created_at}))}});
+  const {session} = await reopen();
+  const draft = {...empty,step:"spill",master,raw:profile.resume,notes:"Private wording."};
+  safeSave(session,draft);
+  const wiped = await vault.DELETE(request("DELETE",{ownerId:a,version:session.version}));
+  assert.equal(wiped.status,200);
+  const fresh = await reopen();
+  assert.notEqual(fresh.session.vaultCreatedAt,session.vaultCreatedAt);
+  assert.deepEqual(fresh.draft,empty);
+  assert.equal(window.localStorage.getItem(pathKey),null);
+  safeSave(session,draft); // Late writer in a separate tab.
+  db.user=user(b);
+  const switched = await reopen();
+  assert.equal(switched.session.vaultCreatedAt,created_at);
+  assert.deepEqual(switched.draft,empty);
+  assert.equal(window.localStorage.getItem(pathKey),null);
+});
+
 test("existing canvas notes survive an approval and its undo",async()=>{
   const s=first();
   const original={id:"path-notes",text:"existing approved story",source:"user_note",folded:true};

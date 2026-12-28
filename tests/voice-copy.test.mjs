@@ -165,7 +165,8 @@ test("the greeting offers one choice and the prompt accepts corrections without 
   }
 });
 
-test("new file needs explicit replacement and Undo restores the saved résumé without crossing roles", async t => {
+for (const omitted of [0, 1]) test(`replacement Undo restores saved roles and typed notes (${omitted} omissions)`, async t => {
+  const typedNotes = omitted ? "Repaired pumps. Count uncertain." : "Repaired pumps.";
   const prior = { fullName: "Taylor", headline: "Engineer", location: "Dover",
     experience: [{ id: "one", role: "Lead", company: "Harbor", bullets: ["Managed repairs."] },
       { id: "two", role: "Engineer", company: "Mill", bullets: ["Built tools."] }] };
@@ -196,7 +197,7 @@ test("new file needs explicit replacement and Undo restores the saved résumé w
     fetch: async path => {
       if (path === "/api/edit-upload") return Response.json({ master: upload, ask: [], checks: [], unplaced: [] });
       assert.equal(path, "/api/spill-notes");
-      return Response.json({ lines: [{ id: "n", roleId: "one", line: "Repaired pumps." }], omitted: 1 });
+      return Response.json({ lines: [{ id: "n", roleId: "one", line: "Repaired pumps." }], omitted });
     },
   });
   async function click(label) {
@@ -208,7 +209,7 @@ test("new file needs explicit replacement and Undo restores the saved résumé w
   async function replace() {
     await click("Change file");
     await click("Use this text");
-    render().elements.find(e => e.id === "notes").onChange({ target: { value: "Repaired pumps. Count uncertain." } });
+    render().elements.find(e => e.id === "notes").onChange({ target: { value: typedNotes } });
     await click("Review my résumé");
     const review = render();
     assert.match(review.text, /Replace your saved résumé/);
@@ -226,11 +227,14 @@ test("new file needs explicit replacement and Undo restores the saved résumé w
   render();
   assert.equal(latest.original, prior);
   assert.equal(saved[0].master.experience[0].company, "Depot");
-  assert.equal(saved[0].pending, "Repaired pumps. Count uncertain.");
+  assert.equal(saved[0].pending, omitted ? typedNotes : "");
+  assert.equal(latest.undoNotesText, typedNotes);
   await click("Undo");
   render();
   assert.equal(saved[1].undo, true);
   assert.equal(saved[1].master, prior);
   assert.equal(latest.master, prior);
   assert.equal(latest.lines.length, 0);
+  assert.equal(render().elements.find(e => e.id === "notes").value, typedNotes);
+  assert.equal(latest.undoNotesText, undefined);
 });

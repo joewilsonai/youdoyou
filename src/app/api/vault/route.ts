@@ -84,6 +84,7 @@ export async function GET(request: Request) {
         avatarUrl: (user.user_metadata?.avatar_url as string) || "",
       },
       version: data.version,
+      vaultCreatedAt: data.vaultCreatedAt,
       vault: data.vault,
       workspaces: data.workspaces,
       nextOffset: data.nextOffset,

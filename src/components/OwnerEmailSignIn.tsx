@@ -10,6 +10,8 @@ export function OwnerEmailSignIn() {
   const [pending, setPending] = useState<'send' | 'verify' | null>(null)
   const [error, setError] = useState('')
   const [seconds, setSeconds] = useState(0)
+  const recentRequests = useRef(new Map<string, number>())
+  const [reuse, setReuse] = useState(false)
   const codeField = useRef<HTMLInputElement>(null)
   const busy = pending !== null
 
@@ -22,6 +24,16 @@ export function OwnerEmailSignIn() {
   async function submit(action: 'send' | 'verify') {
     if (busy || (action === 'send' && seconds > 0)) return
     setError('')
+    const address = email.trim().toLowerCase()
+    if (action === 'send') {
+      const remaining = (recentRequests.current.get(address) ?? 0) - Date.now()
+      if (remaining > 0) {
+        setReuse(true)
+        setSeconds(Math.ceil(remaining / 1000))
+        setSent(true)
+        return
+      }
+    }
     setPending(action)
     try {
       const response = await fetch('/api/owner/sign-in', {
@@ -45,6 +57,12 @@ export function OwnerEmailSignIn() {
         window.location.replace('/')
         return
       }
+      const now = Date.now()
+      for (const [key, until] of recentRequests.current) {
+        if (until <= now) recentRequests.current.delete(key)
+      }
+      recentRequests.current.set(address, now + 60_000)
+      setReuse(false)
       setCode('')
       setSent(true)
       setSeconds(60)
@@ -65,7 +83,10 @@ export function OwnerEmailSignIn() {
     <form className="max-w-sm" onSubmit={onSubmit} method="post">
       {sent ? (
         <>
-          <p role="status">If this is the owner’s email, look for a one-time code at <strong>{email}</strong>.</p>
+          <p role="status">
+            {reuse ? 'Use the code already requested for ' : 'If this is the owner’s email, look for a one-time code at '}
+            <strong>{email}</strong>.
+          </p>
           <label>
             Sign-in code
             <input

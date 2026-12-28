@@ -165,6 +165,7 @@ function transaction(name, {
     (db.tables[VAULTS] ??= []).push(v);
   }
   v.version ??= crypto.randomUUID();
+  v.created_at ??= now;
 
   const checkStorage = () => {
     const all = own(JOBS);
@@ -194,6 +195,7 @@ function transaction(name, {
     const end = offset + workspaces.length;
     return {
       version: v.version, workspaces, nextOffset: end < jobs.length ? end : null,
+      vaultCreatedAt: offset ? undefined : v.created_at,
       vault: offset ? undefined : {
         onboardingCompleted: !!v.onboarding_completed, masterResume: v.master_resume ?? null,
         boardCards: v.board_cards ?? [], updatedAt: v.updated_at ?? null,

@@ -15,6 +15,8 @@ export type Draft = {
   replaced?: boolean
   notes: string
   notesOmitted?: boolean
+  undoNotesText?: string
+  recoveredNotes?: string[]
   lines: SpillLine[]
   before?: MasterResume
   checks?: string[]
@@ -38,6 +40,7 @@ export type Sample = {
 export type Session = {
   id: string
   version: string
+  vaultCreatedAt?: string
   firstName: string
   board: BrainDumpCard[]
   approvedMaster?: MasterResume
@@ -64,6 +67,7 @@ function readableDraft(value: unknown): value is Draft {
     typeof value.role !== 'string' ||
     typeof value.city !== 'string' ||
     typeof value.notes !== 'string' ||
+    (value.undoNotesText !== undefined && typeof value.undoNotesText !== 'string') ||
     (value.replaced !== undefined && typeof value.replaced !== 'boolean') ||
     (value.notesOmitted !== undefined && typeof value.notesOmitted !== 'boolean') ||
     !Array.isArray(value.lines)
@@ -71,7 +75,7 @@ function readableDraft(value: unknown): value is Draft {
     return false
   if (value.step !== 'upload' && !validMaster(value.master)) return false
   if (
-    [value.ask, value.checks, value.unplaced].some(
+    [value.ask, value.checks, value.unplaced, value.recoveredNotes].some(
       (a) => a !== undefined && (!Array.isArray(a) || a.some((v) => typeof v !== 'string'))
     )
   )
@@ -87,6 +91,15 @@ function readableDraft(value: unknown): value is Draft {
       (row.ask === undefined || typeof row.ask === 'string')
   )
 }
+// PostgreSQL jsonb reorders object keys. Arrays (especially role order) are significant.
+function sameMaster(left: unknown, right: unknown) {
+  const canonical = (value: unknown) =>
+    JSON.stringify(value, (_, item) =>
+      isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item
+    )
+  return canonical(left) === canonical(right)
+}
+
 export function safeSave(session: Session, draft: Draft) {
   const storage = studioStorage()
   if (!storage || storage.getItem(STUDIO_OWNER_KEY) !== session.id) throw new Error('Storage unavailable')
@@ -95,6 +108,9 @@ export function safeSave(session: Session, draft: Draft) {
     JSON.stringify({
       owner: session.id,
       version: session.version,
+      vaultCreatedAt: session.vaultCreatedAt,
+      // After approval draft.master already holds the committed snapshot.
+      baseMaster: draft.step === 'night' || draft.step === 'morning' ? undefined : session.approvedMaster ?? null,
       reviewCard: reviewCard.get(session),
       draft,
     })
@@ -117,6 +133,7 @@ export async function openPath(signal: AbortSignal) {
     id,
     firstName: String(data.user.name || '').split(' ')[0],
     version: data.version,
+    vaultCreatedAt: typeof data.vaultCreatedAt === 'string' ? data.vaultCreatedAt : undefined,
     board,
     jobs,
   }
@@ -129,6 +146,7 @@ export async function openPath(signal: AbortSignal) {
   openStudioStorage(id)
   const storage = studioStorage()
   const raw = storage?.getItem(pathKey)
+  let recoveredNotes: string[] | undefined
   if (raw) {
     let cache: unknown
     try {
@@ -136,15 +154,15 @@ export async function openPath(signal: AbortSignal) {
     } catch {
       /* Discard incomplete drafts below. */
     }
-    if (
-      isRecord(cache) &&
-      cache.owner === id &&
-      cache.version === session.version &&
-      readableDraft(cache.draft)
-    ) {
+    if (isRecord(cache) && cache.owner === id && readableDraft(cache.draft)) {
       const approved = cache.draft.step === 'night' || cache.draft.step === 'morning'
-      // Never construct an application from an unverified local copy.
-      if (!approved || validMaster(master)) {
+      const sameVault = !!session.vaultCreatedAt && cache.vaultCreatedAt === session.vaultCreatedAt
+      // Old clients have no creation stamp. Only an identical revision is safe for them.
+      const sameRevision = cache.version === session.version && (sameVault || !cache.vaultCreatedAt)
+      const base = approved ? cache.draft.master : cache.baseMaster
+      // Reuse the draft, never the old jobs, board, revision or application source.
+      if ((sameRevision || (sameVault && sameMaster(base, master ?? null))) &&
+          (!approved || validMaster(master))) {
         if (
           typeof cache.reviewCard === 'string' &&
           cache.reviewCard.startsWith('path-notes-') &&
@@ -154,8 +172,15 @@ export async function openPath(signal: AbortSignal) {
         }
         return { session, draft: approved ? { ...cache.draft, master } : cache.draft }
       }
+      // Studio changed the résumé itself. Keep private wording available to copy,
+      // but never replay a previous approval or attach its lines to different roles.
+      if (sameVault) {
+        recoveredNotes = [...new Set([
+          ...(cache.draft.recoveredNotes ?? []), cache.draft.notes, cache.draft.undoNotesText ?? '',
+        ].filter((text) => text.trim()))]
+      }
     }
-    storage?.removeItem(pathKey)
+    if (!recoveredNotes?.length) storage?.removeItem(pathKey)
   }
   const notes = getUnfoldedCanvasNotes(board)
     .map((c) => c.text)
@@ -172,6 +197,7 @@ export async function openPath(signal: AbortSignal) {
           city: master.location || '',
         }
       : { ...empty, notes }
+  if (recoveredNotes?.length) draft.recoveredNotes = recoveredNotes
   return { session, draft }
 }
 export async function saveApproved(

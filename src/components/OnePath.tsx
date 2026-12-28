@@ -11,7 +11,7 @@ import { readMaster } from '@/lib/path-master'
 import { empty, openPath, pathKey, safeSave, saveApproved, type Session, type Draft } from '@/lib/path-state'
 import { addNotes, localNotes, undoNotes, type SpillLine } from '@/lib/spill-notes'
 import { masterResumeToMarkdown } from '@/lib/cv-renderer'
-import { prepareNight } from '@/lib/night-shift'
+import { hasOldPaste, prepareNight } from '@/lib/night-shift'
 import { clearStudioStorage, studioStorage, STUDIO_OWNER_KEY } from '@/lib/storage'
 import { SpillVoice } from './SpillVoice'
 import { ReviewMaster } from './ReviewMaster'
@@ -148,6 +148,7 @@ export function OnePath() {
   const earlierNotes = s.board?.filter((card) => card.source === 'spill_draft' && !card.folded)
   const keepOriginal = !!notes.trim() && (d.notesOmitted || !lines.length)
   const pick = master && step === 'morning' ? prepareNight(master, s.jobs, role, city)[0] : undefined
+  const oldPaste = step === 'morning' && !pick && hasOldPaste(s.jobs)
   function begin(raw: string) {
     const next = readMaster(raw)
     if (!next.fullName || !next.experience.length) {
@@ -165,6 +166,7 @@ export function OnePath() {
       before: next,
       raw,
       notes: d.notes,
+      recoveredNotes: d.recoveredNotes,
       role: next.headline,
       city: next.location,
     }
@@ -282,6 +284,7 @@ export function OnePath() {
         changed: count,
         raw: undefined,
         notes: '',
+        undoNotesText: notes,
         notesOmitted: undefined,
         ask: undefined,
         before: undefined,
@@ -298,8 +301,10 @@ export function OnePath() {
       const original = undoNotes(master, { before, after: master })
       await saveApproved(s, original, '', true)
       change({
-        step: 'review',
+        step: d.replaced && d.undoNotesText ? 'spill' : 'review',
         master: original,
+        notes: d.undoNotesText ?? notes,
+        undoNotesText: undefined,
         original: undefined,
         changed: undefined,
         replaced: undefined,
@@ -371,7 +376,8 @@ export function OnePath() {
                 <button
                   onClick={(e) => {
                     setJobs(false)
-                    change({ step: 'spill', lines: [], notes: d.original ? '' : notes, original: undefined })
+                    change({ step: 'spill', lines: [], notes: d.original ? '' : notes,
+                      original: undefined, undoNotesText: undefined })
                     e.currentTarget.closest('details')!.open = false
                   }}
                 >
@@ -416,6 +422,15 @@ export function OnePath() {
               <SavedJobs jobs={s.jobs} onClose={() => setJobs(false)} />
             ) : (
               <>
+                {!!d.recoveredNotes?.length && (step === 'upload' || step === 'spill') && (
+                  <details className="path-paste">
+                    <summary>Your saved résumé changed. Review earlier notes</summary>
+                    <p>These notes are private to this browser. Copy anything you still want to use into Spill It.</p>
+                    {d.recoveredNotes.map((text, index) => (
+                      <p key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</p>
+                    ))}
+                  </details>
+                )}
                 {step === 'upload' && (
                   <>
                     <p className="path-kicker">Hi, {s.firstName}.</p>
@@ -631,6 +646,7 @@ export function OnePath() {
                             const savedMaster = s.approvedMaster
                             if (!savedMaster) return
                             set({ ...empty, master: savedMaster, step: 'spill', notes,
+                              recoveredNotes: d.recoveredNotes,
                               role: savedMaster.targetRoles?.[0] || savedMaster.headline,
                               city: savedMaster.location })
                             alert('')
@@ -723,7 +739,7 @@ export function OnePath() {
                   <>
                     <p className="path-kicker">{sample ? 'One sample night' : 'Your saved jobs'}</p>
                     <h1 tabIndex={-1} ref={heading}>
-                      {pick ? 'Worth a look.' : s.jobs.length ? 'Nothing quite fits.' : 'No saved jobs yet.'}
+                      {pick ? 'Worth a look.' : oldPaste ? 'Time to refresh your saved jobs.' : s.jobs.length ? 'Nothing quite fits.' : 'No saved jobs yet.'}
                     </h1>
                     {pick ? (
                       <article className="path-job">
@@ -789,8 +805,15 @@ export function OnePath() {
                       </>
                     ) : (
                       <p>
-                        Try a different title or location. We’ll leave your résumé alone until there’s a
-                        match.
+                        {oldPaste ? (
+                          <>
+                            We skipped older pasted descriptions. We check them for three days, or seven if
+                            confirmed open. If the job is still open, paste the current description in{' '}
+                            <Link href="/studio" prefetch={false}>All tools</Link>.
+                          </>
+                        ) : (
+                          'Try a different title or location. We’ll leave your résumé alone until there’s a match.'
+                        )}
                       </p>
                     )}
                     <button className="path-link" onClick={() => change({ step: 'night' })}>

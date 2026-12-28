@@ -85,12 +85,13 @@ begin
     page_number := page_number+1;
     assert (page->>'version')::uuid = revision and jsonb_array_length(page->'workspaces')>0;
     if off=0 then
+      assert (page->>'vaultCreatedAt')::timestamptz = src.created_at;
       assert page->'vault'=jsonb_build_object('masterResume',src.master_resume,'boardCards',src.board_cards,
         'onboardingCompleted',src.onboarding_completed,'updatedAt',src.updated_at);
       assert page->'lizMemory'=(select payload->'entries' from source_rows where user_id=old_owner and id='__liz_memory__');
       assert page->'recentAlerts'='["ws-8"]'::jsonb;
     else
-      assert not page ? 'vault' and not page ? 'lizMemory';
+      assert not page ? 'vault' and not page ? 'vaultCreatedAt' and not page ? 'lizMemory';
     end if;
     seen := seen || (page->'workspaces');
     exit when page->>'nextOffset' is null;

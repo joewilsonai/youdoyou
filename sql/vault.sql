@@ -115,6 +115,8 @@ begin
   );
   if p_offset = 0 then
     result := result || jsonb_build_object(
+      -- Distinguish a normal revision from a wipe followed by a new, empty vault.
+      'vaultCreatedAt', v.created_at,
       'vault', jsonb_build_object(
         'onboardingCompleted', v.onboarding_completed, 'masterResume', v.master_resume,
         'boardCards', v.board_cards, 'updatedAt', v.updated_at

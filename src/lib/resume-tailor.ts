@@ -1,5 +1,6 @@
 import { acceptedEdits, editLine, genericIntro, roleIntro } from "./resume-writing";
 import { experienceMonths } from "./experience-years";
+import { distinctDutyObjects } from "./night-shift-relevance";
 import type { EvaluationReport, JobPosting, MasterResume, RequirementMatch, TailoredResumeResult } from "./types";
 import { bulletHasMetric, suggestMetricPrompt } from "./master-coach";
 import { cleanText, distinct, fact, instructionLike, positionLine, proofSentence, resumeEvidence, withProof } from "./resume-evidence";
@@ -149,6 +150,9 @@ function decidingProof(ctx: Context, selection: Selection, matches: RequirementM
     if (candidates.length !== 1) continue;
     const { id, roleId, quote, label: sourceRole } = candidates[0];
     if (!roleId || UNCONFIRMED.test(quote) || /\b(?:couldn['’]t|didn['’]t|haven['’]t|planned|proposed|would|might|failed to)\b/i.test(quote)) continue;
+    // Recheck old selections too. A skill elsewhere in the résumé can't
+    // make this particular quote proof of a different job duty.
+    if (!qualification(requirement) && conflictsWithCitation(requirement, quote)) continue;
     const words = terms(quote);
     const related = [...terms(requirement)].some(w => /\p{L}/u.test(w) && words.has(w)) ||
       relatedTerms(terms(requirement), quote);
@@ -573,6 +577,31 @@ function supportedSkill(requirement: string, evidence: Evidence[]) {
     choices.some(choice => e.text.toLowerCase() === choice.trim().toLowerCase()));
 }
 
+// A verbatim citation establishes the source, not the tool used. Limit
+// this veto to recognizable product names, keeping alternatives open.
+const namedTool = /\b(?:kubernetes|k8s|terraform|docker|python|javascript|typescript|java|sql|aws|azure|gcp|salesforce|tableau|jira|power bi)\b/gi;
+function conflictsWithCitation(requirement: string, quote: string) {
+  const tools = requirement.match(namedTool);
+  if (tools) {
+    const stated = terms(quote
+      .replace(/\b(?:k8s|eks|gke|aks)\b/gi, "Kubernetes")
+      .replace(/\bAmazon Web Services\b/gi, "AWS")
+      .replace(/\bGoogle Cloud(?: Platform)?\b/gi, "GCP")
+      .replace(/\b(?:PostgreSQL|MySQL|SQLite|Structured Query Language)\b/gi, "SQL")
+      .replace(/\bJS\b/g, "JavaScript")
+      .replace(/\bPower\s?BI\b/gi, "PowerBI"));
+    const supported = (tool: string) => stated.has(tool.toLowerCase().replace("k8s", "kubernetes").replace(" ", ""));
+    if (/\bor\b/i.test(requirement)) {
+      // An unfamiliar alternative could also satisfy the requirement.
+      return requirement.split(/\bor\b/i).every(part => part.match(namedTool)) && !tools.some(supported);
+    }
+    return !tools.every(supported);
+  }
+  // Don't demand English word overlap from semantic or translated matches.
+  return terms(quote).size <= 3 && !relatedTerms(terms(requirement), quote) &&
+    distinctDutyObjects(requirement, quote);
+}
+
 function supportedMeaning(text: string, requirement: string) {
   if (UNCONFIRMED.test(text) || /\b(?:failed to|didn't|couldn't|proposed|hoped to|would|planned to)\b/i.test(text)) return false;
   if (/\b(?:own|lead|manage|run|oversee|responsible for|carry|carried)\b/i.test(requirement) &&
@@ -634,9 +663,10 @@ function matchRequirements({ evidence, posting, source: profile }: Context, sele
     const quoted = !!candidate && !!cited && candidate.text===cited;
     const yes = verdict==="yes" || verdict==="verified";
     const partly = verdict==="partly" || verdict==="partial";
-    const attributed = candidate && (!cited || quoted) && !UNCONFIRMED.test(candidate.text);
+    const conflict = !!candidate && !qualificationRequired && conflictsWithCitation(requirement, candidate.text);
+    const attributed = candidate && !conflict && (!cited || quoted) && !UNCONFIRMED.test(candidate.text);
     const related = verdict!=="no" && verdict!=="missing" && attributed && (relatedTerms(wanted,candidate.text) || (quoted && (yes || partly)));
-    const semantic = !qualificationRequired && quoted && yes && !!candidate &&
+    const semantic = !qualificationRequired && !conflict && quoted && yes && !!candidate &&
       /^(?:b\d+\.\d+|p\d+|a\d+|m)$/.test(candidate.id) && supportedMeaning(candidate.text,requirement);
     const source = exact || (related || semantic ? candidate : undefined);
     const direct = (!!exact && !proof?.pending) || semantic;

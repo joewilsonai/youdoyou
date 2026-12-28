@@ -96,3 +96,49 @@ test("only validated, weighted clauses can support a recommendation or automatic
   const missing = rate(master, job, [{ requirement: requirements[0], status: "missing" }], 5);
   assert.equal(missing.verdict, "skip", "a checked requirement with no proof is different from having no requirement");
 });
+
+test("a real but unrelated quote cannot earn credit or lead the résumé, even after refresh", async () => {
+  for (const [requirement, evidenceQuote] of [
+    ["Kubernetes administration", "Answered phones."],
+    ["Kubernetes administration", "Handled office administration."],
+    ["Maintain Terraform deployments", "Maintained production deployments in Azure."],
+    ["Optimize SQL queries", "Optimized NoSQL queries."],
+    ["Build services in Java", "Built services in JavaScript."],
+    ["Process payroll", "Restocked shelves."],
+  ]) {
+    const posting = { ...job, rawText: requirement };
+    const master = make([evidenceQuote]);
+    for (const status of ["verified", "partial"]) {
+      const evaluation = rate(master, posting, [{ requirement, evidenceId: "b0.0", evidenceQuote, status }], 5);
+      assert.equal(evaluation.blockB_matches[0].status, "missing", requirement);
+      assert.equal(evaluation.applyThresholdMet, false);
+      assert.deepEqual(evaluation.blockE_tailorPlan.proof, []);
+    }
+    const older = rate(master, posting, [{ requirement }], 5);
+    const sourceRole = "Engineer @ Oriole";
+    Object.assign(older.blockB_matches[0], { status: "verified", evidenceQuote, sourceRole, roleId: "a" });
+    older.blockE_tailorPlan.proof = [{ requirement, quote: evidenceQuote, roleId: "a", sourceRole }];
+    const { evaluation } = await runIncrementalWorkspaceRefresh({
+      provider: "openrouter", scope: "resume_only", job: posting, masterResume: master, existingEvaluation: older,
+    });
+    assert.equal(evaluation.applyThresholdMet, false);
+    assert.deepEqual(evaluation.blockE_tailorPlan.proof, []);
+  }
+});
+
+test("named tool aliases, alternatives and genuine paraphrases can still support a match", () => {
+  for (const [requirement, evidenceQuote] of [
+    ["Kubernetes administration", "Operated K8s clusters at three sites."],
+    ["Kubernetes administration", "Administré clústeres de Kubernetes en producción."],
+    ["Proficiency in Python or SQL", "Built SQL checks for quarterly billing."],
+    ["Maintain cloud services on AWS", "Ran production workloads on Amazon Web Services."],
+    ["Own a revenue goal", "Carried a sales quota."],
+    ["Monitor system health", "Tracked service uptime and error trends."],
+    ["Handle incoming calls", "Answered phones."],
+  ]) {
+    const evaluation = rate(make([evidenceQuote]), { ...job, rawText: requirement },
+      [{ requirement, evidenceId: "b0.0", evidenceQuote, status: "verified" }], 5);
+    assert.equal(evaluation.blockB_matches[0].status, "verified", requirement);
+    assert.equal(evaluation.applyThresholdMet, true);
+  }
+});
