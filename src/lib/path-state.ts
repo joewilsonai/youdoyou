@@ -1,9 +1,10 @@
 import type { Writing } from './path-writing'
 import type { JobPosting, MasterResume } from './types'
-import { getUnfoldedCanvasNotes, type BrainDumpCard } from './board-sync'
+import { findNonOverlappingSlot, getUnfoldedCanvasNotes, type BrainDumpCard } from './board-sync'
 import { isRecord, validMaster } from './ai-input'
 import { openStudioStorage, studioStorage, saveMasterResume, STUDIO_OWNER_KEY } from './storage'
 import { loadVaultJobs } from './vault-sync'
+import { openAlert } from './morning-jobs'
 import type { SpillLine } from './spill-notes'
 
 export type Step = 'upload' | 'spill' | 'review' | 'night' | 'morning'
@@ -11,6 +12,7 @@ export type Draft = {
   step: Step
   master?: MasterResume
   original?: MasterResume
+  replaced?: boolean
   notes: string
   notesOmitted?: boolean
   lines: SpillLine[]
@@ -38,6 +40,7 @@ export type Session = {
   version: string
   firstName: string
   board: BrainDumpCard[]
+  approvedMaster?: MasterResume
   jobs: JobPosting[]
   sample?: Sample
 }
@@ -61,6 +64,7 @@ function readableDraft(value: unknown): value is Draft {
     typeof value.role !== 'string' ||
     typeof value.city !== 'string' ||
     typeof value.notes !== 'string' ||
+    (value.replaced !== undefined && typeof value.replaced !== 'boolean') ||
     (value.notesOmitted !== undefined && typeof value.notesOmitted !== 'boolean') ||
     !Array.isArray(value.lines)
   )
@@ -104,16 +108,12 @@ export async function openPath(signal: AbortSignal) {
   if (!data.authenticated || !data.user?.id || !data.version || !data.vault) throw new Error()
   const id = data.user.id
   const work = await loadVaultJobs(data)
-  const jobs = work
-    .filter(
-      (w) =>
-        !w.appliedAt &&
-        w.job &&
-        !['rejected', 'archived', 'applied', 'withdrawn'].includes(w.trackerStatus || '')
-    )
-    .map((w) => w.job)
+  const jobs = work.filter((w) => w.job && openAlert(w)).map((w) => w.job)
   const board: BrainDumpCard[] = Array.isArray(data.vault.boardCards) ? data.vault.boardCards : []
+  const master = data.vault.masterResume
+  if (master != null && !validMaster(master)) throw new Error('Invalid saved résumé')
   const session: Session = {
+    approvedMaster: master ?? undefined,
     id,
     firstName: String(data.user.name || '').split(' ')[0],
     version: data.version,
@@ -129,7 +129,6 @@ export async function openPath(signal: AbortSignal) {
   openStudioStorage(id)
   const storage = studioStorage()
   const raw = storage?.getItem(pathKey)
-  const master = data.vault.masterResume as MasterResume | undefined
   if (raw) {
     let cache: unknown
     try {
@@ -175,7 +174,13 @@ export async function openPath(signal: AbortSignal) {
       : { ...empty, notes }
   return { session, draft }
 }
-export async function saveApproved(session: Session, master: MasterResume, notes: string, undo = false) {
+export async function saveApproved(
+  session: Session,
+  master: MasterResume,
+  notes: string,
+  undo = false,
+  unverified = ''
+) {
   const previous = reviewCard.get(session)
   const cardId = !undo && notes.trim() ? 'path-notes-' + crypto.randomUUID() : undefined
   // Only undo the note created by this review. Preserve earlier approvals
@@ -187,13 +192,28 @@ export async function saveApproved(session: Session, master: MasterResume, notes
       source: 'user_note',
       tag: 'raw',
       createdAt: new Date().toISOString(),
-      x: 32,
-      y: 32,
-      z: 1,
+      ...findNonOverlappingSlot(boardCards, { text: notes }),
+      z: boardCards.length + 1,
       folded: true,
       title: 'Spill It',
       text: notes,
     })
+  // The checker gives us an omission count, not source spans. Preserve the original
+  // separately, even on Undo. Never pass it to the normal canvas evidence pipeline.
+  if (!undo && unverified.trim() &&
+      !boardCards.some((card) => card.source === 'spill_draft' && card.text === unverified)) {
+    boardCards.push({
+      id: 'spill-draft-' + crypto.randomUUID(),
+      source: 'spill_draft',
+      tag: 'raw',
+      createdAt: new Date().toISOString(),
+      ...findNonOverlappingSlot(boardCards, { text: unverified }),
+      z: boardCards.length + 1,
+      folded: false,
+      title: 'Spill It · Original notes for review',
+      text: unverified,
+    })
+  }
   const res = await fetch('/api/vault', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -215,5 +235,6 @@ export async function saveApproved(session: Session, master: MasterResume, notes
   else reviewCard.delete(session)
   session.version = state.version
   session.board = boardCards
+  session.approvedMaster = master
   saveMasterResume(master)
 }

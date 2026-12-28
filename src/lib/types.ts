@@ -1,4 +1,4 @@
-export type VerdictLevel = "strong_apply" | "apply_tailored" | "stretch" | "skip";
+export type VerdictLevel = "review" | "strong_apply" | "apply_tailored" | "stretch" | "skip";
 
 export type TrackerStatus =
   | "evaluated"

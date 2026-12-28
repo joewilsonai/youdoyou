@@ -72,7 +72,7 @@ beforeEach(async () => {
   globalThis.fetch.mock.mockImplementation(async (url, init) => {
     assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
     prompts.push(JSON.parse(JSON.parse(init.body).messages.at(-1).content));
-    const content = JSON.stringify({ evaluation: { overallScore: 4.3 } });
+    const content = JSON.stringify({ evaluation: { overallScore: 4.3, blockB_matches: [{ requirement: "SQL" }] } });
     return Response.json({ choices: [{ message: { content } }] });
   });
 });

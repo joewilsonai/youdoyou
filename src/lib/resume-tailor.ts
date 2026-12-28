@@ -676,7 +676,9 @@ function matchRequirements({ evidence, posting, source: profile }: Context, sele
     }
   }
   const total = weights.reduce((sum,w)=>sum+w,0);
-  const coverage = total ? weights.reduce((sum,w,i)=>sum+w*credits[i],0)/total : 1;
+  // A missing denominator is not full coverage. Keep it distinct from
+  // requirements we checked and found no supporting evidence for.
+  const coverage = total ? weights.reduce((sum,w,i)=>sum+w*credits[i],0)/total : null;
   return { matches, gaps, coverage };
 }
 
@@ -770,11 +772,14 @@ export function assess(ctx: Context, result: Assessment, focus = "",scoreOnly=fa
   // Weight the distance from 1 by the evidence available for this job.
   // Retain the raw estimate separately for local refresh so an old gap
   // cannot impose another penalty after the applicant supplies the proof.
-  const supported = !ctx.evidence.length || !posting.rawText ? 1
+  // A neutral internal score keeps an incomplete review out of both
+  // automatic shortlists and automatic skips. Never use the raw estimate.
+  const supported = coverage === null ? 3
+    : !ctx.evidence.length || !posting.rawText ? 1
     : fromCoverage ? 1 + 4 * (coverage * matches.length + 0.5) / (matches.length + 1)
     : 1 + (estimate - 1) * coverage;
   const score = Math.min(legal ? 2.9 : 5, boundedScore(supported));
-  const verdict = score >= 4 ? "strong_apply" : score >= 3.3 ? "apply_tailored" : score >= 2.6 ? "stretch" : "skip";
+  const verdict = coverage === null ? "review" : score >= 4 ? "strong_apply" : score >= 3.3 ? "apply_tailored" : score >= 2.6 ? "stretch" : "skip";
   const signals = [
     highRisk ? "Review the listing through the employer’s own careers page before sharing personal details." : "",
     injection ? "We excluded directions aimed at an AI reviewer before scoring the job." : "",
@@ -791,21 +796,21 @@ export function assess(ctx: Context, result: Assessment, focus = "",scoreOnly=fa
   ];
   const axes = Array.isArray(selection.axes) ? selection.axes : [];
   const related = gaps.length - missing.length;
-  const evidenceSummary = matches.length
-    ? [
+  const evidenceSummary = coverage === null
+    ? "We couldn’t confirm a core requirement in the posting. Check the original description before deciding."
+    : [
         `Direct matches for ${verified} of ${matches.length} selected requirements.`,
         related ? `${related} ${related === 1 ? "requirement has a related example" : "requirements have related examples"}.` : "",
         missing.length ? `${missing.length} ${missing.length === 1 ? "requirement needs" : "requirements need"} more evidence.` : "",
         blocking ? `Confirm this requirement before applying — ${blocking.gap}` : "",
-      ].filter(Boolean).join(" ")
-    : "No individual requirements were matched. Review this estimate against the posting.";
+      ].filter(Boolean).join(" ");
   const evaluation: EvaluationReport = {
     fitModel: { version:1, estimate, ...(fromCoverage ? {evidenceOnly:true} : {}) },
     overallScore: score, verdict, applyThresholdMet: score >= 3.3,
     verdictHeadline: highRisk ? "Check the source before applying" :
-      ({ strong_apply: "Strong fit", apply_tailored: "Apply with a tailored résumé", stretch: "Check the gaps before applying", skip: "Consider passing on this one" })[verdict],
-    verdictSummary: [evidenceSummary, highRisk ? signals[0] : blocking ? "" : angles[0]].filter(Boolean).join(" "),
-    axes: AXES.flatMap((label, i) => {
+      ({ review: "Review the fit", strong_apply: "Strong fit", apply_tailored: "Apply with a tailored résumé", stretch: "Check the gaps before applying", skip: "Consider passing on this one" })[verdict],
+    verdictSummary: [evidenceSummary, highRisk ? signals[0] : blocking || coverage === null ? "" : angles[0]].filter(Boolean).join(" "),
+    axes: coverage === null ? [] : AXES.flatMap((label, i) => {
       const axis = axes.find(a => a?.label === label);
       return axis ? [{ label, score: boundedScore(axis.score, score), note: angles[i] }] : [];
     }),

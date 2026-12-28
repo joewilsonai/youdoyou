@@ -420,6 +420,7 @@ export function getEffectiveStatusHistory(
 }
 
 const fitLabels: Record<VerdictLevel, string> = {
+  review: "Review the fit",
   strong_apply: "Strong fit",
   apply_tailored: "Worth a shot",
   stretch: "It’s a stretch",
@@ -432,7 +433,7 @@ export function jobFitLabel({ job, evaluation, imported }: Pick<ApplicationWorks
   if (imported?.score === null) return "Unscored";
   const risk = evaluation.blockG_legitimacy;
   if (risk?.trustLevel === "high_risk" || risk?.promptInjectionDetected) return "Check the employer first";
-  return fitLabels[evaluation.verdict] ?? "Review the fit";
+  return needsFitReview(evaluation) ? fitLabels.review : fitLabels[evaluation.verdict] ?? fitLabels.review;
 }
 
 /** Only for averages and file previews, which have no saved verdict. */
@@ -454,9 +455,17 @@ export function visibleStatusHistory(ws: ApplicationWorkspace): StatusHistoryEnt
   });
 }
 
-/** An imported job whose file had no score: overallScore holds 0, not a verdict. */
+// Older model reports could inherit a strong estimate with no weighted
+// criteria. Keep them out of ratings and auto-actions until re-evaluated.
+export function needsFitReview(evaluation: ApplicationWorkspace["evaluation"]) {
+  return evaluation.verdict === "review" || (evaluation.fitModel?.version === 1 &&
+    (!Array.isArray(evaluation.blockB_matches) ||
+      !evaluation.blockB_matches.some(m => m?.requirement && (m.severity === "medium" || m.severity === "high"))));
+}
+
+/** Exclude imported jobs without a score and incomplete reviews. */
 export function hasFitScore(ws: ApplicationWorkspace): boolean {
-  return !ws.imported || ws.imported.score !== null;
+  return (!ws.imported || ws.imported.score !== null) && !needsFitReview(ws.evaluation);
 }
 
 export function formatFitScore(ws: ApplicationWorkspace, missing = "—"): string {

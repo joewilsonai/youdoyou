@@ -79,7 +79,9 @@ test("an optional degree remains optional even with a shortened or omitted provi
   for (const raw of ["MBA or relevant advanced degree, a plus.", "MBA, preferred.", "Preferred qualifications:\nMBA"]) {
     for (const excerpt of ["MBA", "", raw.split("\n").at(-1)]) {
       const result = evaluate(raw, { excerpt });
-      assert.equal(result.overallScore, 4.6, raw);
+      assert.equal(result.verdict, "review", raw);
+      assert.equal(result.applyThresholdMet, false, raw);
+      assert.equal(evaluate("SQL required.\n" + raw, { excerpt: "SQL" }).overallScore, 4.6, raw);
       assert.ok(result.blockC_gaps.every(g => g.severity === "low"));
     }
   }

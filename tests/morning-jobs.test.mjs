@@ -42,6 +42,7 @@ test("morning handoff rejects closed, submitted, unready and obsolete scored dra
     { ...item, evaluatedMasterHash: "old-hash" },
     { ...item, evaluation: { ...item.evaluation, applyThresholdMet: false } },
     { ...item, evaluation: { ...item.evaluation, overallScore: 2.9 } },
+    { ...item, evaluation: { ...item.evaluation, fitModel: { version: 1, estimate: 5 }, blockB_matches: [] } },
     { ...item, evaluation: { ...item.evaluation, blockG_legitimacy: { trustLevel: "high_risk" } } },
   ]) assert.deepEqual(newAlertJobs([], [blocked]), []);
 });

@@ -7,7 +7,7 @@ import {
   needsDirectApplyLookup,
   type DirectApplySearchResult,
 } from "@/lib/direct-apply-utils";
-import { jobFitLabel, WARMTH_META } from "@/lib/workspace-utils";
+import { jobFitLabel, needsFitReview, WARMTH_META } from "@/lib/workspace-utils";
 import type { ApplicationWorkspace, EvaluationReport, WorkspaceRefreshScope } from "@/lib/types";
 import { CompanyBrief } from "./CompanyBrief";
 import { JobFlowHeading } from "./JobFlowHeading";
@@ -86,6 +86,7 @@ export function ScorecardTab({
   const { job, evaluation, relationship } = workspace;
   const { blockC_gaps: gaps, blockD_compLevel: pay, blockE_tailorPlan: plan, blockG_legitimacy: risk } = evaluation;
   const { strength, concern } = highlights(workspace);
+  const review = needsFitReview(evaluation);
   const [expanded, setExpanded] = useState(false);
   const [findingDirect, setFindingDirect] = useState(false);
   const [proofIndex, setProofIndex] = useState<number | null>(null);
@@ -127,8 +128,8 @@ export function ScorecardTab({
       <CompanyBrief workspace={workspace} save={onCompanyPage} />
       <div id="score-detail" hidden={!expanded}>
         <section className="flow-section">
-          <h2>{evaluation.verdictHeadline}</h2>
-          <p>{evaluation.verdictSummary}</p>
+          <h2>{review ? jobFitLabel(workspace) : evaluation.verdictHeadline}</h2>
+          <p>{review ? "Check the original posting. We couldn’t confirm its core requirements." : evaluation.verdictSummary}</p>
           <p className="flow-note">{[job.location, job.salaryRange].filter(Boolean).join(" · ")}</p>
           {!workspace.resumePending && flaggedTermsCount > 0 && (
             <p className="flow-warn">{flaggedTermsCount} {flaggedTermsCount === 1 ? "detail needs" : "details need"} your review on the next screen.</p>

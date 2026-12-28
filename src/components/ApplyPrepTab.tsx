@@ -9,7 +9,7 @@ import { exportCareerOpsKitZip } from "@/lib/career-ops-export";
 import { buildResumeFilename, renderAtsCvHtml } from "@/lib/cv-renderer";
 import { navigationUrl, needsDirectApplyLookup, type DirectApplySearchResult } from "@/lib/direct-apply-utils";
 import { assessResumeEvidence } from "@/lib/resume-evidence";
-import { jobFitLabel, WARMTH_META } from "@/lib/workspace-utils";
+import { jobFitLabel, needsFitReview, WARMTH_META } from "@/lib/workspace-utils";
 import type { ApplicationWorkspace, CvTemplateId, MasterResume, SubmitChecklist } from "@/lib/types";
 import { JobFlowHeading } from "./JobFlowHeading";
 import type { StoredAiSettings } from "@/lib/storage";
@@ -335,7 +335,7 @@ function SendMaterials({
           </details>
           <details className="flow-fold">
             <summary>Short note, outreach and form answers</summary>
-            {!evaluation.applyThresholdMet && !unlock ? (
+            {(!evaluation.applyThresholdMet || needsFitReview(evaluation)) && !unlock ? (
               <>
                 <p>{jobFitLabel(workspace)}. Review the gaps before using the extra drafts.</p>
                 <div className="flow-inline">

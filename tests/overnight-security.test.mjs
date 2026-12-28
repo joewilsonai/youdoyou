@@ -268,3 +268,55 @@ test("overnight drafts are account bound and clearing beats a late writer",async
   assert.deepEqual(await filesA.drafts(),[]);
   assert.deepEqual(await filesB.drafts(),[draft("second")]);
 });
+
+test("private Spill It originals survive approval, reload and undo, and never become evidence", async () => {
+  const {serializeLiveBoardNotes, serializeCardsForMasterFold, getUnfoldedCanvasNotes} = await import("../src/lib/board-sync.ts");
+  for (const approved of ["","Trained new staff."]) {
+    const s = first();
+    const unresolved = "I trained staff. I think there were 51 but I can't remember.";
+    const initial = {id:"other",tag:"raw",source:"user_note",text:"Confirmed separately.",folded:true};
+    s.board = [initial];
+    let copy;
+    fetch.mock.mockImplementation(async (url, init) => {
+      assert.equal(url,"/api/vault");
+      if (init.method === "PUT") {
+        const body = JSON.parse(init.body);
+        assert.doesNotMatch(JSON.stringify(body.masterResume),/51 but I can't remember/);
+        copy = {masterResume:body.masterResume, boardCards:body.boardCards};
+        return response();
+      }
+      return Response.json({authenticated:true,user:user(a),version:s.version,
+        vault:copy,workspaces:[],nextOffset:null});
+    });
+    await saveApproved(s, master, approved, false, unresolved);
+    const pending = copy.boardCards.filter(c => c.source==="spill_draft");
+    assert.equal(pending.length,1);
+    assert.equal(pending[0].text,unresolved);
+    assert.equal(pending[0].folded,false);
+    assert.deepEqual(serializeLiveBoardNotes(copy.boardCards),[]);
+    assert.deepEqual(serializeCardsForMasterFold(copy.boardCards),[]);
+    assert.deepEqual(getUnfoldedCanvasNotes(copy.boardCards),[]);
+    assert.deepEqual(copy.boardCards[0],initial);
+    safeSave(s,{...empty,step:"night",master,original:master});
+    const reopened = await openPath(new AbortController().signal);
+    assert.deepEqual(reopened.session.approvedMaster,copy.masterResume);
+    assert.equal(reopened.draft.notes,"");
+    await saveApproved(reopened.session, master,"",true);
+    assert.deepEqual(copy.boardCards,[initial, ...pending]);
+    await saveApproved(reopened.session, master, approved, false, unresolved);
+    assert.equal(copy.boardCards.filter(c => c.source==="spill_draft").length,1);
+  }
+});
+
+test("home only ranks open, unsubmitted saved jobs", async () => {
+  const statuses = ["evaluated", "shortlisted", "applied", "skipped", "interviewing", "offer", "no_answer",
+    "rejected", "archived", "withdrawn", "other"];
+  const jobs = statuses.map(trackerStatus => ({ id: trackerStatus, trackerStatus, job: { id: trackerStatus } }));
+  jobs.push({ id: "sent", trackerStatus: "evaluated", appliedAt: "2026-06-01", job: { id: "sent" } },
+    { id: "closed", job: { id: "closed", livenessStatus: "closed" } },
+    { id: "risk", job: { id: "risk" }, evaluation: { blockG_legitimacy: { trustLevel: "high_risk" } } });
+  fetch.mock.mockImplementation(async()=>Response.json({authenticated:true,user:user(a),version:version(),
+    vault:{masterResume:null,boardCards:[]},workspaces:jobs,nextOffset:null}));
+  const { session } = await openPath(new AbortController().signal);
+  assert.deepEqual(session.jobs.map(job => job.id), ["evaluated", "shortlisted"]);
+});

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assess, evidenceForJob } from "../src/lib/resume-tailor.ts";
+import { jobFitLabel, hasFitScore } from "../src/lib/workspace-utils.ts";
 import { runIncrementalWorkspaceRefresh } from "../src/lib/ai-engine.ts";
 
 const requirements = ["Production deployment of autonomous agents", "Monitor system health", "Must run incident reviews"];
@@ -67,4 +68,31 @@ test("removing a real credential gap lifts the old limit, including a pre-upgrad
     assert.equal(evaluation.blockB_matches[0].status,"verified");
     assert.ok(evaluation.applyThresholdMet);
   }
+});
+
+test("only validated, weighted clauses can support a recommendation or automatic skip", async () => {
+  const master = make(examples);
+  for (const rows of [[], [{ ...linked[0], requirement: "Deploy autonomous agents to production" }],
+    [{ ...linked[0], severity: "low" }]]) {
+    for (const estimate of [1, 5]) {
+      const evaluation = rate(master, job, rows, estimate);
+      assert.equal(evaluation.verdict, "review");
+      assert.equal(evaluation.overallScore, 3);
+      assert.equal(evaluation.applyThresholdMet, false);
+      assert.equal(evaluation.verdictHeadline, "Review the fit");
+      assert.doesNotMatch(evaluation.verdictSummary, /strong fit|direct matches|apply now/i);
+      assert.equal(jobFitLabel({ job, evaluation }), "Review the fit");
+      assert.equal(hasFitScore({ job, evaluation }), false);
+      const previous = { ...evaluation, verdict: "strong_apply", overallScore: 5, applyThresholdMet: true };
+      assert.equal(jobFitLabel({ job, evaluation: previous }), "Review the fit");
+      assert.equal(hasFitScore({ job, evaluation: previous }), false);
+      const refreshed = await runIncrementalWorkspaceRefresh({
+        provider:"openrouter", scope:"resume_only", job, masterResume:master, existingEvaluation: previous,
+      });
+      assert.equal(refreshed.evaluation.verdict, "review");
+      assert.equal(refreshed.evaluation.applyThresholdMet, false);
+    }
+  }
+  const missing = rate(master, job, [{ requirement: requirements[0], status: "missing" }], 5);
+  assert.equal(missing.verdict, "skip", "a checked requirement with no proof is different from having no requirement");
 });

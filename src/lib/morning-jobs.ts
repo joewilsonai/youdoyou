@@ -1,6 +1,7 @@
 import type { ApplicationWorkspace, JobPosting } from "./types";
 import { isReservedRowId } from "./linkedin-queue";
 import { navigationUrl } from "./direct-apply-utils";
+import { needsFitReview } from "./workspace-utils";
 
 // A saved job may have a different workspace ID or tracking parameters.
 export function alertKeys(id: string, job: JobPosting) {
@@ -43,7 +44,7 @@ export function newAlertJobs(
     if (!w || !openAlert(w) || !w.evaluation?.applyThresholdMet || !w.tailored || w.resumePending ||
         !w.job?.company || !w.job.title || typeof w.id !== "string" || !w.id ||
         w.id.length > 256 || isReservedRowId(w.id)) continue;
-    if (!Number.isFinite(w.evaluation.overallScore) || w.evaluation.overallScore < 3.3 ||
+    if (needsFitReview(w.evaluation) || !Number.isFinite(w.evaluation.overallScore) || w.evaluation.overallScore < 3.3 ||
         (w.evaluatedMasterHash && w.evaluation.fitModel?.version !== 1)) continue;
     const keys = alertKeys(w.id, w.job);
     if (!keys.some(key => key.startsWith("https://")) || keys.some(key => seen.has(key))) continue;

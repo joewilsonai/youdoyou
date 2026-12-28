@@ -82,7 +82,13 @@ test("a shortened citation cannot turn preferred credentials into legal barriers
     "Preferred qualifications:\nClass A CDL", "Optional:\nClass A CDL"]) {
     const result = report(rawText, { rows: [{ requirement: "Class A CDL", severity: "high" }] });
     assert.ok(result.blockC_gaps.every(g => g.severity === "low"), rawText);
-    assert.equal(result.applyThresholdMet, true, rawText);
+    assert.equal(result.verdict, "review", rawText);
+    assert.equal(result.applyThresholdMet, false, rawText);
+    // A real core match still qualifies, regardless of a missing preference.
+    const supported = report("Safety required.\n" + rawText, { rows: [
+      { requirement: "Safety" }, { requirement: "Class A CDL", severity: "high" },
+    ] });
+    assert.equal(supported.overallScore, 4.9, rawText);
   }
   assert.equal(report("Preferred qualifications:\nMBA\nRequired:\nClass A CDL").applyThresholdMet, false);
 });

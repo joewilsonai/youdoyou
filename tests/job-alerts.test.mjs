@@ -51,7 +51,7 @@ beforeEach(async () => {
   };
   board = [posting(1)];
   reply = () => Response.json({ jobs: board });
-  provider = () => ({ evaluation: { overallScore: 4.3 }, tailored: { headline: "Made up by a provider" } });
+  provider = () => ({ evaluation: { overallScore: 4.3, blockB_matches: [{ requirement: "SQL" }] }, tailored: { headline: "Made up by a provider" } });
   globalThis.fetch.mock.mockImplementation(async (url, init) => {
     assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
     const body = JSON.parse(init.body);
@@ -98,7 +98,7 @@ test("one employer read, score first, then only the five strongest eligible loca
   provider = ({ posting }) => {
     assert.doesNotMatch(JSON.stringify(posting), /ALERT COMMAND|linkedin/);
     const n = Number(posting.title.split(" ")[1]);
-    return { evaluation: { overallScore: 3 + n / 5,
+    return { evaluation: { overallScore: 3 + n / 5, blockB_matches: [{ requirement: "SQL" }],
       blockG_legitimacy: { trustLevel: n === 9 ? "high_risk" : "high" } },
       tailored: { headline: "Fake certificate", experience: [{ company: "False employer" }] } };
   };
@@ -308,7 +308,7 @@ test("overlapping processors still select the strongest five when a high score f
   provider = async ({ posting }) => {
     if (posting.title === "Analyst 1") await hold;
     const rank = Number(posting.title.split(" ")[1]);
-    return { evaluation: { overallScore: 5 - rank / 10 } };
+    return { evaluation: { overallScore: 5 - rank / 10, blockB_matches: [{ requirement: "SQL" }] } };
   };
   const tasks = [run(), run()];
   await Promise.race(tasks);
@@ -427,12 +427,13 @@ test("a full immutable batch re-ranks on changed evidence without extra provider
   const { alertFiles } = await import("../src/lib/job-alerts-files.ts");
   const { computeMasterFingerprint } = await import("../src/lib/workspace-utils.ts");
   board = list(6).map(id => posting(id, { descriptionPlain: text + " Python" }));
+  options.masterResume = { ...masterResume, coreCompetencies: ["SQL", "dashboards"] };
   await write(list(6).map(id => alert(id)));
   provider = ({ posting }) => {
     const n = Number(posting.title.split(" ")[1]);
     return { evaluation: {
       overallScore: n === 6 ? 5 : 4.5,
-      blockB_matches: n === 6 || n === 1 ? [{ requirement: n === 1 ? "SQL" : "Python", severity: "high" }] : [],
+      blockB_matches: [{ requirement: n === 1 ? "SQL" : n === 6 ? "Python" : "dashboards", severity: "high" }],
     } };
   };
   const old = await run();
@@ -440,7 +441,7 @@ test("a full immutable batch re-ranks on changed evidence without extra provider
   assert.ok(old.ready.some(w => w.job.id === "alert-1"));
   assert.ok(!old.ready.some(w => w.job.id === "alert-6"));
   options.masterResume = {
-    ...masterResume, coreCompetencies: [],
+    ...masterResume, coreCompetencies: ["dashboards"],
     experience: [{ ...masterResume.experience[0], bullets: ["Checked weekly dashboards."] }],
   };
   options.liveBoardNotes = ["[SKILL] Python"];
@@ -470,5 +471,13 @@ test("applied, rejected and skipped decisions cannot be reset by an old alert sc
     }];
     assert.deepEqual((await run()).ready, []);
   }
+  assert.equal(globalThis.fetch.mock.callCount(), 1);
+});
+
+test("a confident estimate without a validated requirement never enters the morning queue", async () => {
+  provider = () => ({ evaluation: { overallScore: 5, blockB_matches: [{ requirement: "A paraphrase of a job duty" }] } });
+  await write([alert(1)]);
+  assert.deepEqual((await run()).ready, []);
+  assert.deepEqual((await read()).ready, []);
   assert.equal(globalThis.fetch.mock.callCount(), 1);
 });

@@ -144,6 +144,9 @@ export function OnePath() {
     )
   const s = session,
     sample = s.sample
+  const replacing = !!(s.approvedMaster && d.raw)
+  const earlierNotes = s.board?.filter((card) => card.source === 'spill_draft' && !card.folded)
+  const keepOriginal = !!notes.trim() && (d.notesOmitted || !lines.length)
   const pick = master && step === 'morning' ? prepareNight(master, s.jobs, role, city)[0] : undefined
   function begin(raw: string) {
     const next = readMaster(raw)
@@ -256,7 +259,7 @@ export function OnePath() {
           }
         }
       }
-      change({ step: 'review', lines: proposed, notesOmitted })
+      change({ step: 'review', lines: proposed, notesOmitted: notesOmitted || fallback })
       if (fallback)
         info('AI review wasn’t available. Check the suggested lines from your notes before approving.')
     })
@@ -268,10 +271,13 @@ export function OnePath() {
       const count = (approved.confirmedFacts?.length || 0) - (master.confirmedFacts?.length || 0)
       if (count !== lines.length)
         throw Error('A line needs another look. Remove repeated or uncertain details first.')
-      await saveApproved(s, approved, lines.map((l) => l.line).join('\n'))
+      // Retain the last committed résumé across file changes and changes to the draft.
+      const original = s.approvedMaster ?? master
+      await saveApproved(s, approved, lines.map((l) => l.line).join('\n'), false, keepOriginal ? notes : '')
       change({
         step: 'night',
-        original: master,
+        original,
+        replaced: replacing,
         master: approved,
         changed: count,
         raw: undefined,
@@ -282,6 +288,7 @@ export function OnePath() {
         checks: undefined,
         unplaced: undefined,
       })
+      if (keepOriginal) info('Original notes saved separately. Find them under Update résumé.')
     })
   }
   function undo() {
@@ -290,7 +297,20 @@ export function OnePath() {
     void work('Restoring the previous wording…', async () => {
       const original = undoNotes(master, { before, after: master })
       await saveApproved(s, original, '', true)
-      change({ step: 'review', master: original, original: undefined, changed: undefined })
+      change({
+        step: 'review',
+        master: original,
+        original: undefined,
+        changed: undefined,
+        replaced: undefined,
+        // Imported IDs can coincide with unrelated roles in the previous résumé.
+        ...(d.replaced && {
+          lines: [],
+          noteRole: undefined,
+          role: original.targetRoles?.[0] || original.headline,
+          city: original.location,
+        }),
+      })
     })
   }
   function wipe() {
@@ -504,6 +524,17 @@ export function OnePath() {
                           ))}
                         </select>
                         {d.ask?.length ? <p className="path-prompt">{d.ask[0]}</p> : null}
+                        {!!earlierNotes?.length && (
+                          <details className="path-paste">
+                            <summary>Earlier private notes</summary>
+                            <p>Copy anything you want to review into your notes below. Only approved lines go on your résumé.</p>
+                            {earlierNotes.map((card) => (
+                              <p key={card.id} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                {card.text}
+                              </p>
+                            ))}
+                          </details>
+                        )}
                         <label htmlFor="notes">Your notes</label>
                         <textarea
                           id="notes"
@@ -583,14 +614,42 @@ export function OnePath() {
                       checks={d.checks}
                       unplaced={d.unplaced}
                     />
+                    {keepOriginal && (
+                      <p>We’ll keep your original notes separately so you can review them later.</p>
+                    )}
+                    {replacing && s.approvedMaster && (
+                      <div className="path-confirm" id="replace-warning">
+                        <h2>Replace your saved résumé?</h2>
+                        <p>
+                          Your saved résumé has {s.approvedMaster.experience.length} {s.approvedMaster.experience.length === 1 ? 'role' : 'roles'}.
+                          This file will replace it. Any jobs or details missing here will be left out.
+                          You can undo the replacement on the next screen.
+                        </p>
+                        <button
+                          className="path-link"
+                          onClick={() => {
+                            const savedMaster = s.approvedMaster
+                            if (!savedMaster) return
+                            set({ ...empty, master: savedMaster, step: 'spill', notes,
+                              role: savedMaster.targetRoles?.[0] || savedMaster.headline,
+                              city: savedMaster.location })
+                            alert('')
+                            info('Kept your saved résumé.')
+                          }}
+                        >
+                          Keep saved résumé
+                        </button>
+                      </div>
+                    )}
                     <div className="path-buttons">
                       <button
                         id="approve"
+                        aria-describedby={replacing ? 'replace-warning' : undefined}
                         className="path-action"
                         onClick={approve}
                         disabled={lines.some((l) => !!l.ask || !l.roleId || !l.line.trim())}
                       >
-                        All good
+                        {replacing ? 'Replace saved résumé' : 'All good'}
                       </button>
                       <button className="path-link" onClick={() => change({ step: 'spill' })}>
                         Back to my notes
@@ -652,7 +711,7 @@ export function OnePath() {
                     {!sample && <FormPreferences owner={s.id} />}
                     {d.original && (
                       <small>
-                        {d.changed ? d.changed + ' new lines added.' : 'Master résumé saved.'}{' '}
+                        {d.replaced ? 'Saved résumé replaced.' : d.changed ? d.changed + ' new lines added.' : 'Master résumé saved.'}{' '}
                         <button className="path-link" onClick={undo}>
                           <Undo2 aria-hidden size={15} /> Undo
                         </button>
@@ -702,7 +761,13 @@ export function OnePath() {
                           Get my application
                         </button>
                         <small>Word résumé · Nothing has been sent.</small>
-                        {!sample && (
+                        {pick.job.sourceAts === 'pasted' && !pick.job.url && !pick.job.directApplyUrl && (
+                          <details>
+                            <summary>See the pasted job description</summary>
+                            <p className="whitespace-pre-wrap break-words">{pick.job.rawText}</p>
+                          </details>
+                        )}
+                        {!sample && (pick.job.directApplyUrl || pick.job.url) && (
                           <JobQuestions
                             url={pick.job.directApplyUrl || pick.job.url || ''}
                             owner={s.id}

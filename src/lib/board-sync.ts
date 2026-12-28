@@ -22,7 +22,8 @@ export interface BrainDumpCard {
   y: number;
   z: number;
   createdAt: string;
-  source?: "master_sync" | "user_note" | "voice_nebula";
+  // Unverified Spill It drafts are visible to the author but never evidence for applications.
+  source?: "master_sync" | "user_note" | "voice_nebula" | "spill_draft";
   folded?: boolean;
 }
 

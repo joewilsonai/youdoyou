@@ -164,3 +164,73 @@ test("the greeting offers one choice and the prompt accepts corrections without 
     assert.doesNotMatch(greeting, /blank|saved|become bullets|I see.*gaps/i);
   }
 });
+
+test("new file needs explicit replacement and Undo restores the saved résumé without crossing roles", async t => {
+  const prior = { fullName: "Taylor", headline: "Engineer", location: "Dover",
+    experience: [{ id: "one", role: "Lead", company: "Harbor", bullets: ["Managed repairs."] },
+      { id: "two", role: "Engineer", company: "Mill", bullets: ["Built tools."] }] };
+  const upload = { ...prior, experience: [{ id: "one", role: "Assistant", company: "Depot", bullets: [] }] };
+  const session = { approvedMaster: prior, board: [], jobs: [] };
+  const draft = { step: "spill", notes: "", lines: [], master: prior };
+  const saved = [];
+  let latest;
+  const render = mount(t, "OnePath", {
+    "@/lib/path-state": {
+      empty: { lines: [], notes: "" }, openPath: async () => ({ session, draft }),
+      safeSave: (_, d) => { latest = d; },
+      saveApproved: async (s, master, text, undo, pending) => {
+        saved.push({ master, text, undo, pending });
+        s.approvedMaster = master;
+      },
+    },
+    "@/lib/ai-input": { validMaster: () => true },
+    "@/lib/cv-renderer": { masterResumeToMarkdown: m => m.headline },
+    "@/lib/path-master": { readMaster: () => upload },
+    "@/lib/spill-notes": {
+      addNotes: (master, lines) => ({ ...master, confirmedFacts: lines }),
+      undoNotes: (_, { before }) => before,
+    },
+  }, {
+    AbortSignal,
+    document: { getElementById: () => ({ value: "Another résumé" }) },
+    fetch: async path => {
+      if (path === "/api/edit-upload") return Response.json({ master: upload, ask: [], checks: [], unplaced: [] });
+      assert.equal(path, "/api/spill-notes");
+      return Response.json({ lines: [{ id: "n", roleId: "one", line: "Repaired pumps." }], omitted: 1 });
+    },
+  });
+  async function click(label) {
+    const button = render().buttons.find(b => String(b.children).includes(label));
+    assert.ok(button, label);
+    button.onClick();
+    await tick();
+  }
+  async function replace() {
+    await click("Change file");
+    await click("Use this text");
+    render().elements.find(e => e.id === "notes").onChange({ target: { value: "Repaired pumps. Count uncertain." } });
+    await click("Review my résumé");
+    const review = render();
+    assert.match(review.text, /Replace your saved résumé/);
+    assert.doesNotMatch(review.text, /All good/);
+  }
+  render();
+  await tick();
+  await replace();
+  await click("Keep saved résumé");
+  render();
+  assert.deepEqual(latest.master, prior);
+  assert.equal(saved.length, 0);
+  await replace();
+  await click("Replace saved résumé");
+  render();
+  assert.equal(latest.original, prior);
+  assert.equal(saved[0].master.experience[0].company, "Depot");
+  assert.equal(saved[0].pending, "Repaired pumps. Count uncertain.");
+  await click("Undo");
+  render();
+  assert.equal(saved[1].undo, true);
+  assert.equal(saved[1].master, prior);
+  assert.equal(latest.master, prior);
+  assert.equal(latest.lines.length, 0);
+});

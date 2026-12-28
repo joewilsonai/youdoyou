@@ -124,3 +124,21 @@ test("free-standing skills and availability statements are not assigned to an em
   const [result]=prepareNight(master,batch(p),p.role,p.city);
   assert.ok(extras.every(t=>!JSON.stringify(result.tailored).includes(t)));
 });
+
+test("a pasted job description can be reviewed without a URL or a network lookup", (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", () => { throw Error("unexpected request"); });
+  const p = profiles.find(x => x.id === "developer"), master = approved(p);
+  const pasted = { ...saved(p.job, 100), sourceAts: "pasted", url: undefined };
+  const pick = (extra = {}) => prepareNight(master, [{ ...pasted, ...extra }], p.role, p.city);
+  const [result] = pick();
+  assert.deepEqual(result.job, pasted);
+  assert.equal(result.job.directApplyUrl, undefined);
+  assert.ok(result.tailored.integrityAudit.verifiedBulletCount);
+  assert.equal(pick({url:"",directApplyUrl:""}).length, 1);
+  for (const patch of [{sourceAts:"direct"}, {sourceAts:"linkedin"}, {url:"not-a-link"},
+    {directApplyUrl:"http://localhost/path"}, {livenessStatus:"closed"}, {rawText:"See posting"},
+    {rawText:p.job.description + " Applications are closed."}, {location:"Honolulu, HI"}]) {
+    assert.deepEqual(pick(patch), []);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});

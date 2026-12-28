@@ -65,6 +65,10 @@ function fresh(job: JobPosting, now: number) {
   const age = now - Date.parse(job.fetchedAt);
   if (!Number.isFinite(age) || age < -300_000 || age > (job.livenessStatus === "active" ? 7 : 3) * DAY) return false;
   if (/\b(?:no longer (?:available|accepting applications)|(?:applications?|requisition|posting) (?:is |are |has |have )?(?:closed|expired)|position (?:has been |is )?filled)\b/i.test(job.rawText)) return false;
+  // Pasted descriptions can stand alone. A supplied link must still pass
+  // normal validation, and fetched jobs must always have a source.
+  if (job.sourceAts === "pasted" && (job.url === undefined || job.url === "") &&
+      (job.directApplyUrl === undefined || job.directApplyUrl === "")) return true;
   return Boolean(navigationUrl(job.directApplyUrl || job.url)) &&
     (!job.url || !!navigationUrl(job.url)) && (!job.directApplyUrl || !!navigationUrl(job.directApplyUrl));
 }
