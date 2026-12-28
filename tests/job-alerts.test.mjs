@@ -145,12 +145,16 @@ test("concurrent runs and provider timeouts cannot spend a twelfth reservation",
   await write(list(20).map(id => alert(id)));
   const observed = [];
   provider = async () => {
-    observed.push({ reserved: (await read()).reservedMicros, hosted: state.spentMicros });
+    // Count only charges already made at provider entry. A concurrent run can
+    // add a charge after read() takes its snapshot but before it resolves.
+    const hosted = state.spentMicros;
+    observed.push({ hosted, reserved: (await read()).reservedMicros });
     throw new Error("network timeout with private data");
   };
   await Promise.all([run(), run(), run()]);
   const receipt = await read();
   assert.equal(receipt.reservedMicros, 1_980_000);
+  assert.equal(state.spentMicros, receipt.reservedMicros);
   assert.ok(observed.every(o => o.reserved >= o.hosted && o.reserved <= 2_000_000));
   assert.equal(observed.length, 11);
   assert.equal(calls.filter(c => c.p_action === "hosted").length, 11);
